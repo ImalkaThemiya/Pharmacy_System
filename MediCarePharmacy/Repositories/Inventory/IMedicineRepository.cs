@@ -10,7 +10,7 @@ public interface IMedicineRepository
     Task<IReadOnlyList<MedicineLookupItem>> SearchAsync(
         string? searchTerm = null,
         uint? categoryId = null,
-        bool includeInactive = false,
+        bool? isActiveFilter = true,
         CancellationToken cancellationToken = default);
 
     Task<Medicine?> GetByIdAsync(uint medicineId, CancellationToken cancellationToken = default);

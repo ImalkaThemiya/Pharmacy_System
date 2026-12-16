@@ -1,5 +1,10 @@
 using System.Windows.Input;
+using MediCarePharmacy.Data;
 using MediCarePharmacy.Helpers;
+using MediCarePharmacy.Repositories.Inventory;
+using MediCarePharmacy.Services.Common;
+using MediCarePharmacy.Services.Inventory;
+using MediCarePharmacy.Services.Inventory.Contracts;
 
 namespace MediCarePharmacy.ViewModels.Inventory;
 
@@ -13,12 +18,19 @@ public sealed class MedicinesViewModel : BaseViewModel
     private string _activeSectionKey = "Catalog";
 
     public MedicinesViewModel()
+        : this(CreateDefaultCatalogViewModel(), new CategoryManagementViewModel())
+    {
+    }
+
+    public MedicinesViewModel(
+        MedicineCatalogViewModel catalogViewModel,
+        CategoryManagementViewModel categoriesViewModel)
     {
         PageTitle = "Medicines";
         PageSubtitle = "Master medicine catalog, categories, dosage forms, and reorder levels";
 
-        CatalogViewModel = new MedicineCatalogViewModel();
-        CategoriesViewModel = new CategoryManagementViewModel();
+        CatalogViewModel = catalogViewModel ?? throw new ArgumentNullException(nameof(catalogViewModel));
+        CategoriesViewModel = categoriesViewModel ?? throw new ArgumentNullException(nameof(categoriesViewModel));
         _activeSubViewModel = CatalogViewModel;
 
         SelectSectionCommand = new RelayCommand(SelectSection);
@@ -55,5 +67,24 @@ public sealed class MedicinesViewModel : BaseViewModel
             "Categories" => CategoriesViewModel,
             _ => CatalogViewModel
         };
+    }
+
+    private static MedicineCatalogViewModel CreateDefaultCatalogViewModel()
+    {
+        DatabaseConnection databaseConnection = new();
+        IInventoryAuthorizationProvider authorizationProvider = new DefaultDenyInventoryAuthorizationProvider();
+        IMedicineCategoryRepository categoryRepository = new MedicineCategoryRepository(databaseConnection);
+        IMedicineRepository medicineRepository = new MedicineRepository(databaseConnection);
+        IMedicineCategoryService categoryService = new MedicineCategoryService(categoryRepository, authorizationProvider);
+        IMedicineService medicineService = new MedicineService(medicineRepository, categoryRepository, authorizationProvider);
+        IMedicineDialogService medicineDialogService = new MedicineDialogService();
+        IDialogService dialogService = new DialogService();
+
+        return new MedicineCatalogViewModel(
+            medicineService,
+            categoryService,
+            medicineDialogService,
+            dialogService,
+            authorizationProvider);
     }
 }
