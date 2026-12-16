@@ -485,3 +485,13 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+# Local environment and secret configuration files
+.env.*
+!.env.example
+secrets.json
+*.secrets.json
+appsettings.Local.json
+appsettings.*.local.json
+local.settings.json
+
