@@ -1,126 +1,120 @@
+using System.Collections.ObjectModel;
 using System.Windows.Input;
-using MediCarePharmacy.Data;
 using MediCarePharmacy.Helpers;
+using MediCarePharmacy.Services.Navigation;
 
 namespace MediCarePharmacy.ViewModels;
 
 /// <summary>
-/// Temporary startup ViewModel for verifying local MySQL connectivity during initial project setup.
+/// Shell ViewModel coordinating left-sidebar navigation, active page header metadata,
+/// and the main content region.
 /// </summary>
 public sealed class MainViewModel : BaseViewModel
 {
-    private readonly DatabaseConfiguration _baseConfiguration;
-    private readonly AsyncRelayCommand _testConnectionCommand;
-
-    private string _username;
-    private string _passwordStatusText = string.Empty;
-    private string _statusTitle = "Ready to Test";
-    private string _statusMessage = "Click 'Test MySQL Connection' to verify that the application can connect to your local MySQL database.";
-    private string _statusState = "Neutral";
+    private readonly INavigationService _navigationService;
+    private BaseViewModel? _currentViewModel;
+    private string _currentPageTitle = "Dashboard";
+    private string _currentPageSubtitle = string.Empty;
 
     public MainViewModel()
-        : this(DatabaseConfiguration.CreateDefault())
+        : this(NavigationBootstrapper.CreateConfiguredNavigationService())
     {
     }
 
-    public MainViewModel(DatabaseConfiguration configuration)
+    public MainViewModel(INavigationService navigationService)
     {
-        _baseConfiguration = configuration ?? throw new ArgumentNullException(nameof(configuration));
-        _username = _baseConfiguration.Username;
-        _testConnectionCommand = new AsyncRelayCommand(TestConnectionAsync, () => !IsBusy);
+        _navigationService = navigationService ?? throw new ArgumentNullException(nameof(navigationService));
+        _navigationService.CurrentViewModelChanged += OnCurrentViewModelChanged;
 
-        RefreshPasswordStatus();
+        NavigationItems = BuildNavigationItems();
+        NavigateCommand = new RelayCommand(ExecuteNavigate);
+
+        // Open Dashboard as the default landing view.
+        _navigationService.NavigateTo(NavigationKey.Dashboard);
     }
 
-    public string Server => _baseConfiguration.Server;
+    public ObservableCollection<NavigationItem> NavigationItems { get; }
 
-    public uint Port => _baseConfiguration.Port;
+    public ICommand NavigateCommand { get; }
 
-    public string Database => _baseConfiguration.Database;
-
-    public string PasswordEnvironmentVariable => _baseConfiguration.PasswordEnvironmentVariable;
-
-    public string Username
+    public BaseViewModel? CurrentViewModel
     {
-        get => _username;
-        set => SetProperty(ref _username, value);
+        get => _currentViewModel;
+        private set => SetProperty(ref _currentViewModel, value);
     }
 
-    public string PasswordStatusText
+    public string CurrentPageTitle
     {
-        get => _passwordStatusText;
-        private set => SetProperty(ref _passwordStatusText, value);
+        get => _currentPageTitle;
+        private set => SetProperty(ref _currentPageTitle, value);
     }
 
-    public string StatusTitle
+    public string CurrentPageSubtitle
     {
-        get => _statusTitle;
-        private set => SetProperty(ref _statusTitle, value);
-    }
-
-    public string StatusMessage
-    {
-        get => _statusMessage;
-        private set => SetProperty(ref _statusMessage, value);
+        get => _currentPageSubtitle;
+        private set => SetProperty(ref _currentPageSubtitle, value);
     }
 
     /// <summary>
-    /// Represents the current visual status state: "Neutral", "Success", or "Error".
+    /// Placeholder profile metadata until Member 1 implements authentication and RBAC.
     /// </summary>
-    public string StatusState
+    public string CurrentUserInitials => "DV";
+
+    public string CurrentUserDisplayName => "Development Session";
+
+    public string CurrentUserRole => "Auth Pending (Phase 04)";
+
+    private void ExecuteNavigate(object? parameter)
     {
-        get => _statusState;
-        private set => SetProperty(ref _statusState, value);
-    }
-
-    public ICommand TestConnectionCommand => _testConnectionCommand;
-
-    private async Task TestConnectionAsync()
-    {
-        IsBusy = true;
-        _testConnectionCommand.RaiseCanExecuteChanged();
-
-        StatusTitle = "Testing Connection...";
-        StatusMessage = $"Connecting to MySQL database '{Database}' on {Server}:{Port}...";
-        StatusState = "Neutral";
-
-        try
+        if (parameter is NavigationItem item)
         {
-            DatabaseConfiguration activeConfiguration = new()
-            {
-                Server = _baseConfiguration.Server,
-                Port = _baseConfiguration.Port,
-                Database = _baseConfiguration.Database,
-                Username = Username,
-                PasswordEnvironmentVariable = _baseConfiguration.PasswordEnvironmentVariable,
-                ConnectionTimeoutSeconds = _baseConfiguration.ConnectionTimeoutSeconds
-            };
-
-            DatabaseConnection databaseConnection = new(activeConfiguration);
-            RefreshPasswordStatus(databaseConnection);
-
-            DatabaseConnectionTestResult result = await databaseConnection.TestConnectionAsync();
-
-            StatusTitle = result.IsSuccess ? "Database connected successfully" : "Connection Failed";
-            StatusMessage = string.IsNullOrWhiteSpace(result.Message)
-                ? (result.IsSuccess
-                    ? "Database connected successfully."
-                    : "Unable to connect to MySQL.")
-                : result.Message;
-            StatusState = result.IsSuccess ? "Success" : "Error";
+            _navigationService.NavigateTo(item.Key);
+            return;
         }
-        finally
+
+        if (parameter is NavigationKey key)
         {
-            IsBusy = false;
-            _testConnectionCommand.RaiseCanExecuteChanged();
+            _navigationService.NavigateTo(key);
         }
     }
 
-    private void RefreshPasswordStatus(DatabaseConnection? databaseConnection = null)
+    private void OnCurrentViewModelChanged(object? sender, EventArgs e)
     {
-        DatabaseConnection connection = databaseConnection ?? new DatabaseConnection(_baseConfiguration);
-        PasswordStatusText = connection.IsPasswordConfigured()
-            ? $"Configured via {PasswordEnvironmentVariable}"
-            : $"Not detected ({PasswordEnvironmentVariable} is not set)";
+        CurrentViewModel = _navigationService.CurrentViewModel;
+        CurrentPageTitle = CurrentViewModel?.PageTitle ?? "MediCarePharmacy";
+        CurrentPageSubtitle = CurrentViewModel?.PageSubtitle ?? string.Empty;
+
+        NavigationKey? activeKey = _navigationService.CurrentKey;
+        foreach (NavigationItem item in NavigationItems)
+        {
+            item.IsSelected = activeKey.HasValue && item.Key == activeKey.Value;
+        }
+    }
+
+    private static ObservableCollection<NavigationItem> BuildNavigationItems()
+    {
+        return new ObservableCollection<NavigationItem>
+        {
+            new(NavigationKey.Dashboard, "Dashboard",
+                "M3,13H11V3H3M3,21H11V15H3M13,21H21V11H13M13,3V9H21V3"),
+            new(NavigationKey.Medicines, "Medicines",
+                "M4.22,11.29L11.29,4.22C13.64,1.88 17.43,1.88 19.78,4.22C22.12,6.56 22.12,10.36 19.78,12.71L12.71,19.78C10.36,22.12 6.56,22.12 4.22,19.78C1.88,17.43 1.88,13.64 4.22,11.29M5.64,12.71C4.59,13.75 4.24,15.24 4.6,16.57L10.59,10.59L14.83,14.83L18.36,11.29C19.93,9.73 19.93,7.2 18.36,5.64C16.8,4.07 14.27,4.07 12.71,5.64L5.64,12.71Z"),
+            new(NavigationKey.Inventory, "Inventory",
+                "M20,2H4C3,2 2,2.9 2,4V7.01C2,7.73 2.43,8.35 3,8.7V20C3,21.1 4.1,22 5,22H19C19.9,22 21,21.1 21,20V8.7C21.57,8.35 22,7.73 22,7.01V4C22,2.9 21,2 20,2M19,20H5V9H19V20M20,7H4V4H20V7M9,12H15V14H9V12Z"),
+            new(NavigationKey.Suppliers, "Suppliers",
+                "M18,18.5A1.5,1.5 0 0,1 16.5,17A1.5,1.5 0 0,1 18,15.5A1.5,1.5 0 0,1 19.5,17A1.5,1.5 0 0,1 18,18.5M19.5,9.5L21.46,12H17V9.5M6,18.5A1.5,1.5 0 0,1 4.5,17A1.5,1.5 0 0,1 6,15.5A1.5,1.5 0 0,1 7.5,17A1.5,1.5 0 0,1 6,18.5M20,8H17V4H3C1.89,4 1,4.89 1,6V17H3A3,3 0 0,0 6,20A3,3 0 0,0 9,17H15A3,3 0 0,0 18,20A3,3 0 0,0 21,17H23V12L20,8Z"),
+            new(NavigationKey.Purchases, "Purchases",
+                "M19,3H14.82C14.4,1.84 13.3,1 12,1C10.7,1 9.6,1.84 9.18,3H5A2,2 0 0,0 3,5V19A2,2 0 0,0 5,21H19A2,2 0 0,0 21,19V5A2,2 0 0,0 19,3M12,3A1,1 0 0,1 13,4A1,1 0 0,1 12,5A1,1 0 0,1 11,4A1,1 0 0,1 12,3M7,7H17V9H7V7M7,11H17V13H7V11M7,15H14V17H7V15Z"),
+            new(NavigationKey.SalesPos, "Sales / POS",
+                "M17,18A2,2 0 0,1 19,20A2,2 0 0,1 17,22C15.89,22 15,21.1 15,20C15,18.89 15.89,18 17,18M1,2H4.27L5.21,4H20A1,1 0 0,1 21,5C21,5.17 20.95,5.34 20.88,5.5L17.3,11.97C16.96,12.58 16.3,13 15.55,13H8.1L7.2,14.63L7.17,14.75A0.25,0.25 0 0,0 7.42,15H19V17H7C5.89,17 5,16.1 5,15C5,14.65 5.09,14.32 5.24,14.04L6.6,11.59L3,4H1V2M7,18A2,2 0 0,1 9,20A2,2 0 0,1 7,22C5.89,22 5,21.1 5,20C5,18.89 5.89,18 7,18Z"),
+            new(NavigationKey.Customers, "Customers",
+                "M16,13C15.71,13 15.38,13 15.03,13.05C16.19,13.89 17,15 17,16.5V19H23V16.5C23,14.17 18.33,13 16,13M8,13C5.67,13 1,14.17 1,16.5V19H15V16.5C15,14.17 10.33,13 8,13M8,11A3,3 0 0,0 11,8A3,3 0 0,0 8,5A3,3 0 0,0 5,8A3,3 0 0,0 8,11M16,11A3,3 0 0,0 19,8A3,3 0 0,0 16,5A3,3 0 0,0 13,8A3,3 0 0,0 16,11Z"),
+            new(NavigationKey.Users, "Users",
+                "M12,4A4,4 0 0,1 16,8A4,4 0 0,1 12,12A4,4 0 0,1 8,8A4,4 0 0,1 12,4M12,14C16.42,14 20,15.79 20,18V20H4V18C4,15.79 7.58,14 12,14Z"),
+            new(NavigationKey.Reports, "Reports",
+                "M22,21H2V3H4V19H6V10H10V19H12V6H16V19H18V14H22V21Z"),
+            new(NavigationKey.Settings, "Settings",
+                "M12,15.5A3.5,3.5 0 0,1 8.5,12A3.5,3.5 0 0,1 12,8.5A3.5,3.5 0 0,1 15.5,12A3.5,3.5 0 0,1 12,15.5M19.43,12.97C19.47,12.65 19.5,12.33 19.5,12C19.5,11.67 19.47,11.34 19.43,11L21.54,9.37C21.73,9.22 21.78,8.95 21.66,8.73L19.66,5.27C19.54,5.05 19.27,4.96 19.05,5.05L16.56,6.05C16.04,5.66 15.5,5.32 14.87,5.07L14.5,2.42C14.46,2.18 14.25,2 14,2H10C9.75,2 9.54,2.18 9.5,2.42L9.13,5.07C8.5,5.32 7.96,5.66 7.44,6.05L4.95,5.05C4.73,4.96 4.46,5.05 4.34,5.27L2.34,8.73C2.21,8.95 2.27,9.22 2.46,9.37L4.57,11C4.53,11.34 4.5,11.67 4.5,12C4.5,12.33 4.53,12.65 4.57,12.97L2.46,14.63C2.27,14.78 2.21,15.05 2.34,15.27L4.34,18.73C4.46,18.95 4.73,19.03 4.95,18.95L7.44,17.94C7.96,18.34 8.5,18.68 9.13,18.93L9.5,21.58C9.54,21.82 9.75,22 10,22H14C14.25,22 14.46,21.82 14.5,21.58L14.87,18.93C15.5,18.67 16.04,18.34 16.56,17.94L19.05,18.95C19.27,19.03 19.54,18.95 19.66,18.73L21.66,15.27C21.78,15.05 21.73,14.78 21.54,14.63L19.43,12.97Z")
+        };
     }
 }

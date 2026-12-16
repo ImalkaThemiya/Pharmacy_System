@@ -1,0 +1,41 @@
+<UserControl x:Class="MediCarePharmacy.Views.Components.ModulePlaceholderView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:components="clr-namespace:MediCarePharmacy.Views.Components"
+             x:Name="Root">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0" Style="{StaticResource SurfacePanelStyle}" Margin="0,0,0,16">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0">
+                    <TextBlock Text="{Binding ModuleTitle, ElementName=Root}"
+                               Style="{StaticResource SectionHeadingTextStyle}" />
+                    <TextBlock Text="{Binding ScopeSummary, ElementName=Root}"
+                               Style="{StaticResource SecondaryTextStyle}"
+                               Margin="0,4,0,0" />
+                </StackPanel>
+
+                <components:StatusBadge Grid.Column="1"
+                                        Text="{Binding OwnerLabel, ElementName=Root}"
+                                        Status="Neutral"
+                                        VerticalAlignment="Top"
+                                        Margin="16,0,0,0" />
+            </Grid>
+        </Border>
+
+        <Border Grid.Row="1" Style="{StaticResource SurfacePanelStyle}">
+            <components:EmptyStateView Title="Module Shell Ready for Implementation"
+                                       Description="{Binding PlaceholderNote, ElementName=Root}" />
+        </Border>
+    </Grid>
+</UserControl>

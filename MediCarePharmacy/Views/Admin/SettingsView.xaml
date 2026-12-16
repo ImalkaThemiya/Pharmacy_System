@@ -1,0 +1,71 @@
+<UserControl x:Class="MediCarePharmacy.Views.Admin.SettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:components="clr-namespace:MediCarePharmacy.Views.Components">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Module Ownership Header -->
+        <Border Grid.Row="0" Style="{StaticResource SurfacePanelStyle}" Margin="0,0,0,16">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0">
+                    <TextBlock Text="Application Settings &amp; System Diagnostics"
+                               Style="{StaticResource SectionHeadingTextStyle}" />
+                    <TextBlock Text="Pharmacy profile preferences, security configuration, and environment diagnostics."
+                               Style="{StaticResource SecondaryTextStyle}"
+                               Margin="0,4,0,0" />
+                </StackPanel>
+
+                <components:StatusBadge Grid.Column="1"
+                                        Text="Member 1"
+                                        Status="Neutral"
+                                        VerticalAlignment="Top"
+                                        Margin="16,0,0,0" />
+            </Grid>
+        </Border>
+
+        <!-- Preserved Development Diagnostic Tool -->
+        <Border Grid.Row="1" Style="{StaticResource SurfacePanelStyle}" Margin="0,0,0,16">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Margin="0,0,16,0">
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                        <TextBlock Text="Development Diagnostic: MySQL Connection Test"
+                                   Style="{StaticResource SectionHeadingTextStyle}"
+                                   VerticalAlignment="Center"
+                                   Margin="0,0,10,0" />
+                        <components:StatusBadge Text="Dev Tool" Status="Success" />
+                    </StackPanel>
+                    <TextBlock Text="Verifies connectivity to the local 'medicare_pharmacy' MySQL database using the MEDICARE_DB_PASSWORD environment variable and a SELECT 1 query."
+                               Style="{StaticResource SecondaryTextStyle}" />
+                </StackPanel>
+
+                <Button Grid.Column="1"
+                        Content="Open Connection Test"
+                        Command="{Binding OpenDatabaseDiagnosticsCommand}"
+                        Style="{StaticResource SecondaryButtonStyle}"
+                        VerticalAlignment="Center" />
+            </Grid>
+        </Border>
+
+        <!-- Settings Placeholder -->
+        <Border Grid.Row="2" Style="{StaticResource SurfacePanelStyle}">
+            <components:EmptyStateView Title="System Settings Pending Implementation"
+                                       Description="Business configuration options (pharmacy details, receipt headers, alert thresholds, and security settings) will be implemented by Member 1 inside Views/Admin/." />
+        </Border>
+    </Grid>
+</UserControl>

@@ -4,7 +4,7 @@ using MediCarePharmacy.ViewModels;
 namespace MediCarePharmacy.Views;
 
 /// <summary>
-/// Interaction logic for MainWindow.xaml
+/// Main desktop shell hosting sidebar navigation, header, and MVVM content region.
 /// </summary>
 public partial class MainWindow : Window
 {

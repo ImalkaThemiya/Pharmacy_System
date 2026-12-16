@@ -1,0 +1,9 @@
+<UserControl x:Class="MediCarePharmacy.Views.Sales.SalesPosView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:components="clr-namespace:MediCarePharmacy.Views.Components">
+    <components:ModulePlaceholderView ModuleTitle="Sales / Point of Sale (POS)"
+                                      OwnerLabel="Member 4"
+                                      ScopeSummary="Invoice billing, FEFO batch dispensing, prescription checks, discounts, payment settlement, and change calculation (LKR)."
+                                      PlaceholderNote="This view is a development placeholder for Member 4. Implement UI controls inside Views/Sales/ and bind to ViewModels/Sales/SalesPosViewModel.cs." />
+</UserControl>
