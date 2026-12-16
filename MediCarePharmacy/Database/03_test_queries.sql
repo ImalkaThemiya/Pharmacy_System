@@ -191,7 +191,7 @@ FROM medicine_batches b
 INNER JOIN medicines m ON m.medicine_id = b.medicine_id
 LEFT JOIN stock_movements sm ON sm.batch_id = b.batch_id
 GROUP BY b.batch_id, m.medicine_code, b.batch_number, b.available_quantity
-ORDER BY ABS(variance) DESC, b.batch_id ASC;
+ORDER BY ABS(b.available_quantity - COALESCE(SUM(sm.quantity_change), 0)) DESC, b.batch_id ASC;
 
 -- ----------------------------------------------------------------------------
 -- Query 8: Daily Sales & Gross Profit Report Readiness (LKR)
