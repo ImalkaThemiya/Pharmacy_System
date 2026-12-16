@@ -1,0 +1,9 @@
+<UserControl x:Class="MediCarePharmacy.Views.Inventory.SubViews.BatchStockView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:components="clr-namespace:MediCarePharmacy.Views.Components">
+    <Border Style="{StaticResource SurfacePanelStyle}">
+        <components:EmptyStateView Title="Batch Stock &amp; FEFO Architecture Ready"
+                                   Description="Planned: batch-level stock grid ordered by FEFO, batch selling price updates (LKR), manual stock adjustments, and batch deactivation via IInventoryStockService." />
+    </Border>
+</UserControl>

@@ -1,0 +1,9 @@
+<UserControl x:Class="MediCarePharmacy.Views.Inventory.SubViews.MedicineCatalogView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:components="clr-namespace:MediCarePharmacy.Views.Components">
+    <Border Style="{StaticResource SurfacePanelStyle}">
+        <components:EmptyStateView Title="Medicine Catalog Architecture Ready"
+                                   Description="Planned: search/filter by generic name, brand, barcode, or category; create/edit/deactivate medicines via IMedicineService." />
+    </Border>
+</UserControl>

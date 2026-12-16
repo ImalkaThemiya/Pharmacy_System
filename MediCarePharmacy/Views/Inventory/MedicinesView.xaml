@@ -1,9 +1,67 @@
 <UserControl x:Class="MediCarePharmacy.Views.Inventory.MedicinesView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:components="clr-namespace:MediCarePharmacy.Views.Components">
-    <components:ModulePlaceholderView ModuleTitle="Medicine Catalog &amp; Categories"
-                                      OwnerLabel="Member 2"
-                                      ScopeSummary="Medicine CRUD, categories, dosage forms, units of measure, prescription flags, barcode lookup, and reorder levels."
-                                      PlaceholderNote="This view is a development placeholder for Member 2. Implement UI controls inside Views/Inventory/ and bind to ViewModels/Inventory/MedicinesViewModel.cs." />
+             xmlns:vm="clr-namespace:MediCarePharmacy.ViewModels.Inventory"
+             xmlns:subViews="clr-namespace:MediCarePharmacy.Views.Inventory.SubViews">
+
+    <UserControl.Resources>
+        <DataTemplate DataType="{x:Type vm:MedicineCatalogViewModel}">
+            <subViews:MedicineCatalogView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:CategoryManagementViewModel}">
+            <subViews:CategoryManagementView />
+        </DataTemplate>
+
+        <Style x:Key="ModuleSectionTabStyle" TargetType="Button" BasedOn="{StaticResource SecondaryButtonStyle}">
+            <Setter Property="Margin" Value="0,0,8,0" />
+            <Setter Property="Padding" Value="14,7" />
+        </Style>
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Sub-section Bar -->
+        <Border Grid.Row="0" Style="{StaticResource SurfacePanelStyle}" Padding="12" Margin="0,0,0,16">
+            <StackPanel Orientation="Horizontal">
+                <Button Content="Medicine Catalog"
+                        Command="{Binding SelectSectionCommand}"
+                        CommandParameter="Catalog">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource ModuleSectionTabStyle}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding ActiveSectionKey}" Value="Catalog">
+                                    <Setter Property="Background" Value="{StaticResource PrimaryTealBrush}" />
+                                    <Setter Property="BorderBrush" Value="{StaticResource PrimaryTealBrush}" />
+                                    <Setter Property="Foreground" Value="White" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
+
+                <Button Content="Categories"
+                        Command="{Binding SelectSectionCommand}"
+                        CommandParameter="Categories">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource ModuleSectionTabStyle}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding ActiveSectionKey}" Value="Categories">
+                                    <Setter Property="Background" Value="{StaticResource PrimaryTealBrush}" />
+                                    <Setter Property="BorderBrush" Value="{StaticResource PrimaryTealBrush}" />
+                                    <Setter Property="Foreground" Value="White" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
+            </StackPanel>
+        </Border>
+
+        <!-- Active Sub-View -->
+        <ContentControl Grid.Row="1" Content="{Binding ActiveSubViewModel}" />
+    </Grid>
 </UserControl>

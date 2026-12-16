@@ -1,0 +1,9 @@
+<UserControl x:Class="MediCarePharmacy.Views.Inventory.SubViews.InventoryReportsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:components="clr-namespace:MediCarePharmacy.Views.Components">
+    <Border Style="{StaticResource SurfacePanelStyle}">
+        <components:EmptyStateView Title="Inventory Reports Architecture Ready"
+                                   Description="Planned: inventory summary, category cost/retail valuation in LKR, and batch-to-ledger reconciliation report via IInventoryReportService." />
+    </Border>
+</UserControl>

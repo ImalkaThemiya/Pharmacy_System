@@ -1,9 +1,124 @@
 <UserControl x:Class="MediCarePharmacy.Views.Inventory.InventoryView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:components="clr-namespace:MediCarePharmacy.Views.Components">
-    <components:ModulePlaceholderView ModuleTitle="Batch Inventory, Expiry Tracking &amp; Stock Alerts"
-                                      OwnerLabel="Member 2"
-                                      ScopeSummary="Batch stock levels, FEFO ordering, near-expiry and expired batch tracking, stock adjustments, and low-stock monitoring."
-                                      PlaceholderNote="This view is a development placeholder for Member 2. Implement UI controls inside Views/Inventory/ and bind to ViewModels/Inventory/InventoryViewModel.cs." />
+             xmlns:vm="clr-namespace:MediCarePharmacy.ViewModels.Inventory"
+             xmlns:subViews="clr-namespace:MediCarePharmacy.Views.Inventory.SubViews">
+
+    <UserControl.Resources>
+        <DataTemplate DataType="{x:Type vm:BatchStockViewModel}">
+            <subViews:BatchStockView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:ExpiryAlertsViewModel}">
+            <subViews:ExpiryAlertsView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:LowStockAlertsViewModel}">
+            <subViews:LowStockAlertsView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:StockMovementsViewModel}">
+            <subViews:StockMovementsView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:InventoryReportsViewModel}">
+            <subViews:InventoryReportsView />
+        </DataTemplate>
+
+        <Style x:Key="ModuleSectionTabStyle" TargetType="Button" BasedOn="{StaticResource SecondaryButtonStyle}">
+            <Setter Property="Margin" Value="0,0,8,0" />
+            <Setter Property="Padding" Value="14,7" />
+        </Style>
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Sub-section Bar -->
+        <Border Grid.Row="0" Style="{StaticResource SurfacePanelStyle}" Padding="12" Margin="0,0,0,16">
+            <WrapPanel Orientation="Horizontal">
+                <Button Content="Batches &amp; Stock"
+                        Command="{Binding SelectSectionCommand}"
+                        CommandParameter="Batches">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource ModuleSectionTabStyle}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding ActiveSectionKey}" Value="Batches">
+                                    <Setter Property="Background" Value="{StaticResource PrimaryTealBrush}" />
+                                    <Setter Property="BorderBrush" Value="{StaticResource PrimaryTealBrush}" />
+                                    <Setter Property="Foreground" Value="White" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
+
+                <Button Content="Expiry Alerts"
+                        Command="{Binding SelectSectionCommand}"
+                        CommandParameter="Expiry">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource ModuleSectionTabStyle}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding ActiveSectionKey}" Value="Expiry">
+                                    <Setter Property="Background" Value="{StaticResource PrimaryTealBrush}" />
+                                    <Setter Property="BorderBrush" Value="{StaticResource PrimaryTealBrush}" />
+                                    <Setter Property="Foreground" Value="White" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
+
+                <Button Content="Low-Stock Alerts"
+                        Command="{Binding SelectSectionCommand}"
+                        CommandParameter="LowStock">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource ModuleSectionTabStyle}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding ActiveSectionKey}" Value="LowStock">
+                                    <Setter Property="Background" Value="{StaticResource PrimaryTealBrush}" />
+                                    <Setter Property="BorderBrush" Value="{StaticResource PrimaryTealBrush}" />
+                                    <Setter Property="Foreground" Value="White" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
+
+                <Button Content="Stock Movements"
+                        Command="{Binding SelectSectionCommand}"
+                        CommandParameter="Movements">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource ModuleSectionTabStyle}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding ActiveSectionKey}" Value="Movements">
+                                    <Setter Property="Background" Value="{StaticResource PrimaryTealBrush}" />
+                                    <Setter Property="BorderBrush" Value="{StaticResource PrimaryTealBrush}" />
+                                    <Setter Property="Foreground" Value="White" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
+
+                <Button Content="Inventory Reports"
+                        Command="{Binding SelectSectionCommand}"
+                        CommandParameter="Reports">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource ModuleSectionTabStyle}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding ActiveSectionKey}" Value="Reports">
+                                    <Setter Property="Background" Value="{StaticResource PrimaryTealBrush}" />
+                                    <Setter Property="BorderBrush" Value="{StaticResource PrimaryTealBrush}" />
+                                    <Setter Property="Foreground" Value="White" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
+            </WrapPanel>
+        </Border>
+
+        <!-- Active Sub-View -->
+        <ContentControl Grid.Row="1" Content="{Binding ActiveSubViewModel}" />
+    </Grid>
 </UserControl>
