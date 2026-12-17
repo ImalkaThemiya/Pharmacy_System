@@ -1,0 +1,9 @@
+<UserControl x:Class="MediCarePharmacy.Views.Inventory.MedicinesView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:components="clr-namespace:MediCarePharmacy.Views.Components">
+    <components:ModulePlaceholderView ModuleTitle="Medicine Catalog &amp; Categories"
+                                      OwnerLabel="Member 2"
+                                      ScopeSummary="Medicine CRUD, categories, dosage forms, units of measure, prescription flags, barcode lookup, and reorder levels."
+                                      PlaceholderNote="This view is a development placeholder for Member 2. Implement UI controls inside Views/Inventory/ and bind to ViewModels/Inventory/MedicinesViewModel.cs." />
+</UserControl>

@@ -1,0 +1,9 @@
+<UserControl x:Class="MediCarePharmacy.Views.Admin.UsersView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:components="clr-namespace:MediCarePharmacy.Views.Components">
+    <components:ModulePlaceholderView ModuleTitle="User Management &amp; Role Administration"
+                                      OwnerLabel="Member 1"
+                                      ScopeSummary="Staff account creation with salted password hashing, role assignment (Administrator, Pharmacist, Cashier), and account deactivation."
+                                      PlaceholderNote="This view is a development placeholder for Member 1. Authentication and role-based access enforcement will be implemented in the next phase." />
+</UserControl>

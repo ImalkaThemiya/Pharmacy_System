@@ -4,164 +4,177 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
-        Title="MediCarePharmacy - Database Connection Test"
-        Height="560"
-        Width="680"
-        MinHeight="520"
-        MinWidth="600"
+        Title="MediCarePharmacy"
+        Width="1280"
+        Height="780"
+        MinWidth="1024"
+        MinHeight="680"
         WindowStartupLocation="CenterScreen"
-        Background="{StaticResource AppBackgroundBrush}">
+        Background="{StaticResource MainBackgroundBrush}"
+        FontFamily="{StaticResource PrimaryFontFamily}">
 
-    <ScrollViewer VerticalScrollBarVisibility="Auto"
-                  HorizontalScrollBarVisibility="Disabled">
-        <Grid Margin="24">
-            <Border Background="{StaticResource CardBackgroundBrush}"
-                    BorderBrush="{StaticResource CardBorderBrush}"
-                    BorderThickness="1"
-                    CornerRadius="10"
-                    Padding="24">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="236" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
 
-                    <!-- Header -->
-                    <StackPanel Grid.Row="0" Margin="0,0,0,18">
-                        <TextBlock Text="MediCarePharmacy"
-                                   FontSize="24"
-                                   FontWeight="Bold"
-                                   Foreground="{StaticResource TextPrimaryBrush}" />
-                        <TextBlock Text="Temporary Database Connection Verification (Initial Setup)"
-                                   Margin="0,4,0,0"
-                                   FontSize="13"
-                                   Foreground="{StaticResource TextSecondaryBrush}" />
-                    </StackPanel>
+        <!-- Left Navigation Sidebar (Dark Navy) -->
+        <Border Grid.Column="0" Background="{StaticResource DarkNavyBrush}">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
 
-                    <!-- Connection configuration details -->
-                    <Border Grid.Row="1"
-                            Background="#F8FAFC"
-                            BorderBrush="{StaticResource CardBorderBrush}"
-                            BorderThickness="1"
-                            CornerRadius="6"
-                            Padding="14"
-                            Margin="0,0,0,18">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="165" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                            </Grid.RowDefinitions>
-
-                            <TextBlock Grid.Row="0" Grid.Column="0" Text="Server:" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,6" />
-                            <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding Server}" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,6" />
-
-                            <TextBlock Grid.Row="1" Grid.Column="0" Text="Port:" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,6" />
-                            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Port}" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,6" />
-
-                            <TextBlock Grid.Row="2" Grid.Column="0" Text="Database:" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,6" />
-                            <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Database}" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,6" />
-
-                            <TextBlock Grid.Row="3" Grid.Column="0" Text="Username:" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,0,8" />
-                            <TextBox Grid.Row="3" Grid.Column="1"
-                                     Text="{Binding Username, UpdateSourceTrigger=PropertyChanged}"
-                                     Background="White"
-                                     Foreground="{StaticResource TextPrimaryBrush}"
-                                     Padding="6,4"
-                                     MaxWidth="220"
-                                     HorizontalAlignment="Left"
-                                     Width="220"
-                                     Margin="0,0,0,8" />
-
-                            <TextBlock Grid.Row="4" Grid.Column="0" Text="Password Source:" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" />
-                            <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding PasswordStatusText}" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" />
-                        </Grid>
-                    </Border>
-
-                    <!-- Action button -->
-                    <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,0,0,18">
-                        <Button Content="Test MySQL Connection"
-                                Command="{Binding TestConnectionCommand}"
-                                Style="{StaticResource PrimaryButtonStyle}" />
-                    </StackPanel>
-
-                    <!-- Result status panel -->
-                    <Border Grid.Row="3"
-                            MinHeight="110"
-                            Visibility="Visible"
-                            CornerRadius="6"
-                            BorderThickness="1"
-                            Padding="16">
-                        <Border.Style>
-                            <Style TargetType="Border">
-                                <Setter Property="Background" Value="#F8FAFC" />
-                                <Setter Property="BorderBrush" Value="#CBD5E1" />
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding StatusState}" Value="Success">
-                                        <Setter Property="Background" Value="#ECFDF5" />
-                                        <Setter Property="BorderBrush" Value="#10B981" />
-                                    </DataTrigger>
-                                    <DataTrigger Binding="{Binding StatusState}" Value="Error">
-                                        <Setter Property="Background" Value="#FEF2F2" />
-                                        <Setter Property="BorderBrush" Value="#EF4444" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Border.Style>
-
+                <!-- Brand Header -->
+                <Border Grid.Row="0"
+                        BorderBrush="{StaticResource DarkNavyBorderBrush}"
+                        BorderThickness="0,0,0,1"
+                        Padding="18,16">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Border Width="32"
+                                Height="32"
+                                CornerRadius="4"
+                                Background="{StaticResource PrimaryTealBrush}"
+                                Margin="0,0,10,0">
+                            <Path Width="16"
+                                  Height="16"
+                                  Stretch="Uniform"
+                                  Fill="White"
+                                  HorizontalAlignment="Center"
+                                  VerticalAlignment="Center"
+                                  Data="M19,13H13V19H11V13H5V11H11V5H13V11H19V13Z" />
+                        </Border>
                         <StackPanel VerticalAlignment="Center">
-                            <TextBlock Text="{Binding StatusTitle}"
+                            <TextBlock Text="MediCarePharmacy"
                                        FontSize="15"
                                        FontWeight="SemiBold"
-                                       TextWrapping="Wrap"
-                                       Visibility="Visible"
-                                       Margin="0,0,0,6">
-                                <TextBlock.Style>
-                                    <Style TargetType="TextBlock">
-                                        <Setter Property="Foreground" Value="#0F172A" />
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding StatusState}" Value="Success">
-                                                <Setter Property="Foreground" Value="#065F46" />
-                                            </DataTrigger>
-                                            <DataTrigger Binding="{Binding StatusState}" Value="Error">
-                                                <Setter Property="Foreground" Value="#991B1B" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </TextBlock.Style>
-                            </TextBlock>
+                                       Foreground="White" />
+                            <TextBlock Text="Pharmacy Management"
+                                       FontSize="11"
+                                       Foreground="{StaticResource SidebarMutedTextBrush}"
+                                       Margin="0,1,0,0" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
 
-                            <TextBlock Text="{Binding StatusMessage}"
-                                       FontSize="13.5"
-                                       LineHeight="20"
-                                       TextWrapping="Wrap"
-                                       Visibility="Visible">
-                                <TextBlock.Style>
-                                    <Style TargetType="TextBlock">
-                                        <Setter Property="Foreground" Value="#334155" />
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding StatusState}" Value="Success">
-                                                <Setter Property="Foreground" Value="#064E3B" />
-                                            </DataTrigger>
-                                            <DataTrigger Binding="{Binding StatusState}" Value="Error">
-                                                <Setter Property="Foreground" Value="#7F1D1D" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </TextBlock.Style>
-                            </TextBlock>
+                <!-- Navigation Destinations -->
+                <ScrollViewer Grid.Row="1"
+                              VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled"
+                              Margin="0,10,0,10">
+                    <ItemsControl ItemsSource="{Binding NavigationItems}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Style="{StaticResource SidebarNavButtonStyle}"
+                                        Command="{Binding DataContext.NavigateCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                        CommandParameter="{Binding}">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Path Width="16"
+                                              Height="16"
+                                              Margin="0,0,12,0"
+                                              Stretch="Uniform"
+                                              VerticalAlignment="Center"
+                                              Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                              Data="{Binding IconGeometry}" />
+                                        <TextBlock Text="{Binding Title}"
+                                                   VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+
+                <!-- Sidebar Footer -->
+                <Border Grid.Row="2"
+                        BorderBrush="{StaticResource DarkNavyBorderBrush}"
+                        BorderThickness="0,1,0,0"
+                        Padding="16,12">
+                    <StackPanel>
+                        <TextBlock Text="Phase 03 · Shared UI Shell"
+                                   FontSize="11.5"
+                                   FontWeight="SemiBold"
+                                   Foreground="#CBD5E1" />
+                        <TextBlock Text="Access control pending auth module"
+                                   FontSize="11"
+                                   Foreground="{StaticResource SidebarMutedTextBrush}"
+                                   Margin="0,2,0,0"
+                                   TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Border>
+
+        <!-- Right Shell Region: Top Header + Main Content -->
+        <Grid Grid.Column="1" Background="{StaticResource MainBackgroundBrush}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="64" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!-- Top Header Bar -->
+            <Border Grid.Row="0"
+                    Background="{StaticResource SurfaceBackgroundBrush}"
+                    BorderBrush="{StaticResource BorderBrushDefault}"
+                    BorderThickness="0,0,0,1"
+                    Padding="24,0">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Current Page Title -->
+                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding CurrentPageTitle}"
+                                   Style="{StaticResource PageTitleTextStyle}" />
+                        <TextBlock Text="{Binding CurrentPageSubtitle}"
+                                   Style="{StaticResource PageSubtitleTextStyle}"
+                                   Margin="0,2,0,0" />
+                    </StackPanel>
+
+                    <!-- User Profile Area -->
+                    <Border Grid.Column="1"
+                            Background="{StaticResource MainBackgroundBrush}"
+                            BorderBrush="{StaticResource BorderBrushDefault}"
+                            BorderThickness="1"
+                            CornerRadius="4"
+                            Padding="10,6"
+                            VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Border Width="30"
+                                    Height="30"
+                                    CornerRadius="4"
+                                    Background="{StaticResource DarkNavyBrush}"
+                                    Margin="0,0,10,0">
+                                <TextBlock Text="{Binding CurrentUserInitials}"
+                                           Foreground="White"
+                                           FontSize="12"
+                                           FontWeight="SemiBold"
+                                           HorizontalAlignment="Center"
+                                           VerticalAlignment="Center" />
+                            </Border>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="{Binding CurrentUserDisplayName}"
+                                           FontSize="12.5"
+                                           FontWeight="SemiBold"
+                                           Foreground="{StaticResource PrimaryTextBrush}" />
+                                <TextBlock Text="{Binding CurrentUserRole}"
+                                           FontSize="11"
+                                           Foreground="{StaticResource SecondaryTextBrush}" />
+                            </StackPanel>
                         </StackPanel>
                     </Border>
                 </Grid>
             </Border>
+
+            <!-- Main Content Region (MVVM View Host) -->
+            <Grid Grid.Row="1" Margin="24">
+                <ContentControl Content="{Binding CurrentViewModel}" />
+            </Grid>
         </Grid>
-    </ScrollViewer>
+    </Grid>
 </Window>

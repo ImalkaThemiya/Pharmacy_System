@@ -1,0 +1,9 @@
+<UserControl x:Class="MediCarePharmacy.Views.Purchasing.PurchasesView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:components="clr-namespace:MediCarePharmacy.Views.Components">
+    <components:ModulePlaceholderView ModuleTitle="Purchases &amp; Stock Receiving"
+                                      OwnerLabel="Member 3"
+                                      ScopeSummary="Supplier purchase entry, batch creation, atomic stock intake into medicine_batches and stock_movements, and purchase summaries."
+                                      PlaceholderNote="This view is a development placeholder for Member 3. Implement UI controls inside Views/Purchasing/ and bind to ViewModels/Purchasing/PurchasesViewModel.cs." />
+</UserControl>
