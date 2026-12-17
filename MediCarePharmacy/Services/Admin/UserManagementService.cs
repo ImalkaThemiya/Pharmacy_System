@@ -137,33 +137,11 @@ public sealed class UserManagementService : IUserManagementService
             request.ConfirmPassword,
             request.Username?.Trim());
 
-        if (!passwordValidation.IsValid)
-        {
-            List<string> passwordErrors = [];
-            string? confirmError = null;
-
-            foreach (string err in passwordValidation.Errors)
-            {
-                if (err.Contains("confirmation", StringComparison.OrdinalIgnoreCase))
-                {
-                    confirmError = err;
-                }
-                else
-                {
-                    passwordErrors.Add(err);
-                }
-            }
-
-            if (passwordErrors.Count > 0)
-            {
-                errors[nameof(CreateUserRequest.Password)] = string.Join(" ", passwordErrors);
-            }
-
-            if (confirmError is not null)
-            {
-                errors[nameof(CreateUserRequest.ConfirmPassword)] = confirmError;
-            }
-        }
+        UserInputValidator.AddPasswordValidationErrors(
+            passwordValidation,
+            errors,
+            nameof(CreateUserRequest.Password),
+            nameof(CreateUserRequest.ConfirmPassword));
 
         return errors;
     }
@@ -565,33 +543,11 @@ public sealed class UserManagementService : IUserManagementService
             request.ConfirmNewPassword,
             request.TargetUsername);
 
-        if (!validation.IsValid)
-        {
-            List<string> newPassErrors = [];
-            string? confirmError = null;
-
-            foreach (string err in validation.Errors)
-            {
-                if (err.Contains("confirmation", StringComparison.OrdinalIgnoreCase))
-                {
-                    confirmError = err;
-                }
-                else
-                {
-                    newPassErrors.Add(err);
-                }
-            }
-
-            if (newPassErrors.Count > 0)
-            {
-                errors[nameof(AdminResetPasswordRequest.NewPassword)] = string.Join(" ", newPassErrors);
-            }
-
-            if (confirmError is not null)
-            {
-                errors[nameof(AdminResetPasswordRequest.ConfirmNewPassword)] = confirmError;
-            }
-        }
+        UserInputValidator.AddPasswordValidationErrors(
+            validation,
+            errors,
+            nameof(AdminResetPasswordRequest.NewPassword),
+            nameof(AdminResetPasswordRequest.ConfirmNewPassword));
 
         return errors;
     }

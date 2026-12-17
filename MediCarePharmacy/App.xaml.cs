@@ -191,6 +191,10 @@ public partial class App : Application
 
         MainWindow? mainWindow = _activeMainWindow;
         _activeMainWindow = null;
+        if (ReferenceEquals(MainWindow, mainWindow))
+        {
+            MainWindow = null;
+        }
 
         foreach (Window openWindow in Windows.OfType<Window>().ToList())
         {

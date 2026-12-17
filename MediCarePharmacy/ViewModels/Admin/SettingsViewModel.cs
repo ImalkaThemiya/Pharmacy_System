@@ -29,7 +29,7 @@ public sealed class SettingsViewModel : BaseViewModel, IUnsavedChangesAware
     private readonly AsyncRelayCommand _resetDefaultsCommand;
     private readonly RelayCommand _browseExportFolderCommand;
     private readonly RelayCommand _changePasswordCommand;
-    private readonly RelayCommand _openDatabaseDiagnosticsCommand;
+    private readonly AsyncRelayCommand _openDatabaseDiagnosticsCommand;
     private readonly AsyncRelayCommand _checkDatabaseStatusCommand;
 
     private ApplicationSettings _baselineSettings = ApplicationSettings.CreateDefault();
@@ -94,7 +94,7 @@ public sealed class SettingsViewModel : BaseViewModel, IUnsavedChangesAware
         _resetDefaultsCommand = new AsyncRelayCommand(ResetToDefaultsAsync, () => CanManageSettings && !IsBusy);
         _browseExportFolderCommand = new RelayCommand(BrowseExportFolder, () => CanManageSettings && !IsBusy);
         _changePasswordCommand = new RelayCommand(OpenChangePassword, () => _authorizationService.HasPermission(Permission.ManageOwnProfile) && !IsBusy);
-        _openDatabaseDiagnosticsCommand = new RelayCommand(OpenDatabaseDiagnostics, () => CanManageSettings && !IsBusy);
+        _openDatabaseDiagnosticsCommand = new AsyncRelayCommand(OpenDatabaseDiagnosticsAsync, () => CanManageSettings && !IsBusy);
         _checkDatabaseStatusCommand = new AsyncRelayCommand(CheckDatabaseStatusAsync, () => CanManageSettings && !IsBusy);
 
         ApplySettingsToFields(_settingsService.CurrentSettings);
@@ -533,7 +533,7 @@ public sealed class SettingsViewModel : BaseViewModel, IUnsavedChangesAware
         }
     }
 
-    private static void OpenDatabaseDiagnostics()
+    private async Task OpenDatabaseDiagnosticsAsync()
     {
         DatabaseConnectionTestWindow diagnosticWindow = new();
 
@@ -544,6 +544,7 @@ public sealed class SettingsViewModel : BaseViewModel, IUnsavedChangesAware
         }
 
         diagnosticWindow.ShowDialog();
+        await CheckDatabaseStatusAsync();
     }
 
     private void OnSettingEdited()

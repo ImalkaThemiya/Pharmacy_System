@@ -144,7 +144,7 @@ public sealed class MainViewModel : BaseViewModel
 
     public string CurrentUserInitials =>
         _authorizationService.IsAuthenticated()
-            ? ComputeInitials(_sessionService.FullName, _sessionService.Username)
+            ? UserInputValidator.ComputeInitials(_sessionService.FullName, _sessionService.Username)
             : "--";
 
     public string CurrentUserDisplayName =>
@@ -321,42 +321,6 @@ public sealed class MainViewModel : BaseViewModel
         {
             item.IsSelected = activeKey.HasValue && item.Key == activeKey.Value;
         }
-    }
-
-    private static string ComputeInitials(string? fullName, string? username)
-    {
-        if (!string.IsNullOrWhiteSpace(fullName))
-        {
-            string[] parts = fullName
-                .Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-
-            if (parts.Length >= 2)
-            {
-                return string.Create(2, (parts[0][0], parts[^1][0]), static (span, chars) =>
-                {
-                    span[0] = char.ToUpperInvariant(chars.Item1);
-                    span[1] = char.ToUpperInvariant(chars.Item2);
-                });
-            }
-
-            if (parts.Length == 1 && parts[0].Length >= 2)
-            {
-                return parts[0][..2].ToUpperInvariant();
-            }
-
-            if (parts.Length == 1)
-            {
-                return parts[0].ToUpperInvariant();
-            }
-        }
-
-        if (!string.IsNullOrWhiteSpace(username))
-        {
-            string trimmed = username.Trim();
-            return trimmed.Length >= 2 ? trimmed[..2].ToUpperInvariant() : trimmed.ToUpperInvariant();
-        }
-
-        return "--";
     }
 
     private static IReadOnlyList<NavigationItem> BuildAllNavigationItems()

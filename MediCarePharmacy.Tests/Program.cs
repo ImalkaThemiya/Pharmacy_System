@@ -1478,6 +1478,99 @@ internal static class Program
                 bool loggedOut2 = await logoutService.LogoutAsync(nav2);
                 AssertTrue(loggedOut2 && !session.HasValidSession(), "Second logout must succeed cleanly.");
                 shell2.Detach();
+            }),
+            ("LogoutService_DetectsUnsavedChangesAndPendingOperations", async () =>
+            {
+                FakeTimeProvider time = new(new DateTimeOffset(2026, 12, 17, 17, 0, 0, TimeSpan.Zero));
+                SessionService session = new(time);
+                AuthorizationService auth = new(session, session, new FakeAccountStatusRevalidator());
+                FakeDialogService dialogs = new() { ConfirmResult = false };
+                PendingOperationTracker opTracker = new();
+                LogoutService logoutService = new(session, dialogs, opTracker);
+
+                ((ISessionInitializer)session).InitializeSession(CreateActiveUser(1, 1, SystemRoleNames.Administrator), time.GetUtcNow().UtcDateTime);
+
+                NavigationService nav = new(auth);
+                FakeUnsavedViewModel unsavedVm = new();
+                nav.Register(NavigationKey.Dashboard, () => unsavedVm);
+                nav.NavigateTo(NavigationKey.Dashboard);
+
+                // Cancelled logout preserves unsaved edits
+                bool cancelledUnsaved = await logoutService.LogoutAsync(nav);
+                AssertTrue(!cancelledUnsaved && unsavedVm.HasUnsavedChanges && session.HasValidSession(),
+                    "Declining logout must preserve unsaved changes and active session.");
+
+                // Confirmed logout discards unsaved edits and clears session
+                dialogs.ConfirmResult = true;
+                bool confirmedUnsaved = await logoutService.LogoutAsync(nav);
+                AssertTrue(confirmedUnsaved && !unsavedVm.HasUnsavedChanges && !session.HasValidSession(),
+                    "Confirmed logout must invoke DiscardUnsavedChanges and clear session.");
+
+                // Active pending operation that finishes before wait timeout allows safe logout
+                ((ISessionInitializer)session).InitializeSession(CreateActiveUser(1, 1, SystemRoleNames.Administrator), time.GetUtcNow().UtcDateTime);
+                IDisposable pendingOp = opTracker.BeginOperation("Stock Adjustment");
+                _ = Task.Run(async () =>
+                {
+                    await Task.Delay(120).ConfigureAwait(false);
+                    pendingOp.Dispose();
+                });
+
+                bool loggedOutAfterOp = await logoutService.LogoutAsync(nav);
+                AssertTrue(loggedOutAfterOp && !opTracker.HasActiveOperations && !session.HasValidSession(),
+                    "Logout should wait for completing pending operation and sign out cleanly.");
+            }),
+            ("SessionService_And_SettingsResetToDefaults_EdgeCases", async () =>
+            {
+                FakeTimeProvider time = new(new DateTimeOffset(2026, 12, 17, 18, 0, 0, TimeSpan.Zero));
+                SessionService session = new(time);
+                TimeSpan timeout = TimeSpan.FromMinutes(10);
+
+                // Unauthenticated session returns null remaining time and not expired
+                AssertTrue(session.GetRemainingTime(timeout) is null && !session.IsSessionExpired(timeout),
+                    "Unauthenticated session should not report remaining time.");
+
+                ((ISessionInitializer)session).InitializeSession(CreateActiveUser(4, 2, SystemRoleNames.Pharmacist), time.GetUtcNow().UtcDateTime);
+                AssertTrue(session.GetRemainingTime(timeout) == TimeSpan.FromMinutes(10), "Initial remaining time must equal full timeout.");
+
+                time.Advance(TimeSpan.FromMinutes(6));
+                AssertTrue(session.GetRemainingTime(timeout) == TimeSpan.FromMinutes(4) && !session.IsSessionExpired(timeout),
+                    "Remaining time should decrease accurately.");
+
+                time.Advance(TimeSpan.FromMinutes(4));
+                AssertTrue(session.IsSessionExpired(timeout) && session.GetRemainingTime(timeout) == TimeSpan.Zero,
+                    "Session should report expired once elapsed reaches timeout.");
+
+                // ResetToDefaultsAsync restores defaults on disk
+                string tempDir = Path.Combine(Path.GetTempPath(), "MediCarePharmacy_ResetTest_" + Guid.NewGuid().ToString("N"));
+                string settingsPath = Path.Combine(tempDir, "settings.json");
+                try
+                {
+                    User admin = CreateActiveUser(1, 1, SystemRoleNames.Administrator);
+                    ((ISessionInitializer)session).InitializeSession(admin, time.GetUtcNow().UtcDateTime);
+                    AuthorizationService auth = new(session, session, new FakeAccountStatusRevalidator
+                    {
+                        NextResult = new AccountRevalidationResult(AccountRevalidationOutcome.Valid, admin)
+                    });
+                    SettingsService settingsService = new(settingsPath, auth);
+                    await settingsService.SaveSettingsAsync(new ApplicationSettings
+                    {
+                        DateFormat = SupportedDateFormats.DayMonthNameYear,
+                        DefaultExportDirectory = Path.Combine(tempDir, "Exports"),
+                        PharmacyName = "Temp Pharmacy",
+                        InactivityTimeoutMinutes = 30
+                    });
+
+                    SettingsSaveResult resetResult = await settingsService.ResetToDefaultsAsync();
+                    AssertTrue(resetResult.IsSuccess && resetResult.SavedSettings!.InactivityTimeoutMinutes == 15 && resetResult.SavedSettings.PharmacyName == "MediCarePharmacy",
+                        "ResetToDefaultsAsync must restore default settings.");
+                }
+                finally
+                {
+                    if (Directory.Exists(tempDir))
+                    {
+                        Directory.Delete(tempDir, recursive: true);
+                    }
+                }
             })
         ];
 
@@ -1998,6 +2091,15 @@ internal static class Program
         public void ClearSession() { }
 
         public void ClearSession(SessionEndReason reason) { }
+    }
+
+    private sealed class FakeUnsavedViewModel : BaseViewModel, IUnsavedChangesAware
+    {
+        public bool HasUnsavedChanges { get; private set; } = true;
+
+        public string? UnsavedChangesDescription => "Pending Form Edits";
+
+        public void DiscardUnsavedChanges() => HasUnsavedChanges = false;
     }
 
     private sealed class FakeDialogService : IDialogService

@@ -466,7 +466,7 @@ public sealed class UsersViewModel : BaseViewModel
 
         if (_userDialogService.ShowResetPasswordDialog(target))
         {
-            SetSuccessStatus($"Password for '{target.Username}' (@{target.RoleName}) has been reset.");
+            SetSuccessStatus($"Password for '{target.Username}' ({target.RoleName}) has been reset.");
         }
     }
 

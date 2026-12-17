@@ -9,21 +9,21 @@
 
         <Style x:Key="RowActionButtonStyle" TargetType="Button" BasedOn="{StaticResource SecondaryButtonStyle}">
             <Setter Property="MinHeight" Value="26" />
-            <Setter Property="Padding" Value="8,3" />
+            <Setter Property="Padding" Value="6,3" />
             <Setter Property="FontSize" Value="11.5" />
-            <Setter Property="Margin" Value="0,0,4,0" />
+            <Setter Property="Margin" Value="0,0,3,0" />
         </Style>
 
         <Style x:Key="RowDangerButtonStyle" TargetType="Button" BasedOn="{StaticResource DangerButtonStyle}">
             <Setter Property="MinHeight" Value="26" />
-            <Setter Property="Padding" Value="8,3" />
+            <Setter Property="Padding" Value="6,3" />
             <Setter Property="FontSize" Value="11.5" />
             <Setter Property="Margin" Value="0" />
         </Style>
 
         <Style x:Key="RowSuccessButtonStyle" TargetType="Button" BasedOn="{StaticResource PrimaryButtonStyle}">
             <Setter Property="MinHeight" Value="26" />
-            <Setter Property="Padding" Value="8,3" />
+            <Setter Property="Padding" Value="6,3" />
             <Setter Property="FontSize" Value="11.5" />
             <Setter Property="Margin" Value="0" />
         </Style>
@@ -182,39 +182,39 @@
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="ID"
                                             Binding="{Binding UserId}"
-                                            Width="52"
+                                            Width="42"
                                             SortMemberPath="UserId" />
 
                         <DataGridTextColumn Header="Full Name"
                                             Binding="{Binding FullName}"
-                                            Width="1.2*"
-                                            MinWidth="120"
+                                            Width="1.1*"
+                                            MinWidth="100"
                                             SortMemberPath="FullName" />
 
                         <DataGridTextColumn Header="Username"
                                             Binding="{Binding Username}"
-                                            Width="0.9*"
-                                            MinWidth="95"
+                                            Width="0.85*"
+                                            MinWidth="85"
                                             SortMemberPath="Username" />
 
                         <DataGridTextColumn Header="Email"
                                             Binding="{Binding Email, TargetNullValue='—'}"
-                                            Width="1.2*"
-                                            MinWidth="120"
+                                            Width="1.15*"
+                                            MinWidth="105"
                                             SortMemberPath="Email" />
 
                         <DataGridTextColumn Header="Phone"
                                             Binding="{Binding Phone, TargetNullValue='—'}"
-                                            Width="0.8*"
-                                            MinWidth="90"
+                                            Width="0.75*"
+                                            MinWidth="80"
                                             SortMemberPath="Phone" />
 
                         <DataGridTextColumn Header="Role"
                                             Binding="{Binding RoleName}"
-                                            Width="105"
+                                            Width="92"
                                             SortMemberPath="RoleName" />
 
-                        <DataGridTemplateColumn Header="Status" Width="88" SortMemberPath="IsActive">
+                        <DataGridTemplateColumn Header="Status" Width="78" SortMemberPath="IsActive">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <components:StatusBadge>
@@ -237,10 +237,10 @@
 
                         <DataGridTextColumn Header="Last Login"
                                             Binding="{Binding LastLoginAt, StringFormat='{}{0:yyyy-MM-dd HH:mm}', TargetNullValue='Never'}"
-                                            Width="118"
+                                            Width="112"
                                             SortMemberPath="LastLoginAt" />
 
-                        <DataGridTemplateColumn Header="Actions" Width="262" CanUserSort="False">
+                        <DataGridTemplateColumn Header="Actions" Width="232" CanUserSort="False">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">

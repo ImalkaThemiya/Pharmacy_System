@@ -111,6 +111,82 @@ internal static partial class UserInputValidator
         return phone.Count(char.IsDigit) >= 7;
     }
 
+    public static void AddPasswordValidationErrors(
+        PasswordValidationResult validation,
+        IDictionary<string, string> errors,
+        string passwordKey,
+        string confirmPasswordKey)
+    {
+        ArgumentNullException.ThrowIfNull(validation);
+        ArgumentNullException.ThrowIfNull(errors);
+
+        if (validation.IsValid)
+        {
+            return;
+        }
+
+        List<string> passwordErrors = [];
+        string? confirmError = null;
+
+        foreach (string err in validation.Errors)
+        {
+            if (err.Contains("confirmation", StringComparison.OrdinalIgnoreCase))
+            {
+                confirmError = err;
+            }
+            else
+            {
+                passwordErrors.Add(err);
+            }
+        }
+
+        if (passwordErrors.Count > 0)
+        {
+            errors[passwordKey] = string.Join(" ", passwordErrors);
+        }
+
+        if (confirmError is not null)
+        {
+            errors[confirmPasswordKey] = confirmError;
+        }
+    }
+
+    public static string ComputeInitials(string? fullName, string? username)
+    {
+        if (!string.IsNullOrWhiteSpace(fullName))
+        {
+            string[] parts = fullName
+                .Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+            if (parts.Length >= 2)
+            {
+                return string.Create(2, (parts[0][0], parts[^1][0]), static (span, chars) =>
+                {
+                    span[0] = char.ToUpperInvariant(chars.Item1);
+                    span[1] = char.ToUpperInvariant(chars.Item2);
+                });
+            }
+
+            if (parts.Length == 1 && parts[0].Length >= 2)
+            {
+                return parts[0][..2].ToUpperInvariant();
+            }
+
+            if (parts.Length == 1)
+            {
+                return parts[0].ToUpperInvariant();
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(username))
+        {
+            string trimmed = username.Trim();
+            return trimmed.Length >= 2 ? trimmed[..2].ToUpperInvariant() : trimmed.ToUpperInvariant();
+        }
+
+        return "--";
+    }
+
     [GeneratedRegex("^[A-Za-z0-9][A-Za-z0-9._-]{2,49}$")]
     private static partial Regex UsernamePattern();
 

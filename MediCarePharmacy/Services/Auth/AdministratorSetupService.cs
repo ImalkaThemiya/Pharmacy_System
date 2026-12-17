@@ -74,33 +74,11 @@ public sealed class AdministratorSetupService : IAdministratorSetupService
             request.ConfirmPassword,
             trimmedUsername);
 
-        if (!passwordValidation.IsValid)
-        {
-            List<string> passwordErrors = [];
-            string? confirmError = null;
-
-            foreach (string err in passwordValidation.Errors)
-            {
-                if (err.Contains("confirmation", StringComparison.OrdinalIgnoreCase))
-                {
-                    confirmError = err;
-                }
-                else
-                {
-                    passwordErrors.Add(err);
-                }
-            }
-
-            if (passwordErrors.Count > 0)
-            {
-                errors[nameof(AdministratorSetupRequest.Password)] = string.Join(" ", passwordErrors);
-            }
-
-            if (confirmError is not null)
-            {
-                errors[nameof(AdministratorSetupRequest.ConfirmPassword)] = confirmError;
-            }
-        }
+        UserInputValidator.AddPasswordValidationErrors(
+            passwordValidation,
+            errors,
+            nameof(AdministratorSetupRequest.Password),
+            nameof(AdministratorSetupRequest.ConfirmPassword));
 
         return errors;
     }

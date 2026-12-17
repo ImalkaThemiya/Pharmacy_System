@@ -225,33 +225,11 @@ public sealed class UserProfileService : IUserProfileService
             request.ConfirmNewPassword,
             effectiveUsername);
 
-        if (!validation.IsValid)
-        {
-            List<string> newPassErrors = [];
-            string? confirmError = null;
-
-            foreach (string err in validation.Errors)
-            {
-                if (err.Contains("confirmation", StringComparison.OrdinalIgnoreCase))
-                {
-                    confirmError = err;
-                }
-                else
-                {
-                    newPassErrors.Add(err);
-                }
-            }
-
-            if (newPassErrors.Count > 0)
-            {
-                errors[nameof(ChangePasswordRequest.NewPassword)] = string.Join(" ", newPassErrors);
-            }
-
-            if (confirmError is not null)
-            {
-                errors[nameof(ChangePasswordRequest.ConfirmNewPassword)] = confirmError;
-            }
-        }
+        UserInputValidator.AddPasswordValidationErrors(
+            validation,
+            errors,
+            nameof(ChangePasswordRequest.NewPassword),
+            nameof(ChangePasswordRequest.ConfirmNewPassword));
 
         if (!string.IsNullOrEmpty(request.CurrentPassword)
             && !string.IsNullOrEmpty(request.NewPassword)

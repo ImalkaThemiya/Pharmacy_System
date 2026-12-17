@@ -76,7 +76,7 @@ public sealed class UserProfileViewModel : BaseViewModel
         {
             if (SetProperty(ref _fullName, value))
             {
-                Initials = ComputeInitials(value, Username);
+                Initials = UserInputValidator.ComputeInitials(value, Username);
                 if (_hasSubmittedOnce)
                 {
                     RefreshFieldErrors();
@@ -328,7 +328,7 @@ public sealed class UserProfileViewModel : BaseViewModel
         _lastLoginDisplay = user.LastLoginAt.HasValue
             ? user.LastLoginAt.Value.ToString("yyyy-MM-dd HH:mm")
             : "Never signed in";
-        _initials = ComputeInitials(user.FullName, user.Username);
+        _initials = UserInputValidator.ComputeInitials(user.FullName, user.Username);
 
         OnPropertyChanged(nameof(FullName));
         OnPropertyChanged(nameof(Username));
@@ -340,42 +340,6 @@ public sealed class UserProfileViewModel : BaseViewModel
         OnPropertyChanged(nameof(CreatedAtDisplay));
         OnPropertyChanged(nameof(LastLoginDisplay));
         OnPropertyChanged(nameof(Initials));
-    }
-
-    private static string ComputeInitials(string? fullName, string? username)
-    {
-        if (!string.IsNullOrWhiteSpace(fullName))
-        {
-            string[] parts = fullName
-                .Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-
-            if (parts.Length >= 2)
-            {
-                return string.Create(2, (parts[0][0], parts[^1][0]), static (span, chars) =>
-                {
-                    span[0] = char.ToUpperInvariant(chars.Item1);
-                    span[1] = char.ToUpperInvariant(chars.Item2);
-                });
-            }
-
-            if (parts.Length == 1 && parts[0].Length >= 2)
-            {
-                return parts[0][..2].ToUpperInvariant();
-            }
-
-            if (parts.Length == 1)
-            {
-                return parts[0].ToUpperInvariant();
-            }
-        }
-
-        if (!string.IsNullOrWhiteSpace(username))
-        {
-            string trimmed = username.Trim();
-            return trimmed.Length >= 2 ? trimmed[..2].ToUpperInvariant() : trimmed.ToUpperInvariant();
-        }
-
-        return "--";
     }
 
     private void RaiseCommandStates()
