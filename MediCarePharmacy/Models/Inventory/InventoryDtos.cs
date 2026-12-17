@@ -21,6 +21,19 @@ public sealed record MedicineLookupItem(
     bool IsActive);
 
 /// <summary>
+/// Filter categories for the Medicine Batch Management screen.
+/// </summary>
+public enum BatchStatusFilter
+{
+    All,
+    SellableOnly,
+    ExpiringSoon30Days,
+    Expired,
+    OutOfStock,
+    Inactive
+}
+
+/// <summary>
 /// Read-only batch projection returned by FEFO queries and batch listings (prices in LKR).
 /// </summary>
 public sealed record BatchInventoryItem(
@@ -29,9 +42,13 @@ public sealed record BatchInventoryItem(
     string MedicineCode,
     string GenericName,
     string BrandName,
+    string DosageStrength,
+    string UnitOfMeasure,
+    bool MedicineIsActive,
     uint SupplierId,
     string SupplierName,
     uint? PurchaseItemId,
+    string? PurchaseNumber,
     string BatchNumber,
     DateOnly? ManufactureDate,
     DateOnly ExpiryDate,
@@ -40,7 +57,95 @@ public sealed record BatchInventoryItem(
     decimal SellingPrice,
     int ReceivedQuantity,
     int AvailableQuantity,
-    bool IsActive);
+    bool IsActive)
+{
+    public string MedicineDisplayName => $"{MedicineCode} · {BrandName} ({GenericName} {DosageStrength})";
+
+    public string SupplierAndReferenceDisplay => string.IsNullOrWhiteSpace(PurchaseNumber)
+        ? $"{SupplierName} (Opening / Unlinked)"
+        : $"{SupplierName} · {PurchaseNumber}";
+
+    public string ManufactureDateDisplay => ManufactureDate.HasValue
+        ? ManufactureDate.Value.ToString("yyyy-MM-dd")
+        : "—";
+
+    public string ExpiryDateDisplay => ExpiryDate.ToString("yyyy-MM-dd");
+
+    /// <summary>
+    /// Strict BusinessRules.md sellability check: active medicine, active batch, positive stock, unexpired.
+    /// </summary>
+    public bool IsSellable => MedicineIsActive && IsActive && AvailableQuantity > 0 && DaysUntilExpiry > 0;
+
+    public bool IsExpired => DaysUntilExpiry <= 0;
+
+    public bool IsExpiringSoon => IsSellable && DaysUntilExpiry <= 30;
+
+    public string StatusLabel
+    {
+        get
+        {
+            if (!IsActive) return "Inactive";
+            if (IsExpired) return "Expired";
+            if (AvailableQuantity <= 0) return "Out of Stock";
+            if (!MedicineIsActive) return "Med Inactive";
+            if (DaysUntilExpiry <= 30) return "Expiring Soon";
+            return "Sellable";
+        }
+    }
+
+    public string StatusBadgeState
+    {
+        get
+        {
+            if (!IsActive || AvailableQuantity <= 0 || !MedicineIsActive) return "Neutral";
+            if (IsExpired) return "Error";
+            if (DaysUntilExpiry <= 30) return "Warning";
+            return "Success";
+        }
+    }
+}
+
+/// <summary>
+/// Detailed batch record for the Batch Details &amp; Edit modal dialog.
+/// </summary>
+public sealed record BatchDetailItem(
+    BatchInventoryItem Batch,
+    DateTime? PurchaseDate,
+    bool HasSaleReferences,
+    int StockMovementCount,
+    DateTime CreatedAt,
+    DateTime UpdatedAt)
+{
+    /// <summary>
+    /// Manufacture and expiry dates may only be corrected if the batch is not tied to a purchase record
+    /// and has not been referenced by any historical sale.
+    /// </summary>
+    public bool CanEditDates => !Batch.PurchaseItemId.HasValue && !HasSaleReferences;
+}
+
+/// <summary>
+/// Summary KPI counts for the Batch Management header cards.
+/// </summary>
+public sealed record BatchSummaryMetrics(
+    int TotalBatches,
+    int TotalUnitsOnHand,
+    int SellableBatches,
+    int SellableUnits,
+    int ExpiringSoonBatches,
+    int ExpiredBatches,
+    int ExpiredUnitsRemaining);
+
+/// <summary>
+/// Payload for authorized editing of permissible batch fields.
+/// Intentionally omits ReceivedQuantity, AvailableQuantity, PurchasePrice, MedicineId, SupplierId, and PurchaseItemId.
+/// </summary>
+public sealed record BatchEditRequest(
+    uint BatchId,
+    decimal SellingPriceLkr,
+    bool IsActive,
+    DateOnly? ManufactureDate,
+    DateOnly ExpiryDate,
+    bool UpdateDates);
 
 /// <summary>
 /// Represents a single FEFO batch allocation slice returned to Sales/POS so <c>sale_items</c>

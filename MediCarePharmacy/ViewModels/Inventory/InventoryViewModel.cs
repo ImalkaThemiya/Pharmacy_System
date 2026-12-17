@@ -1,5 +1,9 @@
 using System.Windows.Input;
+using MediCarePharmacy.Data;
 using MediCarePharmacy.Helpers;
+using MediCarePharmacy.Repositories.Inventory;
+using MediCarePharmacy.Services.Inventory;
+using MediCarePharmacy.Services.Inventory.Contracts;
 
 namespace MediCarePharmacy.ViewModels.Inventory;
 
@@ -13,15 +17,30 @@ public sealed class InventoryViewModel : BaseViewModel
     private string _activeSectionKey = "Batches";
 
     public InventoryViewModel()
+        : this(
+            CreateDefaultBatchStockViewModel(),
+            new ExpiryAlertsViewModel(),
+            new LowStockAlertsViewModel(),
+            new StockMovementsViewModel(),
+            new InventoryReportsViewModel())
+    {
+    }
+
+    public InventoryViewModel(
+        BatchStockViewModel batchStockViewModel,
+        ExpiryAlertsViewModel expiryAlertsViewModel,
+        LowStockAlertsViewModel lowStockAlertsViewModel,
+        StockMovementsViewModel stockMovementsViewModel,
+        InventoryReportsViewModel inventoryReportsViewModel)
     {
         PageTitle = "Inventory";
         PageSubtitle = "Batch stock quantities, FEFO ordering, expiry monitoring, stock movements, and reports";
 
-        BatchStockViewModel = new BatchStockViewModel();
-        ExpiryAlertsViewModel = new ExpiryAlertsViewModel();
-        LowStockAlertsViewModel = new LowStockAlertsViewModel();
-        StockMovementsViewModel = new StockMovementsViewModel();
-        InventoryReportsViewModel = new InventoryReportsViewModel();
+        BatchStockViewModel = batchStockViewModel ?? throw new ArgumentNullException(nameof(batchStockViewModel));
+        ExpiryAlertsViewModel = expiryAlertsViewModel ?? throw new ArgumentNullException(nameof(expiryAlertsViewModel));
+        LowStockAlertsViewModel = lowStockAlertsViewModel ?? throw new ArgumentNullException(nameof(lowStockAlertsViewModel));
+        StockMovementsViewModel = stockMovementsViewModel ?? throw new ArgumentNullException(nameof(stockMovementsViewModel));
+        InventoryReportsViewModel = inventoryReportsViewModel ?? throw new ArgumentNullException(nameof(inventoryReportsViewModel));
         _activeSubViewModel = BatchStockViewModel;
 
         SelectSectionCommand = new RelayCommand(SelectSection);
@@ -67,5 +86,23 @@ public sealed class InventoryViewModel : BaseViewModel
             "Reports" => InventoryReportsViewModel,
             _ => BatchStockViewModel
         };
+    }
+
+    private static BatchStockViewModel CreateDefaultBatchStockViewModel()
+    {
+        DatabaseConnection databaseConnection = new();
+        IInventoryAuthorizationProvider authorizationProvider = new DefaultDenyInventoryAuthorizationProvider();
+        IMedicineCategoryRepository categoryRepository = new MedicineCategoryRepository(databaseConnection);
+        IMedicineRepository medicineRepository = new MedicineRepository(databaseConnection);
+        IMedicineBatchRepository batchRepository = new MedicineBatchRepository(databaseConnection);
+        IMedicineService medicineService = new MedicineService(medicineRepository, categoryRepository, authorizationProvider);
+        IMedicineBatchService batchService = new MedicineBatchService(batchRepository, authorizationProvider);
+        IBatchDialogService batchDialogService = new BatchDialogService();
+
+        return new BatchStockViewModel(
+            batchService,
+            medicineService,
+            batchDialogService,
+            authorizationProvider);
     }
 }
