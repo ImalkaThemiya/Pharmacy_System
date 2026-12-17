@@ -77,7 +77,14 @@ public sealed class MedicinesViewModel : BaseViewModel
 
     private async void OnCategoriesChanged(object? sender, EventArgs e)
     {
-        await CatalogViewModel.RefreshCategoriesAsync();
+        try
+        {
+            await CatalogViewModel.RefreshCategoriesAsync();
+        }
+        catch
+        {
+            // CatalogViewModel records any database errors on its ErrorMessage banner.
+        }
     }
 
     private static (MedicineCatalogViewModel Catalog, CategoryManagementViewModel Categories) CreateDefaultSubViewModels()

@@ -100,23 +100,30 @@ public sealed class InventoryViewModel : BaseViewModel
 
     private async void OnStockMutated(object? sender, EventArgs e)
     {
-        if (!ReferenceEquals(sender, OverviewViewModel))
+        try
         {
-            await OverviewViewModel.LoadOverviewAsync();
-        }
+            if (!ReferenceEquals(sender, OverviewViewModel))
+            {
+                await OverviewViewModel.LoadOverviewAsync();
+            }
 
-        if (!ReferenceEquals(sender, BatchStockViewModel))
+            if (!ReferenceEquals(sender, BatchStockViewModel))
+            {
+                await BatchStockViewModel.LoadBatchesAsync();
+            }
+
+            if (!ReferenceEquals(sender, AlertsViewModel))
+            {
+                await AlertsViewModel.LoadActiveAlertsAsync();
+            }
+
+            await StockMovementsViewModel.LoadMovementsAsync();
+            await InventoryReportsViewModel.GenerateSelectedReportAsync();
+        }
+        catch
         {
-            await BatchStockViewModel.LoadBatchesAsync();
+            // Individual sub-ViewModels surface errors safely via their ErrorMessage banners.
         }
-
-        if (!ReferenceEquals(sender, AlertsViewModel))
-        {
-            await AlertsViewModel.LoadActiveAlertsAsync();
-        }
-
-        await StockMovementsViewModel.LoadMovementsAsync();
-        await InventoryReportsViewModel.GenerateSelectedReportAsync();
     }
 
     public static InventoryReportsViewModel CreateDefaultReportsViewModel()

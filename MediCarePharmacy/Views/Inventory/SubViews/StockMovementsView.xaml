@@ -99,24 +99,10 @@
                            Margin="0" />
             </Border>
 
-            <!-- Filters Bar -->
-            <Border Grid.Row="3" Style="{StaticResource SurfacePanelStyle}" Padding="14,12" Margin="0,0,0,12">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="1.2*" MinWidth="140" />
-                        <ColumnDefinition Width="8" />
-                        <ColumnDefinition Width="1.1*" MinWidth="135" />
-                        <ColumnDefinition Width="8" />
-                        <ColumnDefinition Width="150" />
-                        <ColumnDefinition Width="8" />
-                        <ColumnDefinition Width="130" />
-                        <ColumnDefinition Width="8" />
-                        <ColumnDefinition Width="130" />
-                        <ColumnDefinition Width="8" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-
-                    <StackPanel Grid.Column="0">
+            <!-- Filters Bar (Responsive WrapPanel for 1024px+ resizing) -->
+            <Border Grid.Row="3" Style="{StaticResource SurfacePanelStyle}" Padding="14,10" Margin="0,0,0,12">
+                <WrapPanel Orientation="Horizontal" VerticalAlignment="Bottom">
+                    <StackPanel Width="185" Margin="0,0,10,6">
                         <TextBlock Text="Medicine" Style="{StaticResource FormHintStyle}" Margin="0,0,0,3" />
                         <ComboBox ItemsSource="{Binding MedicineFilters}"
                                   SelectedItem="{Binding SelectedMedicineFilter}"
@@ -124,7 +110,7 @@
                                   Style="{StaticResource StandardComboBoxStyle}" />
                     </StackPanel>
 
-                    <StackPanel Grid.Column="2">
+                    <StackPanel Width="170" Margin="0,0,10,6">
                         <TextBlock Text="Batch" Style="{StaticResource FormHintStyle}" Margin="0,0,0,3" />
                         <ComboBox ItemsSource="{Binding BatchFilters}"
                                   SelectedItem="{Binding SelectedBatchFilter}"
@@ -132,7 +118,7 @@
                                   Style="{StaticResource StandardComboBoxStyle}" />
                     </StackPanel>
 
-                    <StackPanel Grid.Column="4">
+                    <StackPanel Width="155" Margin="0,0,10,6">
                         <TextBlock Text="Movement Type" Style="{StaticResource FormHintStyle}" Margin="0,0,0,3" />
                         <ComboBox ItemsSource="{Binding MovementTypeFilters}"
                                   SelectedItem="{Binding SelectedMovementTypeFilter}"
@@ -140,19 +126,19 @@
                                   Style="{StaticResource StandardComboBoxStyle}" />
                     </StackPanel>
 
-                    <StackPanel Grid.Column="6">
+                    <StackPanel Width="135" Margin="0,0,10,6">
                         <TextBlock Text="From Date" Style="{StaticResource FormHintStyle}" Margin="0,0,0,3" />
                         <DatePicker SelectedDate="{Binding FromDate}"
                                     Style="{StaticResource StandardDatePickerStyle}" />
                     </StackPanel>
 
-                    <StackPanel Grid.Column="8">
+                    <StackPanel Width="135" Margin="0,0,10,6">
                         <TextBlock Text="To Date" Style="{StaticResource FormHintStyle}" Margin="0,0,0,3" />
                         <DatePicker SelectedDate="{Binding ToDate}"
                                     Style="{StaticResource StandardDatePickerStyle}" />
                     </StackPanel>
 
-                    <StackPanel Grid.Column="10" Orientation="Horizontal" VerticalAlignment="Bottom">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom" Margin="0,16,0,6">
                         <Button Content="Apply"
                                 Command="{Binding ApplyFiltersCommand}"
                                 Style="{StaticResource PrimaryButtonStyle}"
@@ -163,7 +149,7 @@
                                 Style="{StaticResource SecondaryButtonStyle}"
                                 Padding="10,7" />
                     </StackPanel>
-                </Grid>
+                </WrapPanel>
             </Border>
 
             <!-- Read-Only Audit DataGrid -->

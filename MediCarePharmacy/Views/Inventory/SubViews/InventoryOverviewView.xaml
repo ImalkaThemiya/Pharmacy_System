@@ -16,6 +16,8 @@
     </UserControl.Resources>
 
     <Grid>
+        <ScrollViewer VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled">
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
@@ -23,9 +25,9 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
-                <RowDefinition Height="1.2*" MinHeight="180" />
+                <RowDefinition Height="Auto" />
                 <RowDefinition Height="12" />
-                <RowDefinition Height="*" MinHeight="170" />
+                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
             <!-- Header -->
@@ -201,7 +203,7 @@
             </Border>
 
             <!-- Medicine-Level Aggregate Table -->
-            <Border Grid.Row="5" Style="{StaticResource SurfacePanelStyle}" Padding="0">
+            <Border Grid.Row="5" Style="{StaticResource SurfacePanelStyle}" Padding="0" MinHeight="190" MaxHeight="310">
                 <Grid>
                     <DataGrid ItemsSource="{Binding InventoryItems}"
                               SelectedItem="{Binding SelectedMedicine}"
@@ -276,7 +278,7 @@
             </Border>
 
             <!-- Batch-Level Detail Drill-Down Panel -->
-            <Border Grid.Row="7" Style="{StaticResource SurfacePanelStyle}" Padding="0">
+            <Border Grid.Row="7" Style="{StaticResource SurfacePanelStyle}" Padding="0" MinHeight="175" MaxHeight="270">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
@@ -364,6 +366,7 @@
                 </Grid>
             </Border>
         </Grid>
+        </ScrollViewer>
 
         <components:LoadingOverlay IsLoading="{Binding IsBusy}" Message="{Binding LoadingMessage}" />
     </Grid>

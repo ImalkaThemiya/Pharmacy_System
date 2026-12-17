@@ -151,23 +151,12 @@
                 </Border>
             </StackPanel>
 
-            <!-- Search & Filters Toolbar -->
-            <Border Grid.Row="4" Style="{StaticResource SurfacePanelStyle}" Padding="14,12" Margin="0,0,0,12">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="1.6*" />
-                        <ColumnDefinition Width="10" />
-                        <ColumnDefinition Width="*" MinWidth="145" />
-                        <ColumnDefinition Width="10" />
-                        <ColumnDefinition Width="*" MinWidth="145" />
-                        <ColumnDefinition Width="10" />
-                        <ColumnDefinition Width="165" />
-                        <ColumnDefinition Width="10" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-
+            <!-- Search & Filters Toolbar (Responsive WrapPanel for 1024px+ resizing) -->
+            <Border Grid.Row="4" Style="{StaticResource SurfacePanelStyle}" Padding="14,10" Margin="0,0,0,12">
+                <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <!-- Batch Search -->
-                    <TextBox Grid.Column="0"
+                    <TextBox Width="230"
+                             Margin="0,2,8,2"
                              Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
                              Tag="Search batch no, medicine, supplier, or PO..."
                              Style="{StaticResource SearchTextBoxStyle}">
@@ -177,28 +166,31 @@
                     </TextBox>
 
                     <!-- Medicine Filter -->
-                    <ComboBox Grid.Column="2"
+                    <ComboBox Width="175"
+                              Margin="0,2,8,2"
                               ItemsSource="{Binding MedicineFilters}"
                               SelectedItem="{Binding SelectedMedicineFilter}"
                               DisplayMemberPath="DisplayName"
                               Style="{StaticResource StandardComboBoxStyle}" />
 
                     <!-- Supplier Filter -->
-                    <ComboBox Grid.Column="4"
+                    <ComboBox Width="175"
+                              Margin="0,2,8,2"
                               ItemsSource="{Binding SupplierFilters}"
                               SelectedItem="{Binding SelectedSupplierFilter}"
                               DisplayMemberPath="DisplayName"
                               Style="{StaticResource StandardComboBoxStyle}" />
 
                     <!-- Expiry Status Filter -->
-                    <ComboBox Grid.Column="6"
+                    <ComboBox Width="165"
+                              Margin="0,2,8,2"
                               ItemsSource="{Binding StatusFilters}"
                               SelectedItem="{Binding SelectedStatusFilter}"
                               DisplayMemberPath="DisplayName"
                               Style="{StaticResource StandardComboBoxStyle}" />
 
                     <!-- Search / Clear -->
-                    <StackPanel Grid.Column="8" Orientation="Horizontal">
+                    <StackPanel Orientation="Horizontal" Margin="0,2,0,2">
                         <Button Content="Search"
                                 Command="{Binding SearchCommand}"
                                 Style="{StaticResource PrimaryButtonStyle}"
@@ -209,7 +201,7 @@
                                 Style="{StaticResource SecondaryButtonStyle}"
                                 Padding="10,7" />
                     </StackPanel>
-                </Grid>
+                </WrapPanel>
             </Border>
 
             <!-- Batch Table + Empty State -->
