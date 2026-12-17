@@ -67,7 +67,8 @@ public static class RolePermissionMatrix
                 Permission.ViewPurchaseReports,
                 Permission.ViewFinancialReports
             ],
-            [NavigationKey.Settings] = [Permission.ManageApplicationSettings]
+            [NavigationKey.Settings] = [Permission.ManageApplicationSettings],
+            [NavigationKey.Profile] = [Permission.ManageOwnProfile]
         };
 
     public static IReadOnlySet<Permission> GetPermissionsForRole(string? roleName)

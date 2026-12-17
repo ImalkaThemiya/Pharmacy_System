@@ -136,38 +136,56 @@
                                    Margin="0,2,0,0" />
                     </StackPanel>
 
-                    <!-- User Profile Area -->
-                    <Border Grid.Column="1"
-                            Background="{StaticResource MainBackgroundBrush}"
-                            BorderBrush="{StaticResource BorderBrushDefault}"
-                            BorderThickness="1"
-                            CornerRadius="4"
-                            Padding="10,6"
-                            VerticalAlignment="Center">
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <Border Width="30"
-                                    Height="30"
-                                    CornerRadius="4"
-                                    Background="{StaticResource DarkNavyBrush}"
-                                    Margin="0,0,10,0">
-                                <TextBlock Text="{Binding CurrentUserInitials}"
-                                           Foreground="White"
-                                           FontSize="12"
-                                           FontWeight="SemiBold"
-                                           HorizontalAlignment="Center"
-                                           VerticalAlignment="Center" />
-                            </Border>
-                            <StackPanel VerticalAlignment="Center">
-                                <TextBlock Text="{Binding CurrentUserDisplayName}"
-                                           FontSize="12.5"
-                                           FontWeight="SemiBold"
-                                           Foreground="{StaticResource PrimaryTextBrush}" />
-                                <TextBlock Text="{Binding CurrentUserRole}"
-                                           FontSize="11"
-                                           Foreground="{StaticResource SecondaryTextBrush}" />
-                            </StackPanel>
-                        </StackPanel>
-                    </Border>
+                    <!-- User Profile Area (Click to open My Profile) -->
+                    <Button Grid.Column="1"
+                            Command="{Binding OpenProfileCommand}"
+                            ToolTip="Open My Profile"
+                            Cursor="Hand"
+                            VerticalAlignment="Center"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Padding="0">
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <Border x:Name="ProfileBorder"
+                                        Background="{StaticResource MainBackgroundBrush}"
+                                        BorderBrush="{StaticResource BorderBrushDefault}"
+                                        BorderThickness="1"
+                                        CornerRadius="4"
+                                        Padding="10,6">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Border Width="30"
+                                                Height="30"
+                                                CornerRadius="4"
+                                                Background="{StaticResource DarkNavyBrush}"
+                                                Margin="0,0,10,0">
+                                            <TextBlock Text="{Binding CurrentUserInitials}"
+                                                       Foreground="White"
+                                                       FontSize="12"
+                                                       FontWeight="SemiBold"
+                                                       HorizontalAlignment="Center"
+                                                       VerticalAlignment="Center" />
+                                        </Border>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding CurrentUserDisplayName}"
+                                                       FontSize="12.5"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{StaticResource PrimaryTextBrush}" />
+                                            <TextBlock Text="{Binding CurrentUserRole}"
+                                                       FontSize="11"
+                                                       Foreground="{StaticResource SecondaryTextBrush}" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="ProfileBorder" Property="BorderBrush" Value="{StaticResource PrimaryTealBrush}" />
+                                        <Setter TargetName="ProfileBorder" Property="Background" Value="{StaticResource PrimaryTealSubtleBrush}" />
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Button.Template>
+                    </Button>
                 </Grid>
             </Border>
 

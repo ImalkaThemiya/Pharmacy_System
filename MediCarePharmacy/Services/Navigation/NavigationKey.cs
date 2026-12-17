@@ -14,5 +14,6 @@ public enum NavigationKey
     Customers,
     Users,
     Reports,
-    Settings
+    Settings,
+    Profile
 }

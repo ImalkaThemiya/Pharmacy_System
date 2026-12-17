@@ -306,6 +306,53 @@ internal sealed class UserRepository : IUserRepository
             () => UpdateDetailsCoreAsync(connection, transaction, request, cancellationToken));
     }
 
+    public Task<bool> UpdateOwnProfileAsync(
+        MySqlConnection connection,
+        MySqlTransaction? transaction,
+        uint userId,
+        string fullName,
+        string? email,
+        string? phone,
+        CancellationToken cancellationToken = default)
+    {
+        if (userId == 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(userId), "User ID must be greater than zero.");
+        }
+
+        if (string.IsNullOrWhiteSpace(fullName))
+        {
+            throw new ArgumentException("Full name cannot be empty.", nameof(fullName));
+        }
+
+        return RepositoryExecutionHelper.ExecuteOnConnectionAsync(_databaseConnection, connection, async () =>
+        {
+            const string sql = """
+                UPDATE users
+                SET full_name = @fullName,
+                    email = @email,
+                    phone = @phone
+                WHERE user_id = @userId;
+                """;
+
+            await using MySqlCommand command = new(sql, connection, transaction);
+            command.Parameters.Add("@fullName", MySqlDbType.VarChar, 120).Value = fullName.Trim();
+
+            string? normalizedEmail = RepositoryExecutionHelper.NormalizeOptionalText(email);
+            command.Parameters.Add("@email", MySqlDbType.VarChar, 150).Value =
+                normalizedEmail is null ? DBNull.Value : normalizedEmail;
+
+            string? normalizedPhone = RepositoryExecutionHelper.NormalizeOptionalText(phone);
+            command.Parameters.Add("@phone", MySqlDbType.VarChar, 25).Value =
+                normalizedPhone is null ? DBNull.Value : normalizedPhone;
+
+            command.Parameters.Add("@userId", MySqlDbType.UInt32).Value = userId;
+
+            int affectedRows = await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            return affectedRows == 1;
+        });
+    }
+
     public Task<bool> UpdatePasswordHashAsync(
         uint userId,
         string newPasswordHash,

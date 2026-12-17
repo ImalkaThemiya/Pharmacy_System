@@ -32,4 +32,10 @@ public interface IUserManagementService
         uint userId,
         bool isActive,
         CancellationToken cancellationToken = default);
+
+    IReadOnlyDictionary<string, string> ValidateResetPassword(AdminResetPasswordRequest request);
+
+    Task<PasswordOperationResult> ResetUserPasswordAsync(
+        AdminResetPasswordRequest request,
+        CancellationToken cancellationToken = default);
 }

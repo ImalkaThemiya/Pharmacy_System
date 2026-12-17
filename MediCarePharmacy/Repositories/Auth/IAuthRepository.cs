@@ -14,6 +14,16 @@ internal interface IAuthRepository
     Task<UserAuthRecord?> GetAuthRecordByUsernameAsync(string username, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Locks and retrieves the full authentication record by <c>user_id</c> (<c>FOR UPDATE</c>)
+    /// inside an active transaction.
+    /// </summary>
+    Task<UserAuthRecord?> GetAuthRecordByIdForUpdateAsync(
+        MySqlConnection connection,
+        MySqlTransaction? transaction,
+        uint userId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Determines whether at least one user account exists in the <c>users</c> table.
     /// </summary>
     Task<bool> AnyUsersExistAsync(CancellationToken cancellationToken = default);
@@ -43,6 +53,18 @@ internal interface IAuthRepository
         MySqlConnection connection,
         MySqlTransaction? transaction,
         uint userId,
+        string newPasswordHash,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Conditionally updates <c>password_hash</c> only if it still matches <paramref name="expectedCurrentHash"/>,
+    /// guarding against concurrent stale password updates.
+    /// </summary>
+    Task<bool> UpdatePasswordHashIfMatchesAsync(
+        MySqlConnection connection,
+        MySqlTransaction? transaction,
+        uint userId,
+        string expectedCurrentHash,
         string newPasswordHash,
         CancellationToken cancellationToken = default);
 }

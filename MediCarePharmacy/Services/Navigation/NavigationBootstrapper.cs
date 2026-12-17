@@ -35,19 +35,24 @@ public static class NavigationBootstrapper
         ArgumentNullException.ThrowIfNull(navigationService);
         ArgumentNullException.ThrowIfNull(authorizationService);
 
+        DatabaseConnection databaseConnection = new();
+        IUserManagementService userManagementService = new UserManagementService(databaseConnection, authorizationService);
+        IUserProfileService userProfileService = new UserProfileService(databaseConnection, SessionService.Shared, authorizationService);
+        IDialogService dialogService = new DialogService();
+        IUserDialogService userDialogService = new UserDialogService(userManagementService, userProfileService);
+
         // Shared Shell — Dashboard & Cross-Module Reports
         navigationService.Register(NavigationKey.Dashboard, () => new DashboardViewModel(authorizationService));
         navigationService.Register(NavigationKey.Reports, () => new ReportsViewModel());
 
         // Member 1 — Authentication, User Management, Administration & Settings
-        IUserManagementService userManagementService = new UserManagementService(new DatabaseConnection(), authorizationService);
-        IDialogService dialogService = new DialogService();
-        IUserDialogService userDialogService = new UserDialogService(userManagementService);
-
         navigationService.Register(
             NavigationKey.Users,
             () => new UsersViewModel(userManagementService, authorizationService, dialogService, userDialogService));
         navigationService.Register(NavigationKey.Settings, () => new SettingsViewModel());
+        navigationService.Register(
+            NavigationKey.Profile,
+            () => new UserProfileViewModel(userProfileService, authorizationService, userDialogService, dialogService));
 
         // Member 2 — Medicines, Categories, Inventory, Batches, Expiry & Alerts
         navigationService.Register(NavigationKey.Medicines, () => new MedicinesViewModel());

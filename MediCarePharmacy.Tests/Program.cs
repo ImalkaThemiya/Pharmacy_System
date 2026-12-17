@@ -995,6 +995,243 @@ internal static class Program
                 User pharmacist = vm.Users.First(u => u.UserId == 3);
                 await ExecuteAsyncCommand(vm, vm.DeactivateUserCommand, pharmacist);
                 AssertTrue(vm.ActiveUsersCount == 3 && vm.InactiveUsersCount == 2, "Deactivating user should refresh active/inactive counts.");
+            }),
+            ("UserProfile_DisplaysUpdatesAndRefreshesShellHeaderWithoutRoleEscalation", async () =>
+            {
+                PasswordHasher hasher = new(100_000);
+                FakeUserProfileStore profileStore = new();
+                Role cashierRole = CreateRole(3, SystemRoleNames.Cashier, true);
+                string initialHash = hasher.HashPassword("Cashier-Passphrase!2026");
+                profileStore.SeedUser(CreateAuthRecord(15, cashierRole, "saman_c", initialHash, true));
+                profileStore.SeedUser(CreateAuthRecord(16, cashierRole, "other_user", hasher.HashPassword("Other-Passphrase!2026"), true));
+
+                SessionService session = new();
+                User signedInCashier = CreateActiveUser(15, 3, SystemRoleNames.Cashier);
+                ((ISessionInitializer)session).InitializeSession(signedInCashier, DateTime.UtcNow);
+
+                FakeAccountStatusRevalidator revalidator = new()
+                {
+                    NextResult = new AccountRevalidationResult(AccountRevalidationOutcome.Valid, signedInCashier)
+                };
+                AuthorizationService auth = new(session, session, revalidator);
+                UserProfileService profileService = new(profileStore, session, session, auth, hasher, new PasswordValidator());
+
+                // MainViewModel header & Profile navigation accessible for Cashier
+                INavigationService nav = NavigationBootstrapper.CreateConfiguredNavigationService(auth);
+                MainViewModel shell = new(nav, session, auth);
+                AssertTrue(shell.OpenProfileCommand.CanExecute(null), "Cashier must be able to open My Profile.");
+
+                UserProfileViewModel profileVm = new(profileService, auth, new FakeUserDialogService(new UserManagementService(new FakeUserManagementStore(), auth, hasher, new PasswordValidator())), new FakeDialogService());
+                await profileVm.InitializeAsync();
+                AssertTrue(profileVm.Username == "saman_c" && profileVm.RoleName == SystemRoleNames.Cashier, "Profile must display authenticated user.");
+
+                // Invalid email rejected
+                UserOperationResult invalidEmail = await profileService.UpdateOwnProfileAsync(new UpdateOwnProfileRequest
+                {
+                    FullName = "Saman Perera",
+                    Email = "invalid-email",
+                    Phone = "077-111-2222"
+                });
+                AssertTrue(!invalidEmail.IsSuccess && invalidEmail.FailureReason == UserOperationFailureReason.ValidationFailed,
+                    "Invalid email must be rejected.");
+
+                // Duplicate email rejected (belongs to user 16)
+                UserOperationResult dupEmail = await profileService.UpdateOwnProfileAsync(new UpdateOwnProfileRequest
+                {
+                    FullName = "Saman Perera",
+                    Email = "other_user@example.com",
+                    Phone = "077-111-2222"
+                });
+                AssertTrue(!dupEmail.IsSuccess && dupEmail.FailureReason == UserOperationFailureReason.DuplicateEmail,
+                    "Duplicate email belonging to another user must be rejected.");
+
+                // Update own full name, email, phone -> refreshes session & shell header; role/status stay Cashier/Active
+                UserOperationResult updated = await profileService.UpdateOwnProfileAsync(new UpdateOwnProfileRequest
+                {
+                    FullName = "Saman Kumara Perera",
+                    Email = "saman.new@medicare.example",
+                    Phone = "077-555-8899"
+                });
+                AssertTrue(updated.IsSuccess && updated.User is not null && updated.User.FullName == "Saman Kumara Perera", "Profile update must succeed.");
+                AssertTrue(updated.User!.RoleName == SystemRoleNames.Cashier && updated.User.IsActive, "Role and status cannot be modified via profile update.");
+                AssertTrue(session.FullName == "Saman Kumara Perera", "Session FullName must refresh.");
+                AssertTrue(shell.CurrentUserDisplayName == "Saman Kumara Perera" && shell.CurrentUserInitials == "SP",
+                    "MainViewModel header must refresh after profile update.");
+
+                // UpdateOwnProfileRequest intentionally exposes no UserId, RoleId, or IsActive properties
+                AssertTrue(typeof(UpdateOwnProfileRequest).GetProperty("UserId") is null
+                    && typeof(UpdateOwnProfileRequest).GetProperty("RoleId") is null
+                    && typeof(UpdateOwnProfileRequest).GetProperty("IsActive") is null,
+                    "UpdateOwnProfileRequest must not allow targeting another user or modifying role/status.");
+                shell.Detach();
+            }),
+            ("UserProfile_ChangePasswordVerifiesCurrentRejectsReuseHandlesConcurrencyAndRequiresReauth", async () =>
+            {
+                PasswordHasher hasher = new(100_000);
+                FakeUserProfileStore profileStore = new();
+                Role pharmRole = CreateRole(2, SystemRoleNames.Pharmacist, true);
+                string originalHash = hasher.HashPassword("Old-Pharmacist-Pass!2026");
+                profileStore.SeedUser(CreateAuthRecord(20, pharmRole, "nimali_p", originalHash, true));
+
+                SessionService session = new();
+                User pharmUser = CreateActiveUser(20, 2, SystemRoleNames.Pharmacist);
+                ((ISessionInitializer)session).InitializeSession(pharmUser, DateTime.UtcNow);
+                AuthorizationService auth = new(session, session, new FakeAccountStatusRevalidator
+                {
+                    NextResult = new AccountRevalidationResult(AccountRevalidationOutcome.Valid, pharmUser)
+                });
+                UserProfileService service = new(profileStore, session, session, auth, hasher, new PasswordValidator());
+
+                // Wrong current password rejected
+                PasswordOperationResult wrongCurrent = await service.ChangeOwnPasswordAsync(new ChangePasswordRequest
+                {
+                    CurrentPassword = "Wrong-Current-Password!",
+                    NewPassword = "New-Pharmacist-Pass!2026",
+                    ConfirmNewPassword = "New-Pharmacist-Pass!2026"
+                });
+                AssertTrue(!wrongCurrent.IsSuccess && wrongCurrent.FailureReason == PasswordOperationFailureReason.InvalidCurrentPassword,
+                    "Wrong current password must be rejected.");
+
+                // Weak new password rejected
+                PasswordOperationResult weakNew = await service.ChangeOwnPasswordAsync(new ChangePasswordRequest
+                {
+                    CurrentPassword = "Old-Pharmacist-Pass!2026",
+                    NewPassword = "password123456",
+                    ConfirmNewPassword = "password123456"
+                });
+                AssertTrue(!weakNew.IsSuccess && weakNew.FailureReason == PasswordOperationFailureReason.ValidationFailed,
+                    "Weak new password must be rejected.");
+
+                // Mismatch rejected
+                PasswordOperationResult mismatch = await service.ChangeOwnPasswordAsync(new ChangePasswordRequest
+                {
+                    CurrentPassword = "Old-Pharmacist-Pass!2026",
+                    NewPassword = "New-Pharmacist-Pass!2026",
+                    ConfirmNewPassword = "Mismatch-Password!2026"
+                });
+                AssertTrue(!mismatch.IsSuccess && mismatch.FailureReason == PasswordOperationFailureReason.ValidationFailed,
+                    "Mismatched confirmation must be rejected.");
+
+                // Password reuse rejected
+                PasswordOperationResult reused = await service.ChangeOwnPasswordAsync(new ChangePasswordRequest
+                {
+                    CurrentPassword = "Old-Pharmacist-Pass!2026",
+                    NewPassword = "Old-Pharmacist-Pass!2026",
+                    ConfirmNewPassword = "Old-Pharmacist-Pass!2026"
+                });
+                AssertTrue(!reused.IsSuccess && reused.FailureReason == PasswordOperationFailureReason.ValidationFailed,
+                    "Reusing current password must be rejected.");
+
+                // Simulated concurrent modification (hash changed mid-flight) -> conditional update rejects stale change
+                profileStore.SimulateConcurrentHashChangeBeforeUpdate = true;
+                PasswordOperationResult concurrentFail = await service.ChangeOwnPasswordAsync(new ChangePasswordRequest
+                {
+                    CurrentPassword = "Old-Pharmacist-Pass!2026",
+                    NewPassword = "New-Pharmacist-Pass!2026",
+                    ConfirmNewPassword = "New-Pharmacist-Pass!2026"
+                });
+                AssertTrue(!concurrentFail.IsSuccess && concurrentFail.FailureReason == PasswordOperationFailureReason.ConcurrentModification,
+                    "Concurrent password change must be rejected by conditional update.");
+                AssertTrue(session.IsAuthenticated, "Failed concurrent update should not drop session.");
+
+                // Successful change -> updates hash, clears session for reauthentication, new password authenticates
+                profileStore.SimulateConcurrentHashChangeBeforeUpdate = false;
+                PasswordOperationResult changed = await service.ChangeOwnPasswordAsync(new ChangePasswordRequest
+                {
+                    CurrentPassword = "Old-Pharmacist-Pass!2026",
+                    NewPassword = "Fresh-Pharmacist-Pass!2026",
+                    ConfirmNewPassword = "Fresh-Pharmacist-Pass!2026"
+                });
+                AssertTrue(changed.IsSuccess && changed.RequiresReauthentication, "Password change must succeed and require reauthentication.");
+                AssertTrue(!session.IsAuthenticated && !session.HasValidSession(), "Session must be cleared after password change.");
+
+                string newHash = profileStore.GetPasswordHash(20)!;
+                AssertTrue(!string.Equals(newHash, originalHash, StringComparison.Ordinal)
+                    && hasher.VerifyPassword("Fresh-Pharmacist-Pass!2026", newHash),
+                    "Stored hash must verify with new password.");
+            }),
+            ("AdminResetPassword_RequiresAdminAuthConfirmPasswordAndUpdatesTargetLogin", async () =>
+            {
+                PasswordHasher hasher = new(100_000);
+                FakeUserManagementStore store = CreateSeededUserStore();
+                store.SetPasswordHash(1, hasher.HashPassword("Admin-Master-Pass!2026"));
+                store.SetPasswordHash(3, hasher.HashPassword("Old-Pharmacist-Pass!2026"));
+
+                SessionService session = new();
+                FakeAccountStatusRevalidator revalidator = new();
+                AuthorizationService auth = new(session, session, revalidator);
+                UserManagementService adminService = new(store, auth, hasher, new PasswordValidator());
+
+                // Unauthorized Pharmacist reset attempt rejected
+                User pharmActor = CreateActiveUser(3, 2, SystemRoleNames.Pharmacist);
+                ((ISessionInitializer)session).InitializeSession(pharmActor, DateTime.UtcNow);
+                revalidator.NextResult = new AccountRevalidationResult(AccountRevalidationOutcome.Valid, pharmActor);
+                PasswordOperationResult pharmAttempt = await adminService.ResetUserPasswordAsync(new AdminResetPasswordRequest
+                {
+                    TargetUserId = 1,
+                    TargetUsername = "admin_one",
+                    AdministratorCurrentPassword = "Old-Pharmacist-Pass!2026",
+                    NewPassword = "Hacked-Password!2026",
+                    ConfirmNewPassword = "Hacked-Password!2026"
+                });
+                AssertTrue(!pharmAttempt.IsSuccess && pharmAttempt.FailureReason == PasswordOperationFailureReason.Unauthorized,
+                    "Pharmacist must not be allowed to reset passwords.");
+
+                // Switch to Administrator
+                User adminActor = CreateActiveUser(1, 1, SystemRoleNames.Administrator);
+                ((ISessionInitializer)session).InitializeSession(adminActor, DateTime.UtcNow);
+                revalidator.NextResult = new AccountRevalidationResult(AccountRevalidationOutcome.Valid, adminActor);
+
+                // Wrong Administrator confirmation password rejected
+                PasswordOperationResult wrongAdminPass = await adminService.ResetUserPasswordAsync(new AdminResetPasswordRequest
+                {
+                    TargetUserId = 3,
+                    TargetUsername = "pharmacist_one",
+                    AdministratorCurrentPassword = "Wrong-Admin-Password!",
+                    NewPassword = "Reset-Pharmacist-Pass!2026",
+                    ConfirmNewPassword = "Reset-Pharmacist-Pass!2026"
+                });
+                AssertTrue(!wrongAdminPass.IsSuccess && wrongAdminPass.FailureReason == PasswordOperationFailureReason.InvalidCurrentPassword,
+                    "Incorrect Administrator current password must reject reset.");
+
+                // Invalid new password rejected
+                PasswordOperationResult weakTargetPass = await adminService.ResetUserPasswordAsync(new AdminResetPasswordRequest
+                {
+                    TargetUserId = 3,
+                    TargetUsername = "pharmacist_one",
+                    AdministratorCurrentPassword = "Admin-Master-Pass!2026",
+                    NewPassword = "short",
+                    ConfirmNewPassword = "short"
+                });
+                AssertTrue(!weakTargetPass.IsSuccess && weakTargetPass.FailureReason == PasswordOperationFailureReason.ValidationFailed,
+                    "Weak reset password must be rejected.");
+
+                // Self-reset rejected (Admins must use Change Password)
+                PasswordOperationResult selfReset = await adminService.ResetUserPasswordAsync(new AdminResetPasswordRequest
+                {
+                    TargetUserId = 1,
+                    TargetUsername = "admin_one",
+                    AdministratorCurrentPassword = "Admin-Master-Pass!2026",
+                    NewPassword = "New-Admin-Passphrase!2026",
+                    ConfirmNewPassword = "New-Admin-Passphrase!2026"
+                });
+                AssertTrue(!selfReset.IsSuccess && selfReset.FailureReason == PasswordOperationFailureReason.SelfResetNotAllowed,
+                    "Admin self-reset must direct to Change Password workflow.");
+
+                // Successful reset for Pharmacist (user 3)
+                PasswordOperationResult resetOk = await adminService.ResetUserPasswordAsync(new AdminResetPasswordRequest
+                {
+                    TargetUserId = 3,
+                    TargetUsername = "pharmacist_one",
+                    AdministratorCurrentPassword = "Admin-Master-Pass!2026",
+                    NewPassword = "Reset-Pharmacist-Pass!2026",
+                    ConfirmNewPassword = "Reset-Pharmacist-Pass!2026"
+                });
+                AssertTrue(resetOk.IsSuccess, "Authorized Administrator password reset must succeed.");
+                AssertTrue(hasher.VerifyPassword("Reset-Pharmacist-Pass!2026", store.GetPasswordHash(3)!),
+                    "Target user's stored hash must verify with the newly reset password.");
+                AssertTrue(!hasher.VerifyPassword("Old-Pharmacist-Pass!2026", store.GetPasswordHash(3)!),
+                    "Old password must no longer verify.");
             })
         ];
 
@@ -1076,6 +1313,12 @@ internal static class Program
             return Task.FromResult(record);
         }
 
+        public Task<UserAuthRecord?> GetAuthRecordByIdForUpdateAsync(MySqlConnection connection, MySqlTransaction? transaction, uint userId, CancellationToken cancellationToken = default)
+        {
+            _byId.TryGetValue(userId, out UserAuthRecord? record);
+            return Task.FromResult(record);
+        }
+
         public Task<bool> AnyUsersExistAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(_byId.Count > 0);
 
@@ -1118,6 +1361,17 @@ internal static class Program
 
         public Task<bool> UpdatePasswordHashAsync(MySqlConnection connection, MySqlTransaction? transaction, uint userId, string newPasswordHash, CancellationToken cancellationToken = default) =>
             UpdatePasswordHashAsync(userId, newPasswordHash, cancellationToken);
+
+        public Task<bool> UpdatePasswordHashIfMatchesAsync(MySqlConnection connection, MySqlTransaction? transaction, uint userId, string expectedCurrentHash, string newPasswordHash, CancellationToken cancellationToken = default)
+        {
+            if (!_byId.TryGetValue(userId, out UserAuthRecord? existing)
+                || !string.Equals(existing.PasswordHash, expectedCurrentHash, StringComparison.Ordinal))
+            {
+                return Task.FromResult(false);
+            }
+
+            return UpdatePasswordHashAsync(userId, newPasswordHash, cancellationToken);
+        }
     }
 
     private sealed class FakeRoleRepository : IRoleRepository
@@ -1540,6 +1794,10 @@ internal static class Program
         public User? ShowEditUserDialog(User user, IReadOnlyList<Role> activeRoles) => user;
 
         public void ShowUserDetailsDialog(User user) { }
+
+        public bool ShowResetPasswordDialog(User targetUser) => true;
+
+        public bool ShowChangePasswordDialog() => true;
     }
 
     private sealed class FakeUserManagementStore : IUserManagementStore
@@ -1576,6 +1834,29 @@ internal static class Program
 
         public string? GetPasswordHash(uint userId) =>
             _users.TryGetValue(userId, out UserAuthRecord? record) ? record.PasswordHash : null;
+
+        public void SetPasswordHash(uint userId, string passwordHash)
+        {
+            if (_users.TryGetValue(userId, out UserAuthRecord? existing))
+            {
+                _users[userId] = new UserAuthRecord
+                {
+                    UserId = existing.UserId,
+                    RoleId = existing.RoleId,
+                    RoleName = existing.RoleName,
+                    IsRoleActive = existing.IsRoleActive,
+                    Username = existing.Username,
+                    PasswordHash = passwordHash,
+                    FullName = existing.FullName,
+                    Email = existing.Email,
+                    Phone = existing.Phone,
+                    IsActive = existing.IsActive,
+                    LastLoginAt = existing.LastLoginAt,
+                    CreatedAt = existing.CreatedAt,
+                    UpdatedAt = existing.UpdatedAt
+                };
+            }
+        }
 
         public Task<IReadOnlyList<User>> SearchUsersAsync(UserSearchFilter filter, CancellationToken cancellationToken = default)
         {
@@ -1631,6 +1912,27 @@ internal static class Program
                     await Task.Delay(SimulatedLockHoldDelay, cancellationToken).ConfigureAwait(false);
                 }
 
+                await using FakeTxScope scope = new(this);
+                return await work(scope).ConfigureAwait(false);
+            }
+            finally
+            {
+                _txLock.Release();
+            }
+        }
+
+        public async Task<PasswordOperationResult> ExecutePasswordResetOperationAsync(
+            Func<IUserManagementTransactionScope, Task<PasswordOperationResult>> work,
+            CancellationToken cancellationToken = default)
+        {
+            if (SimulateDatabaseUnavailable)
+            {
+                return PasswordOperationResult.Failed(PasswordOperationFailureReason.DatabaseUnavailable, "Simulated database unavailable.");
+            }
+
+            await _txLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
                 await using FakeTxScope scope = new(this);
                 return await work(scope).ConfigureAwait(false);
             }
@@ -1755,10 +2057,169 @@ internal static class Program
             public Task<User?> GetUserByIdAsync(uint userId, CancellationToken cancellationToken = default) =>
                 Task.FromResult(_workingUsers.TryGetValue(userId, out UserAuthRecord? record) ? record.ToSafeUser() : null);
 
+            public Task<UserAuthRecord?> LockAuthRecordByIdAsync(uint userId, CancellationToken cancellationToken = default) =>
+                Task.FromResult(_workingUsers.TryGetValue(userId, out UserAuthRecord? record) ? record : null);
+
+            public Task<bool> UpdatePasswordHashIfMatchesAsync(
+                uint userId,
+                string expectedCurrentHash,
+                string newPasswordHash,
+                CancellationToken cancellationToken = default)
+            {
+                if (!_workingUsers.TryGetValue(userId, out UserAuthRecord? existing)
+                    || !string.Equals(existing.PasswordHash, expectedCurrentHash, StringComparison.Ordinal))
+                {
+                    return Task.FromResult(false);
+                }
+
+                _workingUsers[userId] = new UserAuthRecord
+                {
+                    UserId = existing.UserId,
+                    RoleId = existing.RoleId,
+                    RoleName = existing.RoleName,
+                    IsRoleActive = existing.IsRoleActive,
+                    Username = existing.Username,
+                    PasswordHash = newPasswordHash,
+                    FullName = existing.FullName,
+                    Email = existing.Email,
+                    Phone = existing.Phone,
+                    IsActive = existing.IsActive,
+                    LastLoginAt = existing.LastLoginAt,
+                    CreatedAt = existing.CreatedAt,
+                    UpdatedAt = DateTime.UtcNow
+                };
+                return Task.FromResult(true);
+            }
+
             public Task CommitAsync(CancellationToken cancellationToken = default)
             {
                 _owner._users.Clear();
                 foreach (KeyValuePair<uint, UserAuthRecord> kvp in _workingUsers)
+                {
+                    _owner._users[kvp.Key] = kvp.Value;
+                }
+
+                return Task.CompletedTask;
+            }
+
+            public Task RollbackAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        }
+    }
+
+    private sealed class FakeUserProfileStore : IUserProfileStore
+    {
+        private readonly Dictionary<uint, UserAuthRecord> _users = [];
+
+        public bool SimulateConcurrentHashChangeBeforeUpdate { get; set; }
+
+        public void SeedUser(UserAuthRecord record) => _users[record.UserId] = record;
+
+        public string? GetPasswordHash(uint userId) =>
+            _users.TryGetValue(userId, out UserAuthRecord? record) ? record.PasswordHash : null;
+
+        public Task<User?> GetUserByIdAsync(uint userId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(_users.TryGetValue(userId, out UserAuthRecord? record) ? record.ToSafeUser() : null);
+
+        public Task<UserOperationResult> ExecuteProfileTransactionAsync(
+            Func<IUserProfileTransactionScope, Task<UserOperationResult>> work,
+            CancellationToken cancellationToken = default) =>
+            work(new Scope(this));
+
+        public Task<PasswordOperationResult> ExecutePasswordTransactionAsync(
+            Func<IUserProfileTransactionScope, Task<PasswordOperationResult>> work,
+            CancellationToken cancellationToken = default) =>
+            work(new Scope(this));
+
+        private sealed class Scope : IUserProfileTransactionScope
+        {
+            private readonly FakeUserProfileStore _owner;
+            private readonly Dictionary<uint, UserAuthRecord> _working;
+
+            public Scope(FakeUserProfileStore owner)
+            {
+                _owner = owner;
+                _working = new Dictionary<uint, UserAuthRecord>(owner._users);
+            }
+
+            public Task<User?> LockUserByIdAsync(uint userId, CancellationToken cancellationToken = default) =>
+                GetUserByIdAsync(userId, cancellationToken);
+
+            public Task<UserAuthRecord?> LockAuthRecordByIdAsync(uint userId, CancellationToken cancellationToken = default) =>
+                Task.FromResult(_working.TryGetValue(userId, out UserAuthRecord? record) ? record : null);
+
+            public Task<bool> EmailExistsAsync(string email, uint excludeUserId, CancellationToken cancellationToken = default) =>
+                Task.FromResult(_working.Values.Any(u =>
+                    u.Email is not null
+                    && string.Equals(u.Email, email.Trim(), StringComparison.OrdinalIgnoreCase)
+                    && u.UserId != excludeUserId));
+
+            public Task<bool> UpdateOwnProfileAsync(uint userId, string fullName, string? email, string? phone, CancellationToken cancellationToken = default)
+            {
+                if (!_working.TryGetValue(userId, out UserAuthRecord? existing))
+                {
+                    return Task.FromResult(false);
+                }
+
+                _working[userId] = new UserAuthRecord
+                {
+                    UserId = existing.UserId,
+                    RoleId = existing.RoleId,
+                    RoleName = existing.RoleName,
+                    IsRoleActive = existing.IsRoleActive,
+                    Username = existing.Username,
+                    PasswordHash = existing.PasswordHash,
+                    FullName = fullName.Trim(),
+                    Email = string.IsNullOrWhiteSpace(email) ? null : email.Trim(),
+                    Phone = string.IsNullOrWhiteSpace(phone) ? null : phone.Trim(),
+                    IsActive = existing.IsActive,
+                    LastLoginAt = existing.LastLoginAt,
+                    CreatedAt = existing.CreatedAt,
+                    UpdatedAt = DateTime.UtcNow
+                };
+                return Task.FromResult(true);
+            }
+
+            public Task<bool> UpdatePasswordHashIfMatchesAsync(uint userId, string expectedCurrentHash, string newPasswordHash, CancellationToken cancellationToken = default)
+            {
+                if (_owner.SimulateConcurrentHashChangeBeforeUpdate)
+                {
+                    return Task.FromResult(false);
+                }
+
+                if (!_working.TryGetValue(userId, out UserAuthRecord? existing)
+                    || !string.Equals(existing.PasswordHash, expectedCurrentHash, StringComparison.Ordinal))
+                {
+                    return Task.FromResult(false);
+                }
+
+                _working[userId] = new UserAuthRecord
+                {
+                    UserId = existing.UserId,
+                    RoleId = existing.RoleId,
+                    RoleName = existing.RoleName,
+                    IsRoleActive = existing.IsRoleActive,
+                    Username = existing.Username,
+                    PasswordHash = newPasswordHash,
+                    FullName = existing.FullName,
+                    Email = existing.Email,
+                    Phone = existing.Phone,
+                    IsActive = existing.IsActive,
+                    LastLoginAt = existing.LastLoginAt,
+                    CreatedAt = existing.CreatedAt,
+                    UpdatedAt = DateTime.UtcNow
+                };
+                return Task.FromResult(true);
+            }
+
+            public Task<User?> GetUserByIdAsync(uint userId, CancellationToken cancellationToken = default) =>
+                Task.FromResult(_working.TryGetValue(userId, out UserAuthRecord? record) ? record.ToSafeUser() : null);
+
+            public Task CommitAsync(CancellationToken cancellationToken = default)
+            {
+                _owner._users.Clear();
+                foreach (KeyValuePair<uint, UserAuthRecord> kvp in _working)
                 {
                     _owner._users[kvp.Key] = kvp.Value;
                 }

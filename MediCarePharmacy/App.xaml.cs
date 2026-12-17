@@ -8,16 +8,20 @@ namespace MediCarePharmacy;
 
 /// <summary>
 /// Application entry point enforcing initialization checks, first-time setup,
-/// and authenticated sign-in before opening the main workspace shell.
+/// authenticated sign-in, and reauthentication when credentials/sessions are invalidated.
 /// </summary>
 public partial class App : Application
 {
+    private MainWindow? _activeMainWindow;
+    private bool _isTransitioningShell;
+
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
 
         // Keep explicit shutdown control across setup -> login -> main window transitions.
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        SessionService.Shared.SessionChanged += OnSessionChanged;
 
         try
         {
@@ -67,6 +71,50 @@ public partial class App : Application
         }
     }
 
+    protected override void OnExit(ExitEventArgs e)
+    {
+        SessionService.Shared.SessionChanged -= OnSessionChanged;
+        base.OnExit(e);
+    }
+
+    private void OnSessionChanged(object? sender, EventArgs e)
+    {
+        if (_isTransitioningShell || _activeMainWindow is null || SessionService.Shared.HasValidSession())
+        {
+            return;
+        }
+
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (_isTransitioningShell || _activeMainWindow is null || SessionService.Shared.HasValidSession())
+            {
+                return;
+            }
+
+            _isTransitioningShell = true;
+            try
+            {
+                ShutdownMode = ShutdownMode.OnExplicitShutdown;
+
+                MainWindow windowToClose = _activeMainWindow;
+                _activeMainWindow = null;
+                windowToClose.Close();
+
+                MessageBox.Show(
+                    "Your session has ended (for example, after a password or account status update). Please sign in again.",
+                    "MediCarePharmacy — Sign-In Required",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+
+                ShowLoginAndLaunchShell();
+            }
+            finally
+            {
+                _isTransitioningShell = false;
+            }
+        });
+    }
+
     private void ShowLoginAndLaunchShell()
     {
         LoginWindow loginWindow = new();
@@ -82,6 +130,14 @@ public partial class App : Application
         }
 
         MainWindow mainWindow = new();
+        mainWindow.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(_activeMainWindow, mainWindow))
+            {
+                _activeMainWindow = null;
+            }
+        };
+        _activeMainWindow = mainWindow;
         MainWindow = mainWindow;
         ShutdownMode = ShutdownMode.OnMainWindowClose;
         mainWindow.Show();

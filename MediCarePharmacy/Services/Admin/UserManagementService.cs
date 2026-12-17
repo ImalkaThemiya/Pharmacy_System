@@ -543,6 +543,181 @@ public sealed class UserManagementService : IUserManagementService
         }, cancellationToken).ConfigureAwait(false);
     }
 
+    public IReadOnlyDictionary<string, string> ValidateResetPassword(AdminResetPasswordRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        Dictionary<string, string> errors = new(StringComparer.Ordinal);
+
+        if (request.TargetUserId == 0)
+        {
+            errors[nameof(AdminResetPasswordRequest.TargetUserId)] = "Please select a valid user account.";
+        }
+
+        if (string.IsNullOrWhiteSpace(request.AdministratorCurrentPassword))
+        {
+            errors[nameof(AdminResetPasswordRequest.AdministratorCurrentPassword)] =
+                "Enter your current Administrator password to confirm this reset.";
+        }
+
+        PasswordValidationResult validation = _passwordValidator.ValidatePasswordWithConfirmation(
+            request.NewPassword,
+            request.ConfirmNewPassword,
+            request.TargetUsername);
+
+        if (!validation.IsValid)
+        {
+            List<string> newPassErrors = [];
+            string? confirmError = null;
+
+            foreach (string err in validation.Errors)
+            {
+                if (err.Contains("confirmation", StringComparison.OrdinalIgnoreCase))
+                {
+                    confirmError = err;
+                }
+                else
+                {
+                    newPassErrors.Add(err);
+                }
+            }
+
+            if (newPassErrors.Count > 0)
+            {
+                errors[nameof(AdminResetPasswordRequest.NewPassword)] = string.Join(" ", newPassErrors);
+            }
+
+            if (confirmError is not null)
+            {
+                errors[nameof(AdminResetPasswordRequest.ConfirmNewPassword)] = confirmError;
+            }
+        }
+
+        return errors;
+    }
+
+    public async Task<PasswordOperationResult> ResetUserPasswordAsync(
+        AdminResetPasswordRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        uint actingAdminUserId;
+        try
+        {
+            actingAdminUserId = await _authorizationService
+                .RequireAuthenticatedUserIdAsync(Permission.ManageUsers, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (AuthorizationDeniedException ex)
+        {
+            return PasswordOperationResult.Failed(PasswordOperationFailureReason.Unauthorized, ex.Message);
+        }
+
+        if (request.TargetUserId == actingAdminUserId)
+        {
+            return PasswordOperationResult.Failed(
+                PasswordOperationFailureReason.SelfResetNotAllowed,
+                "Use the Change Password workflow in My Profile to update your own Administrator password.");
+        }
+
+        IReadOnlyDictionary<string, string> errors = ValidateResetPassword(request);
+        if (errors.Count > 0)
+        {
+            return PasswordOperationResult.Failed(
+                PasswordOperationFailureReason.ValidationFailed,
+                "Please resolve the highlighted validation errors before resetting the password.",
+                errors);
+        }
+
+        return await _store.ExecutePasswordResetOperationAsync(async scope =>
+        {
+            UserAuthRecord? adminAuthRecord = await scope
+                .LockAuthRecordByIdAsync(actingAdminUserId, cancellationToken)
+                .ConfigureAwait(false);
+
+            if (adminAuthRecord is null
+                || !adminAuthRecord.IsActive
+                || !adminAuthRecord.IsRoleActive
+                || !string.Equals(adminAuthRecord.RoleName, SystemRoleNames.Administrator, StringComparison.OrdinalIgnoreCase))
+            {
+                await scope.RollbackAsync(cancellationToken).ConfigureAwait(false);
+                return PasswordOperationResult.Failed(
+                    PasswordOperationFailureReason.Unauthorized,
+                    AuthorizationDeniedException.DefaultMessage);
+            }
+
+            if (!_passwordHasher.VerifyPassword(request.AdministratorCurrentPassword, adminAuthRecord.PasswordHash))
+            {
+                await scope.RollbackAsync(cancellationToken).ConfigureAwait(false);
+                return PasswordOperationResult.Failed(
+                    PasswordOperationFailureReason.InvalidCurrentPassword,
+                    "Administrator password confirmation failed. Verify your current password and try again.",
+                    new Dictionary<string, string>
+                    {
+                        [nameof(AdminResetPasswordRequest.AdministratorCurrentPassword)] = "Administrator current password is incorrect."
+                    });
+            }
+
+            UserAuthRecord? targetAuthRecord = await scope
+                .LockAuthRecordByIdAsync(request.TargetUserId, cancellationToken)
+                .ConfigureAwait(false);
+
+            if (targetAuthRecord is null)
+            {
+                await scope.RollbackAsync(cancellationToken).ConfigureAwait(false);
+                return PasswordOperationResult.Failed(
+                    PasswordOperationFailureReason.NotFound,
+                    "The selected user account could not be found.");
+            }
+
+            if (!targetAuthRecord.IsActive || !targetAuthRecord.IsRoleActive)
+            {
+                await scope.RollbackAsync(cancellationToken).ConfigureAwait(false);
+                return PasswordOperationResult.Failed(
+                    PasswordOperationFailureReason.InactiveAccount,
+                    "Cannot reset password for an inactive user account or inactive role. Activate the account first.");
+            }
+
+            // Re-validate against authoritative DB username in case UI target username differed.
+            PasswordValidationResult authoritativeValidation = _passwordValidator.ValidatePasswordWithConfirmation(
+                request.NewPassword,
+                request.ConfirmNewPassword,
+                targetAuthRecord.Username);
+
+            if (!authoritativeValidation.IsValid)
+            {
+                await scope.RollbackAsync(cancellationToken).ConfigureAwait(false);
+                return PasswordOperationResult.Failed(
+                    PasswordOperationFailureReason.ValidationFailed,
+                    authoritativeValidation.ErrorMessage,
+                    new Dictionary<string, string>
+                    {
+                        [nameof(AdminResetPasswordRequest.NewPassword)] = authoritativeValidation.ErrorMessage
+                    });
+            }
+
+            string newHash = _passwordHasher.HashPassword(request.NewPassword);
+            bool updated = await scope.UpdatePasswordHashIfMatchesAsync(
+                targetAuthRecord.UserId,
+                expectedCurrentHash: targetAuthRecord.PasswordHash,
+                newPasswordHash: newHash,
+                cancellationToken: cancellationToken).ConfigureAwait(false);
+
+            if (!updated)
+            {
+                await scope.RollbackAsync(cancellationToken).ConfigureAwait(false);
+                return PasswordOperationResult.Failed(
+                    PasswordOperationFailureReason.ConcurrentModification,
+                    "The user's credentials were modified concurrently. Please try again.");
+            }
+
+            await scope.CommitAsync(cancellationToken).ConfigureAwait(false);
+            return PasswordOperationResult.Succeeded(
+                $"Password for '{targetAuthRecord.Username}' has been reset successfully.");
+        }, cancellationToken).ConfigureAwait(false);
+    }
+
     private static bool IsActiveAdministrator(User user) =>
         user.IsActive
         && user.IsRoleActive

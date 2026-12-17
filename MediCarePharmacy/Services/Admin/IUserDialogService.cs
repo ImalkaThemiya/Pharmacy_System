@@ -3,7 +3,7 @@ using MediCarePharmacy.Models;
 namespace MediCarePharmacy.Services.Admin;
 
 /// <summary>
-/// Dialog abstraction for launching Add User, Edit User, and User Details modals from <c>UsersViewModel</c>.
+/// Dialog abstraction for User Management, Change Password, and Reset Password modals.
 /// </summary>
 public interface IUserDialogService
 {
@@ -12,4 +12,8 @@ public interface IUserDialogService
     User? ShowEditUserDialog(User user, IReadOnlyList<Role> activeRoles);
 
     void ShowUserDetailsDialog(User user);
+
+    bool ShowResetPasswordDialog(User targetUser);
+
+    bool ShowChangePasswordDialog();
 }

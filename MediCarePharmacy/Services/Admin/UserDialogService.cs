@@ -1,5 +1,6 @@
 using System.Windows;
 using MediCarePharmacy.Models;
+using MediCarePharmacy.Services.Auth;
 using MediCarePharmacy.ViewModels.Admin;
 using MediCarePharmacy.Views.Admin;
 
@@ -11,15 +12,19 @@ namespace MediCarePharmacy.Services.Admin;
 public sealed class UserDialogService : IUserDialogService
 {
     private readonly IUserManagementService _userManagementService;
+    private readonly IUserProfileService _userProfileService;
 
     public UserDialogService()
-        : this(new UserManagementService())
+        : this(new UserManagementService(), new UserProfileService())
     {
     }
 
-    public UserDialogService(IUserManagementService userManagementService)
+    public UserDialogService(
+        IUserManagementService userManagementService,
+        IUserProfileService? userProfileService = null)
     {
         _userManagementService = userManagementService ?? throw new ArgumentNullException(nameof(userManagementService));
+        _userProfileService = userProfileService ?? new UserProfileService();
     }
 
     public User? ShowAddUserDialog(IReadOnlyList<Role> activeRoles)
@@ -47,6 +52,24 @@ public sealed class UserDialogService : IUserDialogService
         AttachOwner(dialog);
 
         dialog.ShowDialog();
+    }
+
+    public bool ShowResetPasswordDialog(User targetUser)
+    {
+        ResetPasswordViewModel viewModel = new(_userManagementService, targetUser);
+        ResetPasswordWindow dialog = new(viewModel);
+        AttachOwner(dialog);
+
+        return dialog.ShowDialog() == true && viewModel.ResetSucceeded;
+    }
+
+    public bool ShowChangePasswordDialog()
+    {
+        ChangePasswordViewModel viewModel = new(_userProfileService, new PasswordValidator(), SessionService.Shared);
+        ChangePasswordWindow dialog = new(viewModel);
+        AttachOwner(dialog);
+
+        return dialog.ShowDialog() == true && viewModel.PasswordChanged;
     }
 
     private static void AttachOwner(Window dialog)

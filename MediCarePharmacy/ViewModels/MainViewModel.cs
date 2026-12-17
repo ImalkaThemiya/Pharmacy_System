@@ -19,6 +19,7 @@ public sealed class MainViewModel : BaseViewModel
     private readonly IDialogService? _dialogService;
     private readonly IReadOnlyList<NavigationItem> _allNavigationItems;
     private readonly RelayCommand _navigateCommand;
+    private readonly RelayCommand _openProfileCommand;
 
     private BaseViewModel? _currentViewModel;
     private string _currentPageTitle = "Dashboard";
@@ -70,6 +71,9 @@ public sealed class MainViewModel : BaseViewModel
         _allNavigationItems = BuildAllNavigationItems();
         NavigationItems = new ObservableCollection<NavigationItem>();
         _navigateCommand = new RelayCommand(ExecuteNavigate, CanExecuteNavigate);
+        _openProfileCommand = new RelayCommand(
+            _ => ExecuteNavigate(NavigationKey.Profile),
+            _ => CanExecuteNavigate(NavigationKey.Profile));
 
         RefreshAuthorizedNavigationItems();
 
@@ -82,6 +86,8 @@ public sealed class MainViewModel : BaseViewModel
     public ObservableCollection<NavigationItem> NavigationItems { get; }
 
     public ICommand NavigateCommand => _navigateCommand;
+
+    public ICommand OpenProfileCommand => _openProfileCommand;
 
     public BaseViewModel? CurrentViewModel
     {
@@ -214,6 +220,7 @@ public sealed class MainViewModel : BaseViewModel
 
         RefreshAuthorizedNavigationItems();
         _navigateCommand.RaiseCanExecuteChanged();
+        _openProfileCommand.RaiseCanExecuteChanged();
 
         NavigationKey? currentKey = _navigationService.CurrentKey;
         if (currentKey.HasValue && !_authorizationService.CanAccessNavigation(currentKey.Value))

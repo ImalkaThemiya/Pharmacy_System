@@ -16,15 +16,18 @@ internal sealed class MySqlUserManagementStore : IUserManagementStore
     private readonly DatabaseConnection _databaseConnection;
     private readonly IUserRepository _userRepository;
     private readonly IRoleRepository _roleRepository;
+    private readonly IAuthRepository _authRepository;
 
     public MySqlUserManagementStore(
         DatabaseConnection databaseConnection,
         IUserRepository userRepository,
-        IRoleRepository roleRepository)
+        IRoleRepository roleRepository,
+        IAuthRepository? authRepository = null)
     {
         _databaseConnection = databaseConnection ?? throw new ArgumentNullException(nameof(databaseConnection));
         _userRepository = userRepository ?? throw new ArgumentNullException(nameof(userRepository));
         _roleRepository = roleRepository ?? throw new ArgumentNullException(nameof(roleRepository));
+        _authRepository = authRepository ?? new AuthRepository(_databaseConnection);
     }
 
     public Task<IReadOnlyList<User>> SearchUsersAsync(
@@ -58,7 +61,8 @@ internal sealed class MySqlUserManagementStore : IUserManagementStore
                 connection,
                 transaction,
                 _userRepository,
-                _roleRepository);
+                _roleRepository,
+                _authRepository);
 
             try
             {
@@ -109,6 +113,79 @@ internal sealed class MySqlUserManagementStore : IUserManagementStore
             return UserOperationResult.Failed(
                 UserOperationFailureReason.UnexpectedError,
                 "An unexpected error occurred while saving user changes. No modifications were committed.");
+        }
+    }
+
+    public async Task<PasswordOperationResult> ExecutePasswordResetOperationAsync(
+        Func<IUserManagementTransactionScope, Task<PasswordOperationResult>> work,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(work);
+
+        try
+        {
+            await using MySqlConnection connection = await _databaseConnection
+                .OpenConnectionAsync(cancellationToken)
+                .ConfigureAwait(false);
+
+            await using MySqlTransaction transaction = await connection
+                .BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken)
+                .ConfigureAwait(false);
+
+            await using MySqlTransactionScope scope = new(
+                connection,
+                transaction,
+                _userRepository,
+                _roleRepository,
+                _authRepository);
+
+            try
+            {
+                PasswordOperationResult result = await work(scope).ConfigureAwait(false);
+                if (!result.IsSuccess && !scope.IsCompleted)
+                {
+                    await scope.RollbackAsync(cancellationToken).ConfigureAwait(false);
+                }
+
+                return result;
+            }
+            catch
+            {
+                if (!scope.IsCompleted)
+                {
+                    await scope.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+                }
+
+                throw;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (InvalidOperationException ex)
+        {
+            return PasswordOperationResult.Failed(
+                ex.Message.Contains("MySQL", StringComparison.OrdinalIgnoreCase)
+                || ex.Message.Contains("MEDICARE_DB_PASSWORD", StringComparison.OrdinalIgnoreCase)
+                    ? PasswordOperationFailureReason.DatabaseUnavailable
+                    : PasswordOperationFailureReason.UnexpectedError,
+                ex.Message);
+        }
+        catch (MySqlException ex)
+        {
+            Exception translated = RepositoryExecutionHelper.TranslateMySqlException(
+                ex,
+                _databaseConnection.Configuration);
+            return PasswordOperationResult.Failed(
+                PasswordOperationFailureReason.DatabaseUnavailable,
+                translated.Message);
+        }
+        catch (Exception)
+        {
+            return PasswordOperationResult.Failed(
+                PasswordOperationFailureReason.UnexpectedError,
+                "Unable to reset user password due to a system or database error.");
         }
     }
 
@@ -165,17 +242,20 @@ internal sealed class MySqlUserManagementStore : IUserManagementStore
         private readonly MySqlTransaction _transaction;
         private readonly IUserRepository _userRepository;
         private readonly IRoleRepository _roleRepository;
+        private readonly IAuthRepository _authRepository;
 
         public MySqlTransactionScope(
             MySqlConnection connection,
             MySqlTransaction transaction,
             IUserRepository userRepository,
-            IRoleRepository roleRepository)
+            IRoleRepository roleRepository,
+            IAuthRepository authRepository)
         {
             _connection = connection;
             _transaction = transaction;
             _userRepository = userRepository;
             _roleRepository = roleRepository;
+            _authRepository = authRepository;
         }
 
         public bool IsCompleted { get; private set; }
@@ -212,6 +292,22 @@ internal sealed class MySqlUserManagementStore : IUserManagementStore
 
         public Task<User?> GetUserByIdAsync(uint userId, CancellationToken cancellationToken = default) =>
             _userRepository.GetByIdAsync(_connection, _transaction, userId, cancellationToken);
+
+        public Task<UserAuthRecord?> LockAuthRecordByIdAsync(uint userId, CancellationToken cancellationToken = default) =>
+            _authRepository.GetAuthRecordByIdForUpdateAsync(_connection, _transaction, userId, cancellationToken);
+
+        public Task<bool> UpdatePasswordHashIfMatchesAsync(
+            uint userId,
+            string expectedCurrentHash,
+            string newPasswordHash,
+            CancellationToken cancellationToken = default) =>
+            _authRepository.UpdatePasswordHashIfMatchesAsync(
+                _connection,
+                _transaction,
+                userId,
+                expectedCurrentHash,
+                newPasswordHash,
+                cancellationToken);
 
         public async Task CommitAsync(CancellationToken cancellationToken = default)
         {

@@ -80,6 +80,19 @@ internal interface IUserRepository
         UpdateUserDetailsRequest request,
         CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Updates only personal contact fields (<c>full_name</c>, <c>email</c>, <c>phone</c>)
+    /// without touching <c>role_id</c>, <c>username</c>, <c>is_active</c>, or <c>password_hash</c>.
+    /// </summary>
+    Task<bool> UpdateOwnProfileAsync(
+        MySqlConnection connection,
+        MySqlTransaction? transaction,
+        uint userId,
+        string fullName,
+        string? email,
+        string? phone,
+        CancellationToken cancellationToken = default);
+
     Task<bool> UpdatePasswordHashAsync(
         uint userId,
         string newPasswordHash,

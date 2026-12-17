@@ -240,7 +240,7 @@
                                             Width="118"
                                             SortMemberPath="LastLoginAt" />
 
-                        <DataGridTemplateColumn Header="Actions" Width="188" CanUserSort="False">
+                        <DataGridTemplateColumn Header="Actions" Width="262" CanUserSort="False">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -252,6 +252,12 @@
                                         <Button Content="Edit"
                                                 Style="{StaticResource RowActionButtonStyle}"
                                                 Command="{Binding DataContext.EditUserCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding}" />
+
+                                        <Button Content="Reset PW"
+                                                ToolTip="Reset Password"
+                                                Style="{StaticResource RowActionButtonStyle}"
+                                                Command="{Binding DataContext.ResetPasswordCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                 CommandParameter="{Binding}" />
 
                                         <Button Content="Deactivate"

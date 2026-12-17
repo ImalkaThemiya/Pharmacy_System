@@ -66,6 +66,57 @@ internal sealed class AuthRepository : IAuthRepository
         }, cancellationToken);
     }
 
+    public Task<UserAuthRecord?> GetAuthRecordByIdForUpdateAsync(
+        MySqlConnection connection,
+        MySqlTransaction? transaction,
+        uint userId,
+        CancellationToken cancellationToken = default)
+    {
+        if (userId == 0)
+        {
+            return Task.FromResult<UserAuthRecord?>(null);
+        }
+
+        return RepositoryExecutionHelper.ExecuteOnConnectionAsync(_databaseConnection, connection, async () =>
+        {
+            const string sql = """
+                SELECT
+                    u.user_id,
+                    u.role_id,
+                    r.role_name,
+                    r.is_active AS role_is_active,
+                    u.username,
+                    u.password_hash,
+                    u.full_name,
+                    u.email,
+                    u.phone,
+                    u.is_active,
+                    u.last_login_at,
+                    u.created_at,
+                    u.updated_at
+                FROM users u
+                INNER JOIN roles r ON r.role_id = u.role_id
+                WHERE u.user_id = @userId
+                LIMIT 1
+                FOR UPDATE;
+                """;
+
+            await using MySqlCommand command = new(sql, connection, transaction);
+            command.Parameters.Add("@userId", MySqlDbType.UInt32).Value = userId;
+
+            await using MySqlDataReader reader = await command
+                .ExecuteReaderAsync(cancellationToken)
+                .ConfigureAwait(false);
+
+            if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                return null;
+            }
+
+            return IdentityDataMapper.ReadUserAuthRecord(reader);
+        });
+    }
+
     public Task<bool> AnyUsersExistAsync(CancellationToken cancellationToken = default)
     {
         return RepositoryExecutionHelper.ExecuteAsync(
@@ -140,5 +191,47 @@ internal sealed class AuthRepository : IAuthRepository
                 userId,
                 newPasswordHash,
                 cancellationToken));
+    }
+
+    public Task<bool> UpdatePasswordHashIfMatchesAsync(
+        MySqlConnection connection,
+        MySqlTransaction? transaction,
+        uint userId,
+        string expectedCurrentHash,
+        string newPasswordHash,
+        CancellationToken cancellationToken = default)
+    {
+        if (userId == 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(userId), "User ID must be greater than zero.");
+        }
+
+        if (string.IsNullOrWhiteSpace(expectedCurrentHash))
+        {
+            throw new ArgumentException("Expected current hash cannot be empty.", nameof(expectedCurrentHash));
+        }
+
+        if (string.IsNullOrWhiteSpace(newPasswordHash))
+        {
+            throw new ArgumentException("New password hash cannot be empty.", nameof(newPasswordHash));
+        }
+
+        return RepositoryExecutionHelper.ExecuteOnConnectionAsync(_databaseConnection, connection, async () =>
+        {
+            const string sql = """
+                UPDATE users
+                SET password_hash = @newPasswordHash
+                WHERE user_id = @userId
+                  AND password_hash = @expectedCurrentHash;
+                """;
+
+            await using MySqlCommand command = new(sql, connection, transaction);
+            command.Parameters.Add("@newPasswordHash", MySqlDbType.VarChar, 255).Value = newPasswordHash;
+            command.Parameters.Add("@userId", MySqlDbType.UInt32).Value = userId;
+            command.Parameters.Add("@expectedCurrentHash", MySqlDbType.VarChar, 255).Value = expectedCurrentHash;
+
+            int affectedRows = await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            return affectedRows == 1;
+        });
     }
 }

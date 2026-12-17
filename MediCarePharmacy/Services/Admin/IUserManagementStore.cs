@@ -18,6 +18,10 @@ internal interface IUserManagementStore
     Task<UserOperationResult> ExecuteAtomicOperationAsync(
         Func<IUserManagementTransactionScope, Task<UserOperationResult>> work,
         CancellationToken cancellationToken = default);
+
+    Task<PasswordOperationResult> ExecutePasswordResetOperationAsync(
+        Func<IUserManagementTransactionScope, Task<PasswordOperationResult>> work,
+        CancellationToken cancellationToken = default);
 }
 
 internal interface IUserManagementTransactionScope : IAsyncDisposable
@@ -45,6 +49,14 @@ internal interface IUserManagementTransactionScope : IAsyncDisposable
     Task<bool> SetActiveStatusAsync(uint userId, bool isActive, CancellationToken cancellationToken = default);
 
     Task<User?> GetUserByIdAsync(uint userId, CancellationToken cancellationToken = default);
+
+    Task<UserAuthRecord?> LockAuthRecordByIdAsync(uint userId, CancellationToken cancellationToken = default);
+
+    Task<bool> UpdatePasswordHashIfMatchesAsync(
+        uint userId,
+        string expectedCurrentHash,
+        string newPasswordHash,
+        CancellationToken cancellationToken = default);
 
     Task CommitAsync(CancellationToken cancellationToken = default);
 

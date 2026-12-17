@@ -33,6 +33,7 @@ public sealed class UsersViewModel : BaseViewModel
     private readonly AsyncRelayCommand _addUserCommand;
     private readonly RelayCommand _viewUserCommand;
     private readonly AsyncRelayCommand _editUserCommand;
+    private readonly RelayCommand _resetPasswordCommand;
     private readonly AsyncRelayCommand _activateUserCommand;
     private readonly AsyncRelayCommand _deactivateUserCommand;
     private readonly RelayCommand _clearFiltersCommand;
@@ -94,6 +95,7 @@ public sealed class UsersViewModel : BaseViewModel
         _addUserCommand = new AsyncRelayCommand(param => OpenAddUserAsync(param), _ => CanManageUsers && !IsBusy);
         _viewUserCommand = new RelayCommand(ExecuteViewUser, CanViewUser);
         _editUserCommand = new AsyncRelayCommand(OpenEditUserAsync, CanEditUser);
+        _resetPasswordCommand = new RelayCommand(ExecuteResetPassword, CanResetPassword);
         _activateUserCommand = new AsyncRelayCommand(ActivateUserAsync, CanActivateUser);
         _deactivateUserCommand = new AsyncRelayCommand(DeactivateUserAsync, CanDeactivateUser);
         _clearFiltersCommand = new RelayCommand(ExecuteClearFilters, () => !IsBusy);
@@ -208,6 +210,8 @@ public sealed class UsersViewModel : BaseViewModel
     public ICommand ViewUserCommand => _viewUserCommand;
 
     public ICommand EditUserCommand => _editUserCommand;
+
+    public ICommand ResetPasswordCommand => _resetPasswordCommand;
 
     public ICommand ActivateUserCommand => _activateUserCommand;
 
@@ -422,6 +426,50 @@ public sealed class UsersViewModel : BaseViewModel
         }
     }
 
+    private void ExecuteResetPassword(object? parameter)
+    {
+        if (!EnsureAuthorized())
+        {
+            return;
+        }
+
+        User? target = ResolveTargetUser(parameter);
+        if (target is null)
+        {
+            return;
+        }
+
+        uint? currentUserId = _authorizationService.GetCurrentUserId();
+        if (currentUserId.HasValue && target.UserId == currentUserId.Value)
+        {
+            SetErrorStatus("Use My Profile -> Change Password to update your own Administrator password.");
+            return;
+        }
+
+        if (!target.IsActive)
+        {
+            SetErrorStatus($"User '{target.Username}' is inactive. Activate the account before resetting its password.");
+            return;
+        }
+
+        bool confirmed = _dialogService.Confirm(
+            title: "Reset User Password",
+            message: $"Proceed to reset the password for '{target.FullName}' (@{target.Username})? You will be asked to confirm your Administrator password and enter a new password for this user.",
+            confirmText: "Continue",
+            cancelText: "Cancel",
+            isDestructive: true);
+
+        if (!confirmed)
+        {
+            return;
+        }
+
+        if (_userDialogService.ShowResetPasswordDialog(target))
+        {
+            SetSuccessStatus($"Password for '{target.Username}' (@{target.RoleName}) has been reset.");
+        }
+    }
+
     private async Task ActivateUserAsync(object? parameter)
     {
         await ChangeActiveStatusAsync(parameter, activate: true);
@@ -530,6 +578,18 @@ public sealed class UsersViewModel : BaseViewModel
     private bool CanEditUser(object? parameter) =>
         CanManageUsers && !IsBusy && ResolveTargetUser(parameter) is not null;
 
+    private bool CanResetPassword(object? parameter)
+    {
+        User? target = ResolveTargetUser(parameter);
+        if (!CanManageUsers || IsBusy || target is null || !target.IsActive)
+        {
+            return false;
+        }
+
+        uint? currentUserId = _authorizationService.GetCurrentUserId();
+        return !currentUserId.HasValue || target.UserId != currentUserId.Value;
+    }
+
     private bool CanActivateUser(object? parameter)
     {
         User? target = ResolveTargetUser(parameter);
@@ -563,6 +623,7 @@ public sealed class UsersViewModel : BaseViewModel
     {
         _viewUserCommand.RaiseCanExecuteChanged();
         _editUserCommand.RaiseCanExecuteChanged();
+        _resetPasswordCommand.RaiseCanExecuteChanged();
         _activateUserCommand.RaiseCanExecuteChanged();
         _deactivateUserCommand.RaiseCanExecuteChanged();
     }
