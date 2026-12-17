@@ -159,6 +159,7 @@ public sealed record PurchaseListItem(
 
 /// <summary>
 /// Line-item detail projection joining <c>purchase_items</c>, <c>medicines</c>, and linked <c>medicine_batches</c>.
+/// Preserves historical records even when medicines become inactive.
 /// </summary>
 public sealed record PurchaseLineDetailsDto(
     uint PurchaseItemId,
@@ -178,10 +179,12 @@ public sealed record PurchaseLineDetailsDto(
     decimal LineTotalLkr,
     uint? BatchId,
     int? BatchAvailableQuantity,
-    bool? BatchIsActive);
+    bool? BatchIsActive,
+    bool MedicineIsActive = true);
 
 /// <summary>
 /// Full purchase detail header and batch-linked lines for Purchase Details dialogs.
+/// Preserves historical records even when suppliers become inactive.
 /// </summary>
 public sealed record PurchaseDetailsDto(
     uint PurchaseId,
@@ -201,7 +204,44 @@ public sealed record PurchaseDetailsDto(
     string? Notes,
     DateTime CreatedAt,
     DateTime UpdatedAt,
-    IReadOnlyList<PurchaseLineDetailsDto> Items);
+    IReadOnlyList<PurchaseLineDetailsDto> Items,
+    bool SupplierIsActive = true,
+    string? SupplierContactPerson = null,
+    string? SupplierPhone = null);
+
+/// <summary>
+/// Filtered purchase history summary metrics aggregated strictly at the <c>purchases</c> header level
+/// (never double-counted across <c>purchase_items</c> joins; received expenditure excludes PENDING and CANCELLED).
+/// </summary>
+public sealed record PurchaseHistorySummaryDto(
+    int TotalPurchases,
+    int ReceivedPurchases,
+    decimal TotalReceivedExpenditureLkr);
+
+/// <summary>
+/// Supplier filter option for Purchase History, supporting active and historical inactive suppliers.
+/// </summary>
+public sealed record PurchaseSupplierFilterItem(
+    uint? SupplierId,
+    string SupplierCode,
+    string SupplierName,
+    bool IsActive)
+{
+    public string DisplayName
+    {
+        get
+        {
+            if (!SupplierId.HasValue)
+            {
+                return SupplierName;
+            }
+
+            return IsActive
+                ? $"{SupplierCode} · {SupplierName}"
+                : $"{SupplierCode} · {SupplierName} (Inactive)";
+        }
+    }
+}
 
 /// <summary>
 /// Validated LKR purchase total breakdown (<c>Total = Subtotal - Discount</c>).

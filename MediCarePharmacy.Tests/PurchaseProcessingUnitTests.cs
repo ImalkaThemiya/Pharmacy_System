@@ -461,6 +461,8 @@ internal static class PurchaseProcessingUnitTests
             Task.FromResult<IReadOnlyDictionary<uint, PurchaseMedicineLockInfo>>(new Dictionary<uint, PurchaseMedicineLockInfo>());
         public Task<bool> ExistsMedicineBatchAsync(MySqlConnection c, MySqlTransaction t, uint m, string b, CancellationToken ct = default) => Task.FromResult(false);
         public Task<IReadOnlyList<PurchaseListItem>> SearchPurchasesAsync(PurchaseSearchCriteria? cr = null, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<PurchaseListItem>>([]);
+        public Task<PurchaseHistorySummaryDto> GetPurchaseHistorySummaryAsync(PurchaseSearchCriteria? cr = null, CancellationToken ct = default) => Task.FromResult(new PurchaseHistorySummaryDto(0, 0, 0m));
+        public Task<IReadOnlyList<PurchaseSupplierFilterItem>> GetFilterSuppliersAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<PurchaseSupplierFilterItem>>([]);
         public Task<PurchaseDetailsDto?> GetPurchaseDetailsByIdAsync(uint id, CancellationToken ct = default) => Task.FromResult<PurchaseDetailsDto?>(null);
         public Task<PurchaseDetailsDto?> GetPurchaseDetailsByNumberAsync(string n, CancellationToken ct = default) => Task.FromResult<PurchaseDetailsDto?>(null);
         public Task<IReadOnlyList<PurchaseLineDetailsDto>> GetPurchaseItemsByPurchaseIdAsync(uint id, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<PurchaseLineDetailsDto>>([]);
@@ -500,6 +502,7 @@ internal static class PurchaseProcessingUnitTests
             ShowCount++;
             return NextAction;
         }
+        public void ShowPurchaseDetailsDialog(PurchaseDetailsDto details, string dateFormat) { }
     }
 
     private sealed class MockPurchaseService : IPurchaseService
@@ -523,6 +526,10 @@ internal static class PurchaseProcessingUnitTests
 
         public Task<IReadOnlyList<PurchaseListItem>> SearchPurchasesAsync(PurchaseSearchCriteria? criteria = null, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<PurchaseListItem>>([]);
+        public Task<PurchaseHistorySummaryDto> GetPurchaseHistorySummaryAsync(PurchaseSearchCriteria? criteria = null, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new PurchaseHistorySummaryDto(0, 0, 0m));
+        public Task<IReadOnlyList<PurchaseSupplierFilterItem>> GetFilterSuppliersAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<PurchaseSupplierFilterItem>>([]);
         public Task<PurchaseDetailsDto?> GetPurchaseDetailsAsync(uint purchaseId, CancellationToken cancellationToken = default) =>
             Task.FromResult<PurchaseDetailsDto?>(null);
         public Task<IReadOnlyList<PurchaseListItem>> GetSupplierPurchasesAsync(uint supplierId, CancellationToken cancellationToken = default) =>

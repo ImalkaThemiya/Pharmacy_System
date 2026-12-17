@@ -31,6 +31,13 @@ public interface IPurchaseService
         PurchaseSearchCriteria? criteria = null,
         CancellationToken cancellationToken = default);
 
+    Task<PurchaseHistorySummaryDto> GetPurchaseHistorySummaryAsync(
+        PurchaseSearchCriteria? criteria = null,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<PurchaseSupplierFilterItem>> GetFilterSuppliersAsync(
+        CancellationToken cancellationToken = default);
+
     Task<PurchaseDetailsDto?> GetPurchaseDetailsAsync(
         uint purchaseId,
         CancellationToken cancellationToken = default);

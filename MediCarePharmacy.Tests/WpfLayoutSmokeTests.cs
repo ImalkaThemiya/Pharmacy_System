@@ -311,6 +311,39 @@ internal static class WpfLayoutSmokeTests
                 receiptDialog.Measure(new Size(540, 580));
                 receiptDialog.Arrange(new Rect(new Size(540, 580)));
 
+                // Verify PurchaseDetailsDialog instantiates and measures cleanly (including inactive supplier/medicine metadata)
+                PurchaseDetailsDto sampleDetails = new(
+                    PurchaseId: 10,
+                    PurchaseNumber: "PO-20261218-AABBCCDDEE",
+                    SupplierId: 1,
+                    SupplierCode: "SUP-01",
+                    SupplierName: "Lanka Pharma Distributors (Pvt) Ltd",
+                    RecordedByUserId: 102,
+                    RecordedByUsername: "ui_pur_pharmacist",
+                    RecordedByFullName: "UI Purchase Pharmacist",
+                    SupplierInvoiceNumber: "SINV-2026-01",
+                    PurchaseDate: DateTime.Today,
+                    SubtotalAmountLkr: 2250.00m,
+                    DiscountAmountLkr: 250.00m,
+                    TotalAmountLkr: 2000.00m,
+                    Status: PurchaseStatus.Received,
+                    Notes: "Delivered in cold-chain containers.",
+                    CreatedAt: DateTime.Now,
+                    UpdatedAt: DateTime.Now,
+                    Items:
+                    [
+                        new PurchaseLineDetailsDto(
+                            1, 10, 1, "MED-01", "Paracetamol", "Panadol", "500mg", "Tablet", "UI-BATCH-01",
+                            DateOnly.FromDateTime(DateTime.Today.AddMonths(-1)), DateOnly.FromDateTime(DateTime.Today.AddMonths(12)),
+                            10, 100.00m, 150.00m, 1000.00m, 501, 10, true, MedicineIsActive: true)
+                    ],
+                    SupplierIsActive: false,
+                    SupplierContactPerson: "Nimal",
+                    SupplierPhone: "011-234-5678");
+                PurchaseDetailsDialog detailsDialog = new(new PurchaseDetailsViewModel(sampleDetails, SupportedDateFormats.IsoDate));
+                detailsDialog.Measure(new Size(860, 640));
+                detailsDialog.Arrange(new Rect(new Size(860, 640)));
+
                 // Verify unsaved-change confirmation dialog on Cancel
                 dialog.ConfirmResult = true;
                 TestAssert.True(entryVm.CancelPurchase(), "Cancel with confirmed discard should return to overview.");

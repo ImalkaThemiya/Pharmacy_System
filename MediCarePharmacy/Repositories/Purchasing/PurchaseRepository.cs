@@ -483,6 +483,107 @@ public sealed class PurchaseRepository : IPurchaseRepository
         return results;
     }
 
+    public async Task<PurchaseHistorySummaryDto> GetPurchaseHistorySummaryAsync(
+        PurchaseSearchCriteria? criteria = null,
+        CancellationToken cancellationToken = default)
+    {
+        PurchaseSearchCriteria filter = criteria ?? new PurchaseSearchCriteria();
+        string? searchPattern = BuildLikePattern(filter.SearchText);
+        string? purchaseNumPattern = BuildLikePattern(filter.PurchaseNumber);
+        string? invoicePattern = BuildLikePattern(filter.SupplierInvoiceNumber);
+        string? supplierNamePattern = BuildLikePattern(filter.SupplierName);
+
+        // Aggregates strictly on purchases + suppliers (no purchase_items join -> zero double-counting).
+        const string sql = """
+            SELECT
+                COUNT(*) AS total_purchases,
+                COALESCE(SUM(CASE WHEN p.status = 'RECEIVED' THEN 1 ELSE 0 END), 0) AS received_purchases,
+                COALESCE(SUM(CASE WHEN p.status = 'RECEIVED' THEN p.total_amount ELSE 0.00 END), 0.00) AS total_received_expenditure
+            FROM purchases p
+            INNER JOIN suppliers s ON s.supplier_id = p.supplier_id
+            WHERE (@supplierId IS NULL OR p.supplier_id = @supplierId)
+              AND (@status IS NULL OR p.status = @status)
+              AND (@startDate IS NULL OR p.purchase_date >= @startDate)
+              AND (@endDateExclusive IS NULL OR p.purchase_date < @endDateExclusive)
+              AND (@purchaseNumPattern IS NULL OR p.purchase_number LIKE @purchaseNumPattern ESCAPE '|')
+              AND (@invoicePattern IS NULL OR COALESCE(p.supplier_invoice_number, '') LIKE @invoicePattern ESCAPE '|')
+              AND (@supplierNamePattern IS NULL OR s.supplier_name LIKE @supplierNamePattern ESCAPE '|')
+              AND (
+                  @searchPattern IS NULL
+                  OR p.purchase_number LIKE @searchPattern ESCAPE '|'
+                  OR COALESCE(p.supplier_invoice_number, '') LIKE @searchPattern ESCAPE '|'
+                  OR s.supplier_code LIKE @searchPattern ESCAPE '|'
+                  OR s.supplier_name LIKE @searchPattern ESCAPE '|'
+              );
+            """;
+
+        await using MySqlConnection connection = await _databaseConnection
+            .OpenConnectionAsync(cancellationToken)
+            .ConfigureAwait(false);
+        await using MySqlCommand command = new(sql, connection);
+        command.Parameters.AddWithValue("@supplierId", filter.SupplierId.HasValue ? filter.SupplierId.Value : DBNull.Value);
+        command.Parameters.AddWithValue("@status", filter.Status.HasValue ? filter.Status.Value.ToDbValue() : DBNull.Value);
+        command.Parameters.AddWithValue(
+            "@startDate",
+            filter.StartDate.HasValue ? filter.StartDate.Value.ToDateTime(TimeOnly.MinValue) : DBNull.Value);
+        command.Parameters.AddWithValue(
+            "@endDateExclusive",
+            filter.EndDate.HasValue ? filter.EndDate.Value.AddDays(1).ToDateTime(TimeOnly.MinValue) : DBNull.Value);
+        command.Parameters.AddWithValue("@purchaseNumPattern", purchaseNumPattern is null ? DBNull.Value : purchaseNumPattern);
+        command.Parameters.AddWithValue("@invoicePattern", invoicePattern is null ? DBNull.Value : invoicePattern);
+        command.Parameters.AddWithValue("@supplierNamePattern", supplierNamePattern is null ? DBNull.Value : supplierNamePattern);
+        command.Parameters.AddWithValue("@searchPattern", searchPattern is null ? DBNull.Value : searchPattern);
+
+        await using MySqlDataReader reader = await command
+            .ExecuteReaderAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            return new PurchaseHistorySummaryDto(0, 0, 0.00m);
+        }
+
+        return new PurchaseHistorySummaryDto(
+            TotalPurchases: reader.GetInt32("total_purchases"),
+            ReceivedPurchases: reader.GetInt32("received_purchases"),
+            TotalReceivedExpenditureLkr: reader.GetDecimal("total_received_expenditure"));
+    }
+
+    public async Task<IReadOnlyList<PurchaseSupplierFilterItem>> GetFilterSuppliersAsync(
+        CancellationToken cancellationToken = default)
+    {
+        const string sql = """
+            SELECT
+                supplier_id,
+                supplier_code,
+                supplier_name,
+                is_active
+            FROM suppliers
+            ORDER BY is_active DESC, supplier_name ASC, supplier_id ASC;
+            """;
+
+        await using MySqlConnection connection = await _databaseConnection
+            .OpenConnectionAsync(cancellationToken)
+            .ConfigureAwait(false);
+        await using MySqlCommand command = new(sql, connection);
+
+        await using MySqlDataReader reader = await command
+            .ExecuteReaderAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        List<PurchaseSupplierFilterItem> suppliers = new();
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            suppliers.Add(new PurchaseSupplierFilterItem(
+                SupplierId: reader.GetUInt32("supplier_id"),
+                SupplierCode: reader.GetString("supplier_code"),
+                SupplierName: reader.GetString("supplier_name"),
+                IsActive: reader.GetBoolean("is_active")));
+        }
+
+        return suppliers;
+    }
+
     public async Task<PurchaseDetailsDto?> GetPurchaseDetailsByIdAsync(
         uint purchaseId,
         CancellationToken cancellationToken = default)
@@ -579,6 +680,9 @@ public sealed class PurchaseRepository : IPurchaseRepository
                 p.supplier_id,
                 s.supplier_code,
                 s.supplier_name,
+                s.is_active AS supplier_is_active,
+                s.contact_person AS supplier_contact_person,
+                s.phone AS supplier_phone,
                 p.recorded_by_user_id,
                 u.username AS recorded_by_username,
                 u.full_name AS recorded_by_full_name,
@@ -603,6 +707,9 @@ public sealed class PurchaseRepository : IPurchaseRepository
         uint supplierId;
         string supplierCode;
         string supplierName;
+        bool supplierIsActive;
+        string? supplierContactPerson;
+        string? supplierPhone;
         uint recordedByUserId;
         string recordedByUsername;
         string recordedByFullName;
@@ -638,12 +745,17 @@ public sealed class PurchaseRepository : IPurchaseRepository
 
             int invoiceOrdinal = reader.GetOrdinal("supplier_invoice_number");
             int notesOrdinal = reader.GetOrdinal("notes");
+            int contactOrdinal = reader.GetOrdinal("supplier_contact_person");
+            int phoneOrdinal = reader.GetOrdinal("supplier_phone");
 
             resolvedId = reader.GetUInt32("purchase_id");
             resolvedNumber = reader.GetString("purchase_number");
             supplierId = reader.GetUInt32("supplier_id");
             supplierCode = reader.GetString("supplier_code");
             supplierName = reader.GetString("supplier_name");
+            supplierIsActive = reader.GetBoolean("supplier_is_active");
+            supplierContactPerson = reader.IsDBNull(contactOrdinal) ? null : reader.GetString(contactOrdinal);
+            supplierPhone = reader.IsDBNull(phoneOrdinal) ? null : reader.GetString(phoneOrdinal);
             recordedByUserId = reader.GetUInt32("recorded_by_user_id");
             recordedByUsername = reader.GetString("recorded_by_username");
             recordedByFullName = reader.GetString("recorded_by_full_name");
@@ -681,7 +793,10 @@ public sealed class PurchaseRepository : IPurchaseRepository
             Notes: notes,
             CreatedAt: createdAt,
             UpdatedAt: updatedAt,
-            Items: items);
+            Items: items,
+            SupplierIsActive: supplierIsActive,
+            SupplierContactPerson: supplierContactPerson,
+            SupplierPhone: supplierPhone);
     }
 
     private static async Task<IReadOnlyList<PurchaseLineDetailsDto>> ReadPurchaseLinesAsync(
@@ -699,6 +814,7 @@ public sealed class PurchaseRepository : IPurchaseRepository
                 m.brand_name,
                 m.dosage_strength,
                 m.unit_of_measure,
+                m.is_active AS medicine_is_active,
                 pi.batch_number,
                 pi.manufacture_date,
                 pi.expiry_date,
@@ -754,7 +870,8 @@ public sealed class PurchaseRepository : IPurchaseRepository
                 LineTotalLkr: reader.GetDecimal("line_total"),
                 BatchId: reader.IsDBNull(batchIdOrdinal) ? null : reader.GetUInt32(batchIdOrdinal),
                 BatchAvailableQuantity: reader.IsDBNull(availOrdinal) ? null : reader.GetInt32(availOrdinal),
-                BatchIsActive: reader.IsDBNull(batchActiveOrdinal) ? null : reader.GetBoolean(batchActiveOrdinal)));
+                BatchIsActive: reader.IsDBNull(batchActiveOrdinal) ? null : reader.GetBoolean(batchActiveOrdinal),
+                MedicineIsActive: reader.GetBoolean("medicine_is_active")));
         }
 
         return lines;

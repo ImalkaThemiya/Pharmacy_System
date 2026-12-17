@@ -183,6 +183,8 @@ public sealed class PurchaseEntryViewModel : BaseViewModel, IUnsavedChangesAware
 
     public event EventHandler? CloseRequested;
 
+    public event EventHandler<PurchaseReceiptResult>? PurchaseRecorded;
+
     public ObservableCollection<SupplierLookupItem> AvailableSuppliers { get; }
 
     public ObservableCollection<MedicineLookupItem> MedicineSearchResults { get; }
@@ -1352,13 +1354,36 @@ public sealed class PurchaseEntryViewModel : BaseViewModel, IUnsavedChangesAware
         ErrorMessage = string.Empty;
         InfoMessage = string.Empty;
 
+        PurchaseRecorded?.Invoke(this, receipt);
+
         string dateFormat = _settingsService.CurrentSettings.DateFormat;
         PurchaseReceiptAction action = _purchaseDialogService.ShowPurchaseReceiptDialog(receipt, dateFormat);
+
+        if (action == PurchaseReceiptAction.ViewPurchaseDetails && _purchaseService is not null)
+        {
+            try
+            {
+                PurchaseDetailsDto? details = await _purchaseService.GetPurchaseDetailsAsync(receipt.PurchaseId);
+                if (details is not null)
+                {
+                    _purchaseDialogService.ShowPurchaseDetailsDialog(details, dateFormat);
+                }
+            }
+            catch (AuthorizationDeniedException ex)
+            {
+                _dialogService.ShowAccessDenied(ex.Message);
+                ErrorMessage = ex.Message;
+            }
+            catch (Exception ex)
+            {
+                ErrorMessage = ex.Message;
+            }
+        }
 
         DiscardUnsavedChanges();
         await RefreshLookupsAsync();
 
-        if (action == PurchaseReceiptAction.Close)
+        if (action is PurchaseReceiptAction.Close or PurchaseReceiptAction.ViewPurchaseDetails)
         {
             CloseRequested?.Invoke(this, EventArgs.Empty);
         }

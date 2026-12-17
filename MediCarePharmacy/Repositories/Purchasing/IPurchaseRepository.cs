@@ -91,6 +91,20 @@ public interface IPurchaseRepository
         PurchaseSearchCriteria? criteria = null,
         CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Computes accurate header-level summary statistics for the specified filter criteria
+    /// without joining <c>purchase_items</c>, excluding PENDING and CANCELLED from received expenditure.
+    /// </summary>
+    Task<PurchaseHistorySummaryDto> GetPurchaseHistorySummaryAsync(
+        PurchaseSearchCriteria? criteria = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Retrieves all suppliers (both active and historical inactive) for Purchase History filtering.
+    /// </summary>
+    Task<IReadOnlyList<PurchaseSupplierFilterItem>> GetFilterSuppliersAsync(
+        CancellationToken cancellationToken = default);
+
     Task<PurchaseDetailsDto?> GetPurchaseDetailsByIdAsync(
         uint purchaseId,
         CancellationToken cancellationToken = default);

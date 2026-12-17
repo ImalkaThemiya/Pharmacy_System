@@ -489,7 +489,7 @@ internal static class SupplierManagementUnitTests
     {
         public bool ShowAddSupplierDialog(ISupplierService supplierService) => false;
         public bool ShowEditSupplierDialog(ISupplierService supplierService, Supplier existingSupplier) => false;
-        public void ShowSupplierDetailsDialog(SupplierDetailsDto details, IReadOnlyList<PurchaseListItem> purchaseHistory, string dateFormat) { }
+        public void ShowSupplierDetailsDialog(SupplierDetailsDto details, IReadOnlyList<PurchaseListItem> purchaseHistory, string dateFormat, Func<uint, Task>? onViewPurchaseDetails = null) { }
     }
 
     private sealed class InMemorySupplierRepo : ISupplierRepository

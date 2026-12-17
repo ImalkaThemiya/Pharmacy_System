@@ -515,6 +515,8 @@ public sealed class PurchaseService : IPurchaseService
         PurchaseSearchCriteria? criteria = null,
         CancellationToken cancellationToken = default)
     {
+        ValidateSearchDateRange(criteria);
+
         await _authorizationService
             .RequirePermissionAsync(Permission.ManagePurchases, cancellationToken)
             .ConfigureAwait(false);
@@ -528,6 +530,57 @@ public sealed class PurchaseService : IPurchaseService
         catch (Exception ex) when (ex is not OperationCanceledException and not AuthorizationDeniedException)
         {
             throw PurchasingExceptionHelper.TranslateException(ex, "purchase history");
+        }
+    }
+
+    public async Task<PurchaseHistorySummaryDto> GetPurchaseHistorySummaryAsync(
+        PurchaseSearchCriteria? criteria = null,
+        CancellationToken cancellationToken = default)
+    {
+        ValidateSearchDateRange(criteria);
+
+        await _authorizationService
+            .RequirePermissionAsync(Permission.ManagePurchases, cancellationToken)
+            .ConfigureAwait(false);
+
+        try
+        {
+            return await _purchaseRepository
+                .GetPurchaseHistorySummaryAsync(criteria, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException and not AuthorizationDeniedException)
+        {
+            throw PurchasingExceptionHelper.TranslateException(ex, "purchase summary");
+        }
+    }
+
+    public async Task<IReadOnlyList<PurchaseSupplierFilterItem>> GetFilterSuppliersAsync(
+        CancellationToken cancellationToken = default)
+    {
+        await _authorizationService
+            .RequirePermissionAsync(Permission.ManagePurchases, cancellationToken)
+            .ConfigureAwait(false);
+
+        try
+        {
+            return await _purchaseRepository
+                .GetFilterSuppliersAsync(cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException and not AuthorizationDeniedException)
+        {
+            throw PurchasingExceptionHelper.TranslateException(ex, "supplier filters");
+        }
+    }
+
+    private static void ValidateSearchDateRange(PurchaseSearchCriteria? criteria)
+    {
+        if (criteria?.StartDate is not null
+            && criteria.EndDate is not null
+            && criteria.StartDate.Value > criteria.EndDate.Value)
+        {
+            throw new InvalidOperationException("From Date cannot be later than To Date.");
         }
     }
 

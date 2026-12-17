@@ -25,6 +25,8 @@ public sealed class SuppliersViewModel : BaseViewModel
     private readonly IDialogService _dialogService;
     private readonly ISupplierDialogService _supplierDialogService;
     private readonly ISettingsService _settingsService;
+    private readonly IPurchaseService? _purchaseService;
+    private readonly IPurchaseDialogService? _purchaseDialogService;
     private readonly TimeSpan _searchDebounceDelay;
 
     private readonly AsyncRelayCommand _loadSuppliersCommand;
@@ -72,13 +74,17 @@ public sealed class SuppliersViewModel : BaseViewModel
         IDialogService dialogService,
         ISupplierDialogService supplierDialogService,
         ISettingsService? settingsService = null,
-        TimeSpan? searchDebounceDelay = null)
+        TimeSpan? searchDebounceDelay = null,
+        IPurchaseService? purchaseService = null,
+        IPurchaseDialogService? purchaseDialogService = null)
     {
         _supplierService = supplierService ?? throw new ArgumentNullException(nameof(supplierService));
         _authorizationService = authorizationService ?? throw new ArgumentNullException(nameof(authorizationService));
         _dialogService = dialogService ?? throw new ArgumentNullException(nameof(dialogService));
         _supplierDialogService = supplierDialogService ?? throw new ArgumentNullException(nameof(supplierDialogService));
         _settingsService = settingsService ?? SettingsService.Shared;
+        _purchaseService = purchaseService;
+        _purchaseDialogService = purchaseDialogService;
         _searchDebounceDelay = searchDebounceDelay ?? TimeSpan.FromMilliseconds(300);
 
         PageTitle = "Supplier Management";
@@ -517,8 +523,15 @@ public sealed class SuppliersViewModel : BaseViewModel
             IReadOnlyList<PurchaseListItem> history = await _supplierService.GetPurchaseHistoryAsync(target.SupplierId);
             string dateFormat = _settingsService.CurrentSettings.DateFormat;
 
+            Func<uint, Task>? viewPurchaseDetailsHandler =
+                _purchaseService is not null
+                && _purchaseDialogService is not null
+                && _authorizationService.HasPermission(Permission.ManagePurchases)
+                    ? purchaseId => OpenPurchaseDetailsFromSupplierAsync(purchaseId, dateFormat)
+                    : null;
+
             SetBusyState(false);
-            _supplierDialogService.ShowSupplierDetailsDialog(details, history, dateFormat);
+            _supplierDialogService.ShowSupplierDetailsDialog(details, history, dateFormat, viewPurchaseDetailsHandler);
         }
         catch (AuthorizationDeniedException ex)
         {
@@ -663,6 +676,35 @@ public sealed class SuppliersViewModel : BaseViewModel
         finally
         {
             SetBusyState(false);
+        }
+    }
+
+    private async Task OpenPurchaseDetailsFromSupplierAsync(uint purchaseId, string dateFormat)
+    {
+        if (_purchaseService is null || _purchaseDialogService is null || purchaseId == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            PurchaseDetailsDto? purchaseDetails = await _purchaseService.GetPurchaseDetailsAsync(purchaseId);
+            if (purchaseDetails is null)
+            {
+                ErrorMessage = "The selected purchase record could not be found.";
+                return;
+            }
+
+            _purchaseDialogService.ShowPurchaseDetailsDialog(purchaseDetails, dateFormat);
+        }
+        catch (AuthorizationDeniedException ex)
+        {
+            _dialogService.ShowAccessDenied(ex.Message);
+            ErrorMessage = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
         }
     }
 

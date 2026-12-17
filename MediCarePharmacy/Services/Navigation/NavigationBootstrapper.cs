@@ -112,7 +112,9 @@ public static class NavigationBootstrapper
                 authorizationService,
                 dialogService,
                 supplierDialogService,
-                SettingsService.Shared));
+                SettingsService.Shared,
+                purchaseService: purchaseService,
+                purchaseDialogService: purchaseDialogService));
         navigationService.Register(
             NavigationKey.Purchases,
             () => new PurchasesViewModel(

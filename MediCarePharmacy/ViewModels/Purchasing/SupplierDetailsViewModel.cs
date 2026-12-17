@@ -1,5 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
+using System.Windows.Input;
+using MediCarePharmacy.Helpers;
 using MediCarePharmacy.Models;
 using MediCarePharmacy.Models.Purchasing;
 
@@ -27,12 +29,21 @@ public sealed record SupplierPurchaseHistoryRow(
 /// </summary>
 public sealed class SupplierDetailsViewModel : BaseViewModel
 {
+    private readonly Func<uint, Task>? _onViewPurchaseDetails;
+    private readonly AsyncRelayCommand _viewPurchaseDetailsCommand;
+
     public SupplierDetailsViewModel(
         SupplierDetailsDto details,
         IReadOnlyList<PurchaseListItem>? purchaseHistory = null,
-        string? dateFormat = null)
+        string? dateFormat = null,
+        Func<uint, Task>? onViewPurchaseDetails = null)
     {
         ArgumentNullException.ThrowIfNull(details);
+
+        _onViewPurchaseDetails = onViewPurchaseDetails;
+        _viewPurchaseDetailsCommand = new AsyncRelayCommand(
+            param => ExecuteViewPurchaseDetailsAsync(param as SupplierPurchaseHistoryRow),
+            param => CanViewPurchaseDetails && !IsBusy && param is SupplierPurchaseHistoryRow);
 
         Supplier supplier = details.Supplier;
         SupplierPurchaseSummaryDto summary = details.PurchaseSummary;
@@ -128,6 +139,30 @@ public sealed class SupplierDetailsViewModel : BaseViewModel
 
     public bool HasNoPurchaseHistory => PurchaseHistory.Count == 0;
 
+    public bool CanViewPurchaseDetails => _onViewPurchaseDetails is not null;
+
+    public ICommand ViewPurchaseDetailsCommand => _viewPurchaseDetailsCommand;
+
     public string PurchaseSummaryFooterNote =>
-        "Summary metrics include RECEIVED purchases only. PENDING and CANCELLED purchases are excluded from received count and LKR expenditure. Detailed purchase view will be integrated in Prompt 05.";
+        "Summary metrics include RECEIVED purchases only. PENDING and CANCELLED purchases are excluded from received count and LKR expenditure.";
+
+    private async Task ExecuteViewPurchaseDetailsAsync(SupplierPurchaseHistoryRow? row)
+    {
+        if (row is null || _onViewPurchaseDetails is null)
+        {
+            return;
+        }
+
+        IsBusy = true;
+        _viewPurchaseDetailsCommand.RaiseCanExecuteChanged();
+        try
+        {
+            await _onViewPurchaseDetails(row.PurchaseId);
+        }
+        finally
+        {
+            IsBusy = false;
+            _viewPurchaseDetailsCommand.RaiseCanExecuteChanged();
+        }
+    }
 }

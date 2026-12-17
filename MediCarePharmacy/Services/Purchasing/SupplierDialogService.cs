@@ -47,11 +47,12 @@ public sealed class SupplierDialogService : ISupplierDialogService
     public void ShowSupplierDetailsDialog(
         SupplierDetailsDto details,
         IReadOnlyList<PurchaseListItem> purchaseHistory,
-        string dateFormat)
+        string dateFormat,
+        Func<uint, Task>? onViewPurchaseDetails = null)
     {
         ArgumentNullException.ThrowIfNull(details);
 
-        SupplierDetailsViewModel viewModel = new(details, purchaseHistory, dateFormat);
+        SupplierDetailsViewModel viewModel = new(details, purchaseHistory, dateFormat, onViewPurchaseDetails);
         SupplierDetailsDialog dialog = new(viewModel);
         AttachOwner(dialog);
         dialog.ShowDialog();

@@ -397,6 +397,87 @@ internal static class PurchaseIsolatedMySqlIntegrationTests
                     "Unverifiable commit failure must throw PurchaseCommitOutcomeUncertainException.");
                 TestAssert.Equal("PO-20261218-RECONUNR01", uncertainEx.PurchaseNumber, "Uncertain exception preserves PurchaseNumber.");
             }, record);
+
+            // Prompt 05 Integration Tests — Search, Combined Filters, Date Boundaries, Non-Double-Counted Summary, Inactive Preservation, Empty Results
+            await RunCaseAsync("PUR-INT-10: Purchase history search, combined filters, date boundaries & accurate header-only expenditure summary", async () =>
+            {
+                // Seed one PENDING and one CANCELLED purchase directly in isolated test DB to verify status filtering and expenditure exclusion
+                DateTime oldDate = DateTime.Today.AddDays(-5);
+                await InsertDirectStatusPurchaseAsync(db, "PO-HIST-PENDING-01", 2, operatorUserId, "INV-PEND-77", oldDate, 900.00m, PurchaseStatus.Pending);
+                await InsertDirectStatusPurchaseAsync(db, "PO-HIST-CANCEL-01", 2, operatorUserId, "INV-CANC-88", oldDate, 700.00m, PurchaseStatus.Cancelled);
+
+                // Verify search by purchase number, invoice number, and newest-first ordering
+                IReadOnlyList<PurchaseListItem> all = await purchaseService.SearchPurchasesAsync();
+                TestAssert.True(all.Count >= 4, "Multiple purchases present.");
+                for (int i = 1; i < all.Count; i++)
+                {
+                    TestAssert.True(all[i - 1].PurchaseDate >= all[i].PurchaseDate, "Default sort must be newest purchase first.");
+                }
+
+                // Multi-item purchase from Test B (SINV-B-002, 2 lines, LKR 2,000.00) must NOT double-count header total in summary!
+                PurchaseSearchCriteria multiItemFilter = new(SearchText: "SINV-B-002");
+                IReadOnlyList<PurchaseListItem> multiMatches = await purchaseService.SearchPurchasesAsync(multiItemFilter);
+                PurchaseHistorySummaryDto multiSummary = await purchaseService.GetPurchaseHistorySummaryAsync(multiItemFilter);
+                TestAssert.Equal(1, multiMatches.Count, "Invoice search matches Test B purchase.");
+                TestAssert.Equal(2, multiMatches[0].LineCount, "Test B has 2 line items.");
+                TestAssert.Equal(1, multiSummary.TotalPurchases, "Header count == 1.");
+                TestAssert.Equal(1, multiSummary.ReceivedPurchases, "Received count == 1.");
+                TestAssert.Equal(2000.00m, multiSummary.TotalReceivedExpenditureLkr, "Summary must NOT double-count 2-line purchase (must be 2000.00, not 4000.00).");
+
+                // Combined date-boundary + supplier 2 filter covering PENDING + CANCELLED only -> Received Expenditure must be 0.00!
+                DateOnly oldDay = DateOnly.FromDateTime(oldDate);
+                PurchaseSearchCriteria pendingCancelRange = new(SupplierId: 2, StartDate: oldDay, EndDate: oldDay);
+                IReadOnlyList<PurchaseListItem> oldRows = await purchaseService.SearchPurchasesAsync(pendingCancelRange);
+                PurchaseHistorySummaryDto oldSummary = await purchaseService.GetPurchaseHistorySummaryAsync(pendingCancelRange);
+                TestAssert.Equal(2, oldRows.Count, "Date boundary inclusive matched both PENDING and CANCELLED rows.");
+                TestAssert.Equal(2, oldSummary.TotalPurchases, "TotalPurchases == 2.");
+                TestAssert.Equal(0, oldSummary.ReceivedPurchases, "ReceivedPurchases == 0.");
+                TestAssert.Equal(0.00m, oldSummary.TotalReceivedExpenditureLkr, "PENDING and CANCELLED must be excluded from received expenditure.");
+
+                // Status filter: Pending only
+                IReadOnlyList<PurchaseListItem> pendingOnly = await purchaseService.SearchPurchasesAsync(new PurchaseSearchCriteria(Status: PurchaseStatus.Pending));
+                TestAssert.Equal(1, pendingOnly.Count, "Status Pending returns 1 row.");
+                TestAssert.Equal("PO-HIST-PENDING-01", pendingOnly[0].PurchaseNumber, "Pending PO matches.");
+            }, record);
+
+            await RunCaseAsync("PUR-INT-11: Historical inactive supplier & inactive medicine preserved in filters, history & PurchaseDetails", async () =>
+            {
+                // Deactivate supplier 1 and medicine 1 AFTER Test A & Test B already recorded purchases with them
+                await SetRowActiveAsync(db, "suppliers", "supplier_id", 1, false);
+                await SetRowActiveAsync(db, "medicines", "medicine_id", 1, false);
+                try
+                {
+                    IReadOnlyList<PurchaseSupplierFilterItem> filterSuppliers = await purchaseService.GetFilterSuppliersAsync();
+                    PurchaseSupplierFilterItem? inactiveSup = filterSuppliers.FirstOrDefault(s => s.SupplierId == 1);
+                    TestAssert.True(inactiveSup is not null && !inactiveSup.IsActive, "Historical inactive supplier must remain available in filter list.");
+
+                    IReadOnlyList<PurchaseListItem> hist = await purchaseService.SearchPurchasesAsync(new PurchaseSearchCriteria(SupplierId: 1, SearchText: "SINV-A-001"));
+                    TestAssert.Equal(1, hist.Count, "Historical purchase for inactive supplier still returned.");
+
+                    PurchaseDetailsDto? details = await purchaseService.GetPurchaseDetailsAsync(hist[0].PurchaseId);
+                    TestAssert.True(details is not null, "PurchaseDetails preserved for inactive supplier.");
+                    TestAssert.True(!details!.SupplierIsActive, "Details exposes SupplierIsActive == false.");
+                    TestAssert.Equal(1, details.Items.Count, "Purchased item preserved for inactive medicine.");
+                    TestAssert.True(!details.Items[0].MedicineIsActive, "Details exposes MedicineIsActive == false.");
+                    TestAssert.True(details.Items[0].BatchId is > 0, "Linked medicine_batches ID preserved.");
+                }
+                finally
+                {
+                    await SetRowActiveAsync(db, "suppliers", "supplier_id", 1, true);
+                    await SetRowActiveAsync(db, "medicines", "medicine_id", 1, true);
+                }
+            }, record);
+
+            await RunCaseAsync("PUR-INT-12: Empty purchase history search returns zero rows and LKR 0.00 summary", async () =>
+            {
+                PurchaseSearchCriteria noMatch = new(SearchText: "DOES-NOT-EXIST-999999");
+                IReadOnlyList<PurchaseListItem> rows = await purchaseService.SearchPurchasesAsync(noMatch);
+                PurchaseHistorySummaryDto summary = await purchaseService.GetPurchaseHistorySummaryAsync(noMatch);
+                TestAssert.Equal(0, rows.Count, "No rows for unmatched query.");
+                TestAssert.Equal(0, summary.TotalPurchases, "Zero total purchases.");
+                TestAssert.Equal(0, summary.ReceivedPurchases, "Zero received purchases.");
+                TestAssert.Equal(0.00m, summary.TotalReceivedExpenditureLkr, "Zero received expenditure.");
+            }, record);
         }
         finally
         {
@@ -441,6 +522,36 @@ internal static class PurchaseIsolatedMySqlIntegrationTests
         await using MySqlCommand cmd = new($"UPDATE {table} SET is_active = @active WHERE {idCol} = @id;", conn);
         cmd.Parameters.AddWithValue("@active", active ? 1 : 0);
         cmd.Parameters.AddWithValue("@id", id);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    private static async Task InsertDirectStatusPurchaseAsync(
+        DatabaseConnection db,
+        string purchaseNumber,
+        uint supplierId,
+        uint userId,
+        string invoiceNo,
+        DateTime purchaseDate,
+        decimal totalAmount,
+        PurchaseStatus status)
+    {
+        await using MySqlConnection conn = await db.OpenConnectionAsync();
+        await using MySqlCommand cmd = new("""
+            INSERT INTO purchases (
+                purchase_number, supplier_id, recorded_by_user_id, supplier_invoice_number,
+                purchase_date, subtotal_amount, discount_amount, total_amount, status, notes
+            )
+            VALUES (
+                @po, @supId, @userId, @inv, @dt, @tot, 0.00, @tot, @status, 'Test status record'
+            );
+            """, conn);
+        cmd.Parameters.AddWithValue("@po", purchaseNumber);
+        cmd.Parameters.AddWithValue("@supId", supplierId);
+        cmd.Parameters.AddWithValue("@userId", userId);
+        cmd.Parameters.AddWithValue("@inv", invoiceNo);
+        cmd.Parameters.AddWithValue("@dt", purchaseDate);
+        cmd.Parameters.AddWithValue("@tot", totalAmount);
+        cmd.Parameters.AddWithValue("@status", status.ToDbValue());
         await cmd.ExecuteNonQueryAsync();
     }
 
@@ -679,6 +790,8 @@ internal static class PurchaseIsolatedMySqlIntegrationTests
         public Task<IReadOnlyDictionary<uint, PurchaseMedicineLockInfo>> LockMedicinesForUpdateAsync(MySqlConnection c, MySqlTransaction t, IReadOnlyList<uint> m, CancellationToken ct = default) => _inner.LockMedicinesForUpdateAsync(c, t, m, ct);
         public Task<bool> ExistsMedicineBatchAsync(MySqlConnection c, MySqlTransaction t, uint m, string b, CancellationToken ct = default) => _inner.ExistsMedicineBatchAsync(c, t, m, b, ct);
         public Task<IReadOnlyList<PurchaseListItem>> SearchPurchasesAsync(PurchaseSearchCriteria? cr = null, CancellationToken ct = default) => _inner.SearchPurchasesAsync(cr, ct);
+        public Task<PurchaseHistorySummaryDto> GetPurchaseHistorySummaryAsync(PurchaseSearchCriteria? cr = null, CancellationToken ct = default) => _inner.GetPurchaseHistorySummaryAsync(cr, ct);
+        public Task<IReadOnlyList<PurchaseSupplierFilterItem>> GetFilterSuppliersAsync(CancellationToken ct = default) => _inner.GetFilterSuppliersAsync(ct);
         public Task<PurchaseDetailsDto?> GetPurchaseDetailsByIdAsync(uint id, CancellationToken ct = default) => _inner.GetPurchaseDetailsByIdAsync(id, ct);
         public Task<IReadOnlyList<PurchaseLineDetailsDto>> GetPurchaseItemsByPurchaseIdAsync(uint id, CancellationToken ct = default) => _inner.GetPurchaseItemsByPurchaseIdAsync(id, ct);
         public Task<IReadOnlyList<PurchaseListItem>> GetPurchasesBySupplierAsync(uint id, CancellationToken ct = default) => _inner.GetPurchasesBySupplierAsync(id, ct);

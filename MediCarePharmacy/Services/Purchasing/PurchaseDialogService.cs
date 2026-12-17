@@ -21,6 +21,16 @@ public sealed class PurchaseDialogService : IPurchaseDialogService
         return viewModel.SelectedAction;
     }
 
+    public void ShowPurchaseDetailsDialog(PurchaseDetailsDto details, string dateFormat)
+    {
+        ArgumentNullException.ThrowIfNull(details);
+
+        PurchaseDetailsViewModel viewModel = new(details, dateFormat);
+        PurchaseDetailsDialog dialog = new(viewModel);
+        AttachOwner(dialog);
+        dialog.ShowDialog();
+    }
+
     private static void AttachOwner(Window dialog)
     {
         Window? owner = Application.Current?.Windows

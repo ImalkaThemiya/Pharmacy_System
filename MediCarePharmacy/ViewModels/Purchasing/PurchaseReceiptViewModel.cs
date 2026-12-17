@@ -26,6 +26,9 @@ public sealed class PurchaseReceiptViewModel : ObservableObject
             : SupportedDateFormats.IsoDate;
 
         CloseCommand = new RelayCommand(_ => CompleteWith(PurchaseReceiptAction.Close));
+        ViewPurchaseDetailsCommand = new RelayCommand(
+            _ => CompleteWith(PurchaseReceiptAction.ViewPurchaseDetails),
+            _ => Receipt.PurchaseId > 0);
         CreateAnotherPurchaseCommand = new RelayCommand(_ => CompleteWith(PurchaseReceiptAction.CreateAnotherPurchase));
     }
 
@@ -76,6 +79,8 @@ public sealed class PurchaseReceiptViewModel : ObservableObject
     public string StatusDisplay => Receipt.Status.ToDbValue();
 
     public ICommand CloseCommand { get; }
+
+    public ICommand ViewPurchaseDetailsCommand { get; }
 
     public ICommand CreateAnotherPurchaseCommand { get; }
 

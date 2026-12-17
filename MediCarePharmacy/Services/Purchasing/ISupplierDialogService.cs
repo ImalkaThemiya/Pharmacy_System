@@ -14,5 +14,6 @@ public interface ISupplierDialogService
     void ShowSupplierDetailsDialog(
         SupplierDetailsDto details,
         IReadOnlyList<PurchaseListItem> purchaseHistory,
-        string dateFormat);
+        string dateFormat,
+        Func<uint, Task>? onViewPurchaseDetails = null);
 }
