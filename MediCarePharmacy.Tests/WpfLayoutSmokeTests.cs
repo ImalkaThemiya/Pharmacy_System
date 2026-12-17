@@ -1,7 +1,9 @@
 using System.Windows;
 using MediCarePharmacy.Data;
+using MediCarePharmacy.Models;
 using MediCarePharmacy.Models.Inventory;
 using MediCarePharmacy.Repositories.Inventory;
+using MediCarePharmacy.Services.Auth;
 using MediCarePharmacy.Services.Common;
 using MediCarePharmacy.Services.Inventory;
 using MediCarePharmacy.Services.Inventory.Contracts;
@@ -29,19 +31,53 @@ internal static class WpfLayoutSmokeTests
             App app = new();
             app.InitializeComponent();
 
-            MainWindow mainWindow = new();
-            MainViewModel shellVm = (MainViewModel)mainWindow.DataContext;
-
-            foreach (Size size in new[] { new Size(1024, 680), new Size(1440, 900) })
+            // Verify Member 1's unauthenticated MainWindow guard blocks opening without a session
+            SessionService.Shared.ClearSession(SessionEndReason.UserLogout);
+            bool blockedWithoutSession = false;
+            try
             {
-                mainWindow.Measure(size);
-                mainWindow.Arrange(new Rect(size));
+                _ = new MainWindow();
             }
-
-            foreach (NavigationKey key in new[] { NavigationKey.Medicines, NavigationKey.Inventory, NavigationKey.Reports })
+            catch (InvalidOperationException)
             {
-                shellVm.NavigateCommand.Execute(key);
-                TestAssert.True(shellVm.CurrentViewModel is not null, $"Navigation to {key} failed.");
+                blockedWithoutSession = true;
+            }
+            TestAssert.True(blockedWithoutSession, "MainWindow should require an authenticated session.");
+
+            // Initialize a test Pharmacist session for shell layout & Member 2 route verification
+            ((ISessionInitializer)SessionService.Shared).InitializeSession(new User
+            {
+                UserId = 100,
+                RoleId = 2,
+                RoleName = SystemRoleNames.Pharmacist,
+                IsRoleActive = true,
+                Username = "ui_smoke_pharmacist",
+                FullName = "UI Smoke Pharmacist",
+                IsActive = true
+            }, DateTime.UtcNow);
+
+            try
+            {
+                MainWindow mainWindow = new();
+                MainViewModel shellVm = (MainViewModel)mainWindow.DataContext;
+
+                foreach (Size size in new[] { new Size(1024, 680), new Size(1440, 900) })
+                {
+                    mainWindow.Measure(size);
+                    mainWindow.Arrange(new Rect(size));
+                }
+
+                foreach (NavigationKey key in new[] { NavigationKey.Medicines, NavigationKey.Inventory, NavigationKey.Reports })
+                {
+                    shellVm.NavigateCommand.Execute(key);
+                    TestAssert.True(shellVm.CurrentViewModel is not null, $"Navigation to {key} failed.");
+                }
+
+                shellVm.Detach();
+            }
+            finally
+            {
+                SessionService.Shared.ClearSession(SessionEndReason.UserLogout);
             }
         }, record);
 
