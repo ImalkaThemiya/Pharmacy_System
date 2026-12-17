@@ -1,0 +1,77 @@
+using MediCarePharmacy.Data;
+using MediCarePharmacy.Services.Admin;
+using MediCarePharmacy.Services.Auth;
+using MediCarePharmacy.Services.Common;
+using MediCarePharmacy.ViewModels.Admin;
+using MediCarePharmacy.ViewModels.Dashboard;
+using MediCarePharmacy.ViewModels.Inventory;
+using MediCarePharmacy.ViewModels.Purchasing;
+using MediCarePharmacy.ViewModels.Reports;
+using MediCarePharmacy.ViewModels.Sales;
+
+namespace MediCarePharmacy.Services.Navigation;
+
+/// <summary>
+/// Central module registration hub for MVVM navigation.
+/// Each team member can update only their module's registration line(s) here without modifying unrelated modules.
+/// </summary>
+public static class NavigationBootstrapper
+{
+    public static INavigationService CreateConfiguredNavigationService()
+        => CreateConfiguredNavigationService(AuthorizationService.Shared);
+
+    public static INavigationService CreateConfiguredNavigationService(IAuthorizationService authorizationService)
+    {
+        NavigationService navigationService = new(authorizationService ?? throw new ArgumentNullException(nameof(authorizationService)));
+        RegisterModules(navigationService, authorizationService);
+        return navigationService;
+    }
+
+    public static void RegisterModules(INavigationService navigationService)
+        => RegisterModules(navigationService, AuthorizationService.Shared);
+
+    public static void RegisterModules(INavigationService navigationService, IAuthorizationService authorizationService)
+    {
+        ArgumentNullException.ThrowIfNull(navigationService);
+        ArgumentNullException.ThrowIfNull(authorizationService);
+
+        DatabaseConnection databaseConnection = new();
+        IUserManagementService userManagementService = new UserManagementService(databaseConnection, authorizationService);
+        IUserProfileService userProfileService = new UserProfileService(databaseConnection, SessionService.Shared, authorizationService);
+        IDialogService dialogService = new DialogService();
+        IUserDialogService userDialogService = new UserDialogService(userManagementService, userProfileService);
+
+        // Shared Shell — Dashboard & Cross-Module Reports
+        navigationService.Register(NavigationKey.Dashboard, () => new DashboardViewModel(authorizationService));
+        navigationService.Register(NavigationKey.Reports, () => new ReportsViewModel());
+
+        // Member 1 — Authentication, User Management, Administration & Settings
+        navigationService.Register(
+            NavigationKey.Users,
+            () => new UsersViewModel(userManagementService, authorizationService, dialogService, userDialogService));
+        navigationService.Register(
+            NavigationKey.Settings,
+            () => new SettingsViewModel(
+                SettingsService.Shared,
+                SessionService.Shared,
+                authorizationService,
+                userDialogService,
+                dialogService,
+                databaseConnection));
+        navigationService.Register(
+            NavigationKey.Profile,
+            () => new UserProfileViewModel(userProfileService, authorizationService, userDialogService, dialogService));
+
+        // Member 2 — Medicines, Categories, Inventory, Batches, Expiry & Alerts
+        navigationService.Register(NavigationKey.Medicines, () => new MedicinesViewModel());
+        navigationService.Register(NavigationKey.Inventory, () => new InventoryViewModel());
+
+        // Member 3 — Suppliers, Purchases, Stock Receiving & Purchase Reports
+        navigationService.Register(NavigationKey.Suppliers, () => new SuppliersViewModel());
+        navigationService.Register(NavigationKey.Purchases, () => new PurchasesViewModel());
+
+        // Member 4 — Sales/POS, Billing, Customers, Payments & Financial Reports
+        navigationService.Register(NavigationKey.SalesPos, () => new SalesPosViewModel());
+        navigationService.Register(NavigationKey.Customers, () => new CustomersViewModel());
+    }
+}

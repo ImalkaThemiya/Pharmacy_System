@@ -1,0 +1,74 @@
+<UserControl x:Class="MediCarePharmacy.Views.Components.StatusBadge"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Name="Root">
+    <Border CornerRadius="4"
+            BorderThickness="1"
+            Padding="8,3"
+            HorizontalAlignment="Left"
+            VerticalAlignment="Center">
+        <Border.Style>
+            <Style TargetType="Border">
+                <Setter Property="Background" Value="{StaticResource SubtleSurfaceBrush}" />
+                <Setter Property="BorderBrush" Value="{StaticResource BorderBrushDefault}" />
+                <Style.Triggers>
+                    <DataTrigger Binding="{Binding Status, ElementName=Root}" Value="Success">
+                        <Setter Property="Background" Value="{StaticResource SuccessSubtleBrush}" />
+                        <Setter Property="BorderBrush" Value="{StaticResource SuccessBorderBrush}" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding Status, ElementName=Root}" Value="Warning">
+                        <Setter Property="Background" Value="{StaticResource WarningSubtleBrush}" />
+                        <Setter Property="BorderBrush" Value="{StaticResource WarningBorderBrush}" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding Status, ElementName=Root}" Value="Error">
+                        <Setter Property="Background" Value="{StaticResource ErrorSubtleBrush}" />
+                        <Setter Property="BorderBrush" Value="{StaticResource ErrorBorderBrush}" />
+                    </DataTrigger>
+                </Style.Triggers>
+            </Style>
+        </Border.Style>
+
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <Ellipse Width="6" Height="6" Margin="0,0,6,0" VerticalAlignment="Center">
+                <Ellipse.Style>
+                    <Style TargetType="Ellipse">
+                        <Setter Property="Fill" Value="{StaticResource SecondaryTextBrush}" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding Status, ElementName=Root}" Value="Success">
+                                <Setter Property="Fill" Value="{StaticResource SuccessBrush}" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Status, ElementName=Root}" Value="Warning">
+                                <Setter Property="Fill" Value="{StaticResource WarningBrush}" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Status, ElementName=Root}" Value="Error">
+                                <Setter Property="Fill" Value="{StaticResource ErrorBrush}" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Ellipse.Style>
+            </Ellipse>
+
+            <TextBlock Text="{Binding Text, ElementName=Root}"
+                       FontFamily="{StaticResource PrimaryFontFamily}"
+                       FontSize="12"
+                       FontWeight="SemiBold">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Setter Property="Foreground" Value="{StaticResource PrimaryTextBrush}" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding Status, ElementName=Root}" Value="Success">
+                                <Setter Property="Foreground" Value="{StaticResource SuccessTextBrush}" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Status, ElementName=Root}" Value="Warning">
+                                <Setter Property="Foreground" Value="{StaticResource WarningTextBrush}" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Status, ElementName=Root}" Value="Error">
+                                <Setter Property="Foreground" Value="{StaticResource ErrorTextBrush}" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
+        </StackPanel>
+    </Border>
+</UserControl>

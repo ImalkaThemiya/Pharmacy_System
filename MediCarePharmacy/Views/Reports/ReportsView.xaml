@@ -1,0 +1,9 @@
+<UserControl x:Class="MediCarePharmacy.Views.Reports.ReportsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:components="clr-namespace:MediCarePharmacy.Views.Components">
+    <components:ModulePlaceholderView ModuleTitle="Reports &amp; Operational Analytics"
+                                      OwnerLabel="Shared (M2 / M3 / M4)"
+                                      ScopeSummary="Inventory valuation and expiry reports (Member 2), purchase reports (Member 3), and daily sales, payment, and profit reports in LKR (Member 4)."
+                                      PlaceholderNote="This view is a shared reporting shell. Each member will attach their module-specific report tabs or views without altering unrelated modules." />
+</UserControl>

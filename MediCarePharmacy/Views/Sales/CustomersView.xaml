@@ -1,0 +1,9 @@
+<UserControl x:Class="MediCarePharmacy.Views.Sales.CustomersView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:components="clr-namespace:MediCarePharmacy.Views.Components">
+    <components:ModulePlaceholderView ModuleTitle="Customer Management"
+                                      OwnerLabel="Member 4"
+                                      ScopeSummary="Optional customer profiles, phone lookup for POS checkout, active status management, and purchase history."
+                                      PlaceholderNote="This view is a development placeholder for Member 4. Implement UI controls inside Views/Sales/ and bind to ViewModels/Sales/CustomersViewModel.cs." />
+</UserControl>

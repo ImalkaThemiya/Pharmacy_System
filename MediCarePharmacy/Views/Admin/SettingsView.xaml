@@ -1,0 +1,359 @@
+<UserControl x:Class="MediCarePharmacy.Views.Admin.SettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:components="clr-namespace:MediCarePharmacy.Views.Components"
+             xmlns:helpers="clr-namespace:MediCarePharmacy.Helpers">
+
+    <UserControl.Resources>
+        <helpers:BoolToVisibilityConverter x:Key="BoolToVis" />
+    </UserControl.Resources>
+
+    <Grid>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel>
+                <!-- Header & Save Action Bar -->
+                <Border Style="{StaticResource SurfacePanelStyle}" Margin="0,0,0,16">
+                    <DockPanel LastChildFill="True">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
+                            <Button Content="Reset Defaults"
+                                    Command="{Binding ResetDefaultsCommand}"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    Margin="0,0,8,0" />
+                            <Button Content="Save Settings"
+                                    Command="{Binding SaveSettingsCommand}"
+                                    Style="{StaticResource PrimaryButtonStyle}" />
+                        </StackPanel>
+
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="Application Settings" Style="{StaticResource SectionHeadingTextStyle}" FontSize="16" />
+                            <TextBlock Text="Configure workstation preferences, local pharmacy details, inactivity timeout, and verify database connectivity."
+                                       Style="{StaticResource SecondaryTextStyle}"
+                                       Margin="0,3,0,0" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+
+                <!-- Feedback Banners -->
+                <Border Style="{StaticResource ValidationBannerStyle}"
+                        Margin="0,0,0,16"
+                        Visibility="{Binding IsErrorBanner, Converter={StaticResource BoolToVis}}">
+                    <TextBlock Text="{Binding BannerMessage}"
+                               FontSize="12.5"
+                               Foreground="{StaticResource ErrorTextBrush}"
+                               TextWrapping="Wrap" />
+                </Border>
+
+                <Border Background="{StaticResource SuccessSubtleBrush}"
+                        BorderBrush="{StaticResource SuccessBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="4"
+                        Padding="12,10"
+                        Margin="0,0,0,16"
+                        Visibility="{Binding IsSuccessBanner, Converter={StaticResource BoolToVis}}">
+                    <TextBlock Text="{Binding BannerMessage}"
+                               FontSize="12.5"
+                               Foreground="{StaticResource SuccessTextBrush}"
+                               TextWrapping="Wrap" />
+                </Border>
+
+                <!-- Top Row: General Preferences + Pharmacy Information -->
+                <Grid Margin="0,0,0,16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="16" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Section 1: General Preferences -->
+                    <Border Grid.Column="0" Style="{StaticResource SurfacePanelStyle}" Padding="20">
+                        <StackPanel>
+                            <TextBlock Text="General Preferences" Style="{StaticResource SectionHeadingTextStyle}" />
+                            <TextBlock Text="Display formatting and default local export paths for this workstation."
+                                       Style="{StaticResource SecondaryTextStyle}"
+                                       Margin="0,3,0,14" />
+
+                            <StackPanel Margin="0,0,0,12">
+                                <TextBlock Text="Date Display Format" Style="{StaticResource FormLabelStyle}" />
+                                <ComboBox ItemsSource="{Binding AvailableDateFormats}"
+                                          SelectedItem="{Binding SelectedDateFormat}"
+                                          Style="{StaticResource StandardComboBoxStyle}" />
+                                <TextBlock Text="{Binding DateFormatError}"
+                                           Style="{StaticResource ValidationMessageStyle}"
+                                           Visibility="{Binding DateFormatError, Converter={StaticResource BoolToVis}}" />
+                            </StackPanel>
+
+                            <StackPanel Margin="0,0,0,12">
+                                <TextBlock Text="Default Report Export Location" Style="{StaticResource FormLabelStyle}" />
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="8" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox Grid.Column="0"
+                                             Text="{Binding DefaultExportDirectory, UpdateSourceTrigger=PropertyChanged}"
+                                             Style="{StaticResource StandardTextBoxStyle}" />
+                                    <Button Grid.Column="2"
+                                            Content="Browse..."
+                                            Command="{Binding BrowseExportFolderCommand}"
+                                            Style="{StaticResource SecondaryButtonStyle}" />
+                                </Grid>
+                                <TextBlock Text="{Binding ExportDirectoryError}"
+                                           Style="{StaticResource ValidationMessageStyle}"
+                                           Visibility="{Binding ExportDirectoryError, Converter={StaticResource BoolToVis}}" />
+                            </StackPanel>
+
+                            <CheckBox Content="Show operational guidance banners on Dashboard"
+                                      IsChecked="{Binding ShowDashboardOperationalTips, Mode=TwoWay}"
+                                      FontSize="13"
+                                      Foreground="{StaticResource PrimaryTextBrush}"
+                                      Margin="0,2,0,14" />
+
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="12" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0">
+                                    <TextBlock Text="Application Language" Style="{StaticResource FormLabelStyle}" />
+                                    <TextBox Text="{Binding FixedLanguageDisplay, Mode=OneWay}"
+                                             IsReadOnly="True"
+                                             IsEnabled="False"
+                                             Style="{StaticResource StandardTextBoxStyle}" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="Currency Standard" Style="{StaticResource FormLabelStyle}" />
+                                    <TextBox Text="{Binding FixedCurrencyDisplay, Mode=OneWay}"
+                                             IsReadOnly="True"
+                                             IsEnabled="False"
+                                             Style="{StaticResource StandardTextBoxStyle}" />
+                                </StackPanel>
+                            </Grid>
+                            <TextBlock Text="Currency is locked to LKR across all invoices, purchases, and financial reports."
+                                       Style="{StaticResource FormHintStyle}" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Section 2: Pharmacy Information -->
+                    <Border Grid.Column="2" Style="{StaticResource SurfacePanelStyle}" Padding="20">
+                        <StackPanel>
+                            <TextBlock Text="Pharmacy Information" Style="{StaticResource SectionHeadingTextStyle}" />
+                            <TextBlock Text="Details displayed on local headers and available to receipts or exported reports."
+                                       Style="{StaticResource SecondaryTextStyle}"
+                                       Margin="0,3,0,12" />
+
+                            <Border Style="{StaticResource InfoBannerStyle}" Margin="0,0,0,14">
+                                <TextBlock Style="{StaticResource SecondaryTextStyle}"
+                                           Foreground="{StaticResource PrimaryTextBrush}"
+                                           FontSize="12"
+                                           Text="Workstation-Specific Storage: Saved locally in your Windows user profile (%LOCALAPPDATA%\MediCarePharmacy\settings.json), not shared across the MySQL database." />
+                            </Border>
+
+                            <StackPanel Margin="0,0,0,10">
+                                <TextBlock Text="Pharmacy Name *" Style="{StaticResource FormLabelStyle}" />
+                                <TextBox Text="{Binding PharmacyName, UpdateSourceTrigger=PropertyChanged}"
+                                         MaxLength="120"
+                                         Style="{StaticResource StandardTextBoxStyle}" />
+                                <TextBlock Text="{Binding PharmacyNameError}"
+                                           Style="{StaticResource ValidationMessageStyle}"
+                                           Visibility="{Binding PharmacyNameError, Converter={StaticResource BoolToVis}}" />
+                            </StackPanel>
+
+                            <StackPanel Margin="0,0,0,10">
+                                <TextBlock Text="Address" Style="{StaticResource FormLabelStyle}" />
+                                <TextBox Text="{Binding PharmacyAddress, UpdateSourceTrigger=PropertyChanged}"
+                                         MaxLength="255"
+                                         Style="{StaticResource StandardTextBoxStyle}" />
+                                <TextBlock Text="{Binding PharmacyAddressError}"
+                                           Style="{StaticResource ValidationMessageStyle}"
+                                           Visibility="{Binding PharmacyAddressError, Converter={StaticResource BoolToVis}}" />
+                            </StackPanel>
+
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="12" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+
+                                <StackPanel Grid.Column="0">
+                                    <TextBlock Text="Contact Number" Style="{StaticResource FormLabelStyle}" />
+                                    <TextBox Text="{Binding PharmacyPhone, UpdateSourceTrigger=PropertyChanged}"
+                                             MaxLength="25"
+                                             Style="{StaticResource StandardTextBoxStyle}" />
+                                    <TextBlock Text="{Binding PharmacyPhoneError}"
+                                               Style="{StaticResource ValidationMessageStyle}"
+                                               Visibility="{Binding PharmacyPhoneError, Converter={StaticResource BoolToVis}}" />
+                                </StackPanel>
+
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="Email Address" Style="{StaticResource FormLabelStyle}" />
+                                    <TextBox Text="{Binding PharmacyEmail, UpdateSourceTrigger=PropertyChanged}"
+                                             MaxLength="150"
+                                             Style="{StaticResource StandardTextBoxStyle}" />
+                                    <TextBlock Text="{Binding PharmacyEmailError}"
+                                               Style="{StaticResource ValidationMessageStyle}"
+                                               Visibility="{Binding PharmacyEmailError, Converter={StaticResource BoolToVis}}" />
+                                </StackPanel>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+
+                <!-- Bottom Row: Security Settings + Database Diagnostics + About -->
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="16" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Section 3: Security Settings -->
+                    <Border Grid.Column="0" Style="{StaticResource SurfacePanelStyle}" Padding="20">
+                        <StackPanel>
+                            <TextBlock Text="Security Settings" Style="{StaticResource SectionHeadingTextStyle}" />
+                            <TextBlock Text="Active session metadata, inactivity auto-lock timeout, and password policy."
+                                       Style="{StaticResource SecondaryTextStyle}"
+                                       Margin="0,3,0,14" />
+
+                            <Grid Margin="0,0,0,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="140" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="Active Session:" Style="{StaticResource FormLabelStyle}" Margin="0,0,0,6" />
+                                <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding CurrentSessionUserDisplay}" Style="{StaticResource BodyTextStyle}" Margin="0,0,0,6" />
+
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="Signed In At:" Style="{StaticResource FormLabelStyle}" Margin="0,0,0,6" />
+                                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding CurrentSessionLoginTimeDisplay}" Style="{StaticResource BodyTextStyle}" Margin="0,0,0,6" />
+
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="Last Activity:" Style="{StaticResource FormLabelStyle}" Margin="0" />
+                                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding CurrentSessionActivityDisplay}" Style="{StaticResource BodyTextStyle}" />
+                            </Grid>
+
+                            <StackPanel Margin="0,0,0,12">
+                                <TextBlock Text="Session Inactivity Timeout (5 – 30 Minutes)" Style="{StaticResource FormLabelStyle}" />
+                                <ComboBox ItemsSource="{Binding AllowedTimeoutPresets}"
+                                          SelectedItem="{Binding InactivityTimeoutMinutes}"
+                                          Style="{StaticResource StandardComboBoxStyle}">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding StringFormat='{}{0} minutes'}" />
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                                <TextBlock Text="Automatically prompts a warning and signs out when no keyboard or mouse activity occurs."
+                                           Style="{StaticResource FormHintStyle}" />
+                                <TextBlock Text="{Binding InactivityTimeoutError}"
+                                           Style="{StaticResource ValidationMessageStyle}"
+                                           Visibility="{Binding InactivityTimeoutError, Converter={StaticResource BoolToVis}}" />
+                            </StackPanel>
+
+                            <StackPanel Margin="0,0,0,14">
+                                <TextBlock Text="Password Security Policy" Style="{StaticResource FormLabelStyle}" Margin="0,0,0,2" />
+                                <TextBlock Text="{Binding PasswordPolicySummary}" Style="{StaticResource SecondaryTextStyle}" />
+                            </StackPanel>
+
+                            <Button Content="Change Own Password"
+                                    Command="{Binding ChangePasswordCommand}"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    HorizontalAlignment="Left" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Right Column: Database Diagnostics + About Application -->
+                    <StackPanel Grid.Column="2">
+                        <!-- Section 4: Database Diagnostics -->
+                        <Border Style="{StaticResource SurfacePanelStyle}" Padding="20" Margin="0,0,0,16">
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,10">
+                                    <components:StatusBadge DockPanel.Dock="Right"
+                                                            Text="{Binding DatabaseStatusLabel}"
+                                                            Status="{Binding DatabaseStatusBadge}" />
+                                    <TextBlock Text="Database Diagnostics" Style="{StaticResource SectionHeadingTextStyle}" VerticalAlignment="Center" />
+                                </DockPanel>
+
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="135" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+
+                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Database:" Style="{StaticResource FormLabelStyle}" Margin="0,0,0,6" />
+                                    <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding DatabaseName}" Style="{StaticResource BodyTextStyle}" Margin="0,0,0,6" />
+
+                                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Server &amp; Port:" Style="{StaticResource FormLabelStyle}" Margin="0,0,0,6" />
+                                    <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding DatabaseServerAndPort}" Style="{StaticResource BodyTextStyle}" Margin="0,0,0,6" />
+
+                                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Credentials:" Style="{StaticResource FormLabelStyle}" Margin="0" />
+                                    <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding DatabasePasswordSourceSummary}" Style="{StaticResource SecondaryTextStyle}" />
+                                </Grid>
+
+                                <TextBlock Text="{Binding DatabaseStatusSummary}"
+                                           Style="{StaticResource SecondaryTextStyle}"
+                                           Margin="0,0,0,12" />
+
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Content="Test MySQL Connection"
+                                            Command="{Binding OpenDatabaseDiagnosticsCommand}"
+                                            Style="{StaticResource PrimaryButtonStyle}"
+                                            Margin="0,0,8,0" />
+                                    <Button Content="Refresh Status"
+                                            Command="{Binding CheckDatabaseStatusCommand}"
+                                            Style="{StaticResource SecondaryButtonStyle}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Section 5: About Application -->
+                        <Border Style="{StaticResource SurfacePanelStyle}" Padding="20">
+                            <StackPanel>
+                                <TextBlock Text="About Application" Style="{StaticResource SectionHeadingTextStyle}" Margin="0,0,0,10" />
+
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="135" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+
+                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Application:" Style="{StaticResource FormLabelStyle}" Margin="0,0,0,6" />
+                                    <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding ApplicationName}" Style="{StaticResource BodyTextStyle}" Margin="0,0,0,6" />
+
+                                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Version:" Style="{StaticResource FormLabelStyle}" Margin="0,0,0,6" />
+                                    <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding ApplicationVersion}" Style="{StaticResource BodyTextStyle}" Margin="0,0,0,6" />
+
+                                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Technology:" Style="{StaticResource FormLabelStyle}" Margin="0,0,0,6" />
+                                    <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding TechnologyStackSummary}" Style="{StaticResource SecondaryTextStyle}" Margin="0,0,0,6" />
+
+                                    <TextBlock Grid.Row="3" Grid.Column="0" Text="Settings File:" Style="{StaticResource FormLabelStyle}" Margin="0" />
+                                    <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding SettingsStorageLocation}" Style="{StaticResource FormHintStyle}" Margin="0" />
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </Grid>
+            </StackPanel>
+        </ScrollViewer>
+
+        <components:LoadingOverlay IsLoading="{Binding IsBusy}"
+                                   Message="Applying settings..." />
+    </Grid>
+</UserControl>

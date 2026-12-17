@@ -1,0 +1,101 @@
+<Window x:Class="MediCarePharmacy.Views.Admin.UserDetailsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:components="clr-namespace:MediCarePharmacy.Views.Components"
+        Title="MediCarePharmacy — User Details"
+        Width="480"
+        SizeToContent="Height"
+        MinWidth="440"
+        ResizeMode="CanResizeWithGrip"
+        WindowStartupLocation="CenterOwner"
+        Background="{StaticResource MainBackgroundBrush}"
+        FontFamily="{StaticResource PrimaryFontFamily}">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <Border Grid.Row="0"
+                Background="{StaticResource SurfaceBackgroundBrush}"
+                BorderBrush="{StaticResource BorderBrushDefault}"
+                BorderThickness="0,0,0,1"
+                Padding="20,14">
+            <DockPanel LastChildFill="True">
+                <components:StatusBadge DockPanel.Dock="Right"
+                                        Text="{Binding StatusLabel}"
+                                        Status="{Binding StatusBadgeType}"
+                                        VerticalAlignment="Center"
+                                        Margin="12,0,0,0" />
+                <StackPanel>
+                    <TextBlock Text="{Binding PageTitle}" Style="{StaticResource PageTitleTextStyle}" FontSize="18" />
+                    <TextBlock Text="{Binding PageSubtitle}" Style="{StaticResource PageSubtitleTextStyle}" Margin="0,2,0,0" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <Grid Grid.Row="1" Margin="20">
+            <Border Style="{StaticResource SurfacePanelStyle}" Padding="20">
+                <StackPanel>
+                    <Grid Margin="0,0,0,16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="150" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="User ID:" Style="{StaticResource FormLabelStyle}" Margin="0,0,0,10" />
+                        <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding UserId}" Style="{StaticResource BodyTextStyle}" Margin="0,0,0,10" />
+
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="Full Name:" Style="{StaticResource FormLabelStyle}" Margin="0,0,0,10" />
+                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding FullName}" Style="{StaticResource BodyTextStyle}" Margin="0,0,0,10" />
+
+                        <TextBlock Grid.Row="2" Grid.Column="0" Text="Username:" Style="{StaticResource FormLabelStyle}" Margin="0,0,0,10" />
+                        <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Username}" Style="{StaticResource BodyTextStyle}" Margin="0,0,0,10" />
+
+                        <TextBlock Grid.Row="3" Grid.Column="0" Text="Assigned Role:" Style="{StaticResource FormLabelStyle}" Margin="0,0,0,10" />
+                        <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding RoleName}" Style="{StaticResource BodyTextStyle}" Margin="0,0,0,10" />
+
+                        <TextBlock Grid.Row="4" Grid.Column="0" Text="Email:" Style="{StaticResource FormLabelStyle}" Margin="0,0,0,10" />
+                        <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding EmailDisplay}" Style="{StaticResource BodyTextStyle}" Margin="0,0,0,10" />
+
+                        <TextBlock Grid.Row="5" Grid.Column="0" Text="Phone:" Style="{StaticResource FormLabelStyle}" Margin="0,0,0,10" />
+                        <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding PhoneDisplay}" Style="{StaticResource BodyTextStyle}" Margin="0,0,0,10" />
+
+                        <TextBlock Grid.Row="6" Grid.Column="0" Text="Account Status:" Style="{StaticResource FormLabelStyle}" Margin="0,0,0,10" />
+                        <TextBlock Grid.Row="6" Grid.Column="1" Text="{Binding StatusLabel}" Style="{StaticResource BodyTextStyle}" Margin="0,0,0,10" />
+
+                        <TextBlock Grid.Row="7" Grid.Column="0" Text="Last Sign-In:" Style="{StaticResource FormLabelStyle}" Margin="0,0,0,10" />
+                        <TextBlock Grid.Row="7" Grid.Column="1" Text="{Binding LastLoginDisplay}" Style="{StaticResource BodyTextStyle}" Margin="0,0,0,10" />
+
+                        <TextBlock Grid.Row="8" Grid.Column="0" Text="Created / Updated:" Style="{StaticResource FormLabelStyle}" Margin="0" />
+                        <StackPanel Grid.Row="8" Grid.Column="1">
+                            <TextBlock Text="{Binding CreatedAtDisplay, StringFormat='Created: {0}'}" Style="{StaticResource SecondaryTextStyle}" />
+                            <TextBlock Text="{Binding UpdatedAtDisplay, StringFormat='Updated: {0}'}" Style="{StaticResource SecondaryTextStyle}" Margin="0,2,0,0" />
+                        </StackPanel>
+                    </Grid>
+
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                        <Button Content="Close"
+                                Style="{StaticResource SecondaryButtonStyle}"
+                                IsCancel="True"
+                                IsDefault="True"
+                                Click="CloseButton_Click" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</Window>

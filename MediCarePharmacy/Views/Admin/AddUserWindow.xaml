@@ -1,0 +1,208 @@
+<Window x:Class="MediCarePharmacy.Views.Admin.AddUserWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:components="clr-namespace:MediCarePharmacy.Views.Components"
+        xmlns:helpers="clr-namespace:MediCarePharmacy.Helpers"
+        Title="MediCarePharmacy — Add New User"
+        Width="560"
+        Height="690"
+        MinWidth="500"
+        MinHeight="580"
+        ResizeMode="CanResize"
+        WindowStartupLocation="CenterOwner"
+        Background="{StaticResource MainBackgroundBrush}"
+        FontFamily="{StaticResource PrimaryFontFamily}">
+
+    <Window.Resources>
+        <helpers:BoolToVisibilityConverter x:Key="BoolToVis" />
+    </Window.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <Border Grid.Row="0"
+                Background="{StaticResource SurfaceBackgroundBrush}"
+                BorderBrush="{StaticResource BorderBrushDefault}"
+                BorderThickness="0,0,0,1"
+                Padding="20,14">
+            <StackPanel>
+                <TextBlock Text="{Binding PageTitle}" Style="{StaticResource PageTitleTextStyle}" FontSize="18" />
+                <TextBlock Text="{Binding PageSubtitle}" Style="{StaticResource PageSubtitleTextStyle}" Margin="0,2,0,0" />
+            </StackPanel>
+        </Border>
+
+        <!-- Scrollable Form -->
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <Grid Margin="20">
+                <Border Style="{StaticResource SurfacePanelStyle}" Padding="20">
+                    <StackPanel>
+                        <Border Style="{StaticResource ValidationBannerStyle}"
+                                Margin="0,0,0,14"
+                                Visibility="{Binding BannerMessage, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="{Binding BannerMessage}"
+                                       FontSize="12.5"
+                                       Foreground="{StaticResource ErrorTextBrush}"
+                                       TextWrapping="Wrap" />
+                        </Border>
+
+                        <!-- Full Name -->
+                        <StackPanel Margin="0,0,0,12">
+                            <TextBlock Text="Full Name *" Style="{StaticResource FormLabelStyle}" />
+                            <TextBox Text="{Binding FullName, UpdateSourceTrigger=PropertyChanged}"
+                                     MaxLength="120"
+                                     Style="{StaticResource StandardTextBoxStyle}" />
+                            <TextBlock Text="{Binding FullNameError}"
+                                       Style="{StaticResource ValidationMessageStyle}"
+                                       Visibility="{Binding FullNameError, Converter={StaticResource BoolToVis}}" />
+                        </StackPanel>
+
+                        <!-- Username & Role -->
+                        <Grid Margin="0,0,0,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="Username *" Style="{StaticResource FormLabelStyle}" />
+                                <TextBox Text="{Binding Username, UpdateSourceTrigger=PropertyChanged}"
+                                         MaxLength="50"
+                                         Style="{StaticResource StandardTextBoxStyle}" />
+                                <TextBlock Text="{Binding UsernameError}"
+                                           Style="{StaticResource ValidationMessageStyle}"
+                                           Visibility="{Binding UsernameError, Converter={StaticResource BoolToVis}}" />
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="Assigned Role *" Style="{StaticResource FormLabelStyle}" />
+                                <ComboBox ItemsSource="{Binding ActiveRoles}"
+                                          SelectedItem="{Binding SelectedRole}"
+                                          DisplayMemberPath="RoleName"
+                                          Style="{StaticResource StandardComboBoxStyle}" />
+                                <TextBlock Text="{Binding RoleError}"
+                                           Style="{StaticResource ValidationMessageStyle}"
+                                           Visibility="{Binding RoleError, Converter={StaticResource BoolToVis}}" />
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- Email & Phone -->
+                        <Grid Margin="0,0,0,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="Email Address (Optional)" Style="{StaticResource FormLabelStyle}" />
+                                <TextBox Text="{Binding Email, UpdateSourceTrigger=PropertyChanged}"
+                                         MaxLength="150"
+                                         Style="{StaticResource StandardTextBoxStyle}" />
+                                <TextBlock Text="{Binding EmailError}"
+                                           Style="{StaticResource ValidationMessageStyle}"
+                                           Visibility="{Binding EmailError, Converter={StaticResource BoolToVis}}" />
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="Phone Number (Optional)" Style="{StaticResource FormLabelStyle}" />
+                                <TextBox Text="{Binding Phone, UpdateSourceTrigger=PropertyChanged}"
+                                         MaxLength="25"
+                                         Style="{StaticResource StandardTextBoxStyle}" />
+                                <TextBlock Text="{Binding PhoneError}"
+                                           Style="{StaticResource ValidationMessageStyle}"
+                                           Visibility="{Binding PhoneError, Converter={StaticResource BoolToVis}}" />
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- Password -->
+                        <StackPanel Margin="0,0,0,12">
+                            <Grid Margin="0,0,0,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Password *" Style="{StaticResource FormLabelStyle}" Margin="0" />
+                                <CheckBox Grid.Column="1"
+                                          Content="Show passwords"
+                                          IsChecked="{Binding ShowPassword, Mode=TwoWay}"
+                                          FontSize="12"
+                                          Foreground="{StaticResource PrimaryTealBrush}"
+                                          Cursor="Hand" />
+                            </Grid>
+
+                            <PasswordBox x:Name="PasswordBoxInput"
+                                         MaxLength="128"
+                                         Style="{StaticResource StandardPasswordBoxStyle}"
+                                         PasswordChanged="PasswordBoxInput_PasswordChanged"
+                                         Visibility="{Binding ShowPassword, Converter={StaticResource BoolToVis}, ConverterParameter=Invert}" />
+
+                            <TextBox x:Name="PasswordTextInput"
+                                     Text="{Binding Password, UpdateSourceTrigger=PropertyChanged}"
+                                     MaxLength="128"
+                                     Style="{StaticResource StandardTextBoxStyle}"
+                                     TextChanged="PasswordTextInput_TextChanged"
+                                     Visibility="{Binding ShowPassword, Converter={StaticResource BoolToVis}}" />
+
+                            <TextBlock Text="{Binding PasswordHint}" Style="{StaticResource FormHintStyle}" />
+                            <TextBlock Text="{Binding PasswordError}"
+                                       Style="{StaticResource ValidationMessageStyle}"
+                                       Visibility="{Binding PasswordError, Converter={StaticResource BoolToVis}}" />
+                        </StackPanel>
+
+                        <!-- Confirm Password -->
+                        <StackPanel Margin="0,0,0,14">
+                            <TextBlock Text="Confirm Password *" Style="{StaticResource FormLabelStyle}" />
+
+                            <PasswordBox x:Name="ConfirmPasswordBoxInput"
+                                         MaxLength="128"
+                                         Style="{StaticResource StandardPasswordBoxStyle}"
+                                         PasswordChanged="ConfirmPasswordBoxInput_PasswordChanged"
+                                         Visibility="{Binding ShowPassword, Converter={StaticResource BoolToVis}, ConverterParameter=Invert}" />
+
+                            <TextBox x:Name="ConfirmPasswordTextInput"
+                                     Text="{Binding ConfirmPassword, UpdateSourceTrigger=PropertyChanged}"
+                                     MaxLength="128"
+                                     Style="{StaticResource StandardTextBoxStyle}"
+                                     TextChanged="ConfirmPasswordTextInput_TextChanged"
+                                     Visibility="{Binding ShowPassword, Converter={StaticResource BoolToVis}}" />
+
+                            <TextBlock Text="{Binding ConfirmPasswordError}"
+                                       Style="{StaticResource ValidationMessageStyle}"
+                                       Visibility="{Binding ConfirmPasswordError, Converter={StaticResource BoolToVis}}" />
+                        </StackPanel>
+
+                        <!-- Account Status -->
+                        <CheckBox Content="Account is active (user can sign in immediately)"
+                                  IsChecked="{Binding IsAccountActive, Mode=TwoWay}"
+                                  FontSize="13"
+                                  Foreground="{StaticResource PrimaryTextBrush}"
+                                  Margin="0,0,0,18" />
+
+                        <!-- Footer Actions -->
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button Content="Cancel"
+                                    Command="{Binding CancelCommand}"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    IsCancel="True"
+                                    Margin="0,0,8,0" />
+                            <Button Content="Create User"
+                                    Command="{Binding SaveCommand}"
+                                    Style="{StaticResource PrimaryButtonStyle}"
+                                    IsDefault="True" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </ScrollViewer>
+
+        <components:LoadingOverlay Grid.Row="0"
+                                   Grid.RowSpan="2"
+                                   IsLoading="{Binding IsBusy}"
+                                   Message="Creating user account..." />
+    </Grid>
+</Window>

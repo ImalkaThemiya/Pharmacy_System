@@ -1,3 +1,4 @@
 <Solution>
   <Project Path="MediCarePharmacy/MediCarePharmacy.csproj" />
+  <Project Path="MediCarePharmacy.Tests/MediCarePharmacy.Tests.csproj" />
 </Solution>
