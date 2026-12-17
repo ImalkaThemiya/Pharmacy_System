@@ -7,6 +7,14 @@ namespace MediCarePharmacy.Services.Inventory;
 /// </summary>
 public interface IInventoryReportService
 {
+    Task<InventoryOverviewMetrics> GetInventoryOverviewMetricsAsync(CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<InventoryOverviewItem>> GetInventoryOverviewAsync(
+        string? searchTerm = null,
+        uint? categoryId = null,
+        InventoryStockStatusFilter statusFilter = InventoryStockStatusFilter.All,
+        CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<InventorySummaryItem>> GetInventorySummaryAsync(
         uint? categoryId = null,
         string? searchTerm = null,

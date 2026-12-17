@@ -5,6 +5,9 @@
              xmlns:subViews="clr-namespace:MediCarePharmacy.Views.Inventory.SubViews">
 
     <UserControl.Resources>
+        <DataTemplate DataType="{x:Type vm:InventoryOverviewViewModel}">
+            <subViews:InventoryOverviewView />
+        </DataTemplate>
         <DataTemplate DataType="{x:Type vm:BatchStockViewModel}">
             <subViews:BatchStockView />
         </DataTemplate>
@@ -36,6 +39,22 @@
         <!-- Sub-section Bar -->
         <Border Grid.Row="0" Style="{StaticResource SurfacePanelStyle}" Padding="12" Margin="0,0,0,16">
             <WrapPanel Orientation="Horizontal">
+                <Button Content="Inventory Overview"
+                        Command="{Binding SelectSectionCommand}"
+                        CommandParameter="Overview">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource ModuleSectionTabStyle}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding ActiveSectionKey}" Value="Overview">
+                                    <Setter Property="Background" Value="{StaticResource PrimaryTealBrush}" />
+                                    <Setter Property="BorderBrush" Value="{StaticResource PrimaryTealBrush}" />
+                                    <Setter Property="Foreground" Value="White" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
+
                 <Button Content="Batches &amp; Stock"
                         Command="{Binding SelectSectionCommand}"
                         CommandParameter="Batches">

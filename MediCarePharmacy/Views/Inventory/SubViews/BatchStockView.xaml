@@ -311,7 +311,7 @@
                             </DataGridTemplateColumn>
 
                             <DataGridTemplateColumn Header="Actions"
-                                                    Width="135"
+                                                    Width="210"
                                                     CanUserSort="False">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
@@ -322,8 +322,12 @@
                                                     CommandParameter="{Binding}" />
                                             <Button Content="Edit"
                                                     Style="{StaticResource RowActionButtonStyle}"
-                                                    Margin="0"
                                                     Command="{Binding DataContext.EditBatchCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                    CommandParameter="{Binding}" />
+                                            <Button Content="Adjust"
+                                                    Style="{StaticResource RowActionButtonStyle}"
+                                                    Margin="0"
+                                                    Command="{Binding DataContext.AdjustStockCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                     CommandParameter="{Binding}" />
                                         </StackPanel>
                                     </DataTemplate>

@@ -564,16 +564,34 @@ public sealed class MedicineBatchRepository : IMedicineBatchRepository
 
     public async Task SetActiveStatusAsync(uint batchId, bool isActive, CancellationToken cancellationToken = default)
     {
+        await using MySqlConnection connection = await _databaseConnection
+            .OpenConnectionAsync(cancellationToken)
+            .ConfigureAwait(false);
+        await using MySqlTransaction transaction = await connection
+            .BeginTransactionAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        await SetActiveStatusAsync(connection, transaction, batchId, isActive, cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task SetActiveStatusAsync(
+        MySqlConnection connection,
+        MySqlTransaction transaction,
+        uint batchId,
+        bool isActive,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        ArgumentNullException.ThrowIfNull(transaction);
+
         const string sql = """
             UPDATE medicine_batches
             SET is_active = @isActive
             WHERE batch_id = @batchId;
             """;
 
-        await using MySqlConnection connection = await _databaseConnection
-            .OpenConnectionAsync(cancellationToken)
-            .ConfigureAwait(false);
-        await using MySqlCommand command = new(sql, connection);
+        await using MySqlCommand command = new(sql, connection, transaction);
         command.Parameters.AddWithValue("@batchId", batchId);
         command.Parameters.AddWithValue("@isActive", isActive ? 1 : 0);
 

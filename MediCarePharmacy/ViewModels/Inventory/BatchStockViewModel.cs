@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Windows.Input;
 using MediCarePharmacy.Helpers;
 using MediCarePharmacy.Models.Inventory;
+using MediCarePharmacy.Services.Common;
 using MediCarePharmacy.Services.Inventory;
 using MediCarePharmacy.Services.Inventory.Contracts;
 
@@ -21,7 +22,10 @@ public sealed class BatchStockViewModel : BaseViewModel
 {
     private readonly IMedicineBatchService _batchService;
     private readonly IMedicineService _medicineService;
+    private readonly IInventoryStockService _stockService;
     private readonly IBatchDialogService _batchDialogService;
+    private readonly IStockAdjustmentDialogService _adjustmentDialogService;
+    private readonly IDialogService _dialogService;
     private readonly IInventoryAuthorizationProvider _authorizationProvider;
 
     private readonly AsyncRelayCommand _refreshCommand;
@@ -29,6 +33,7 @@ public sealed class BatchStockViewModel : BaseViewModel
     private readonly AsyncRelayCommand _clearFiltersCommand;
     private readonly RelayCommand _viewBatchCommand;
     private readonly RelayCommand _editBatchCommand;
+    private readonly RelayCommand _adjustStockCommand;
 
     private bool _isInitialized;
     private bool _suppressAutoFilter;
@@ -47,12 +52,18 @@ public sealed class BatchStockViewModel : BaseViewModel
     public BatchStockViewModel(
         IMedicineBatchService batchService,
         IMedicineService medicineService,
+        IInventoryStockService stockService,
         IBatchDialogService batchDialogService,
+        IStockAdjustmentDialogService adjustmentDialogService,
+        IDialogService dialogService,
         IInventoryAuthorizationProvider authorizationProvider)
     {
         _batchService = batchService ?? throw new ArgumentNullException(nameof(batchService));
         _medicineService = medicineService ?? throw new ArgumentNullException(nameof(medicineService));
+        _stockService = stockService ?? throw new ArgumentNullException(nameof(stockService));
         _batchDialogService = batchDialogService ?? throw new ArgumentNullException(nameof(batchDialogService));
+        _adjustmentDialogService = adjustmentDialogService ?? throw new ArgumentNullException(nameof(adjustmentDialogService));
+        _dialogService = dialogService ?? throw new ArgumentNullException(nameof(dialogService));
         _authorizationProvider = authorizationProvider ?? throw new ArgumentNullException(nameof(authorizationProvider));
 
         PageTitle = "Batches & Stock Levels";
@@ -90,7 +101,12 @@ public sealed class BatchStockViewModel : BaseViewModel
         _editBatchCommand = new RelayCommand(
             param => _ = OpenBatchDialogAsync(param as BatchInventoryItem, BatchDialogMode.Edit),
             param => !IsBusy && CanManageBatches && param is BatchInventoryItem);
+        _adjustStockCommand = new RelayCommand(
+            param => _ = AdjustStockAsync(param as BatchInventoryItem),
+            param => !IsBusy && CanAdjustStock && param is BatchInventoryItem);
     }
+
+    public event EventHandler? StockChanged;
 
     public ObservableCollection<BatchInventoryItem> Batches { get; }
 
@@ -101,6 +117,11 @@ public sealed class BatchStockViewModel : BaseViewModel
     public ObservableCollection<BatchStatusFilterOption> StatusFilters { get; }
 
     public bool CanManageBatches => _authorizationProvider.CanManageMedicines;
+
+    public bool CanAdjustStock =>
+        _authorizationProvider.IsAuthenticated
+        && _authorizationProvider.CanManageMedicines
+        && _authorizationProvider.CurrentUserId is > 0;
 
     public bool IsReadOnlyMode => !CanManageBatches;
 
@@ -228,6 +249,7 @@ public sealed class BatchStockViewModel : BaseViewModel
     public ICommand ClearFiltersCommand => _clearFiltersCommand;
     public ICommand ViewBatchCommand => _viewBatchCommand;
     public ICommand EditBatchCommand => _editBatchCommand;
+    public ICommand AdjustStockCommand => _adjustStockCommand;
 
     public async Task InitializeAsync()
     {
@@ -330,12 +352,42 @@ public sealed class BatchStockViewModel : BaseViewModel
             {
                 await LoadBatchesAsync();
                 SuccessMessage = $"Batch '{item.BatchNumber}' updated successfully.";
+                StockChanged?.Invoke(this, EventArgs.Empty);
             }
         }
         catch (Exception ex)
         {
             SetBusy(false);
             ErrorMessage = ex.Message;
+        }
+    }
+
+    private async Task AdjustStockAsync(BatchInventoryItem? item)
+    {
+        if (item is null)
+        {
+            return;
+        }
+
+        ClearMessages();
+
+        if (!CanAdjustStock)
+        {
+            ErrorMessage = AuthorizationNotice;
+            return;
+        }
+
+        bool applied = _adjustmentDialogService.ShowStockAdjustmentDialog(
+            _stockService,
+            _dialogService,
+            _authorizationProvider,
+            item);
+
+        if (applied)
+        {
+            await LoadBatchesAsync();
+            SuccessMessage = $"Stock adjustment applied to batch '{item.BatchNumber}'.";
+            StockChanged?.Invoke(this, EventArgs.Empty);
         }
     }
 
@@ -443,5 +495,6 @@ public sealed class BatchStockViewModel : BaseViewModel
         _clearFiltersCommand.RaiseCanExecuteChanged();
         _viewBatchCommand.RaiseCanExecuteChanged();
         _editBatchCommand.RaiseCanExecuteChanged();
+        _adjustStockCommand.RaiseCanExecuteChanged();
     }
 }

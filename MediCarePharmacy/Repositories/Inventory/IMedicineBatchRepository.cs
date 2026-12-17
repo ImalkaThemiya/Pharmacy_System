@@ -96,6 +96,13 @@ public interface IMedicineBatchRepository
 
     Task SetActiveStatusAsync(uint batchId, bool isActive, CancellationToken cancellationToken = default);
 
+    Task SetActiveStatusAsync(
+        MySqlConnection connection,
+        MySqlTransaction transaction,
+        uint batchId,
+        bool isActive,
+        CancellationToken cancellationToken = default);
+
     /// <summary>
     /// Minimal read-only list of active suppliers for batch filters until Member 03 exposes a shared lookup service.
     /// </summary>

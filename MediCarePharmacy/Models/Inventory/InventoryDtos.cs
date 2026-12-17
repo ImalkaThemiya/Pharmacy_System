@@ -190,6 +190,73 @@ public sealed record StockAdjustmentRequest(
     string Reason);
 
 /// <summary>
+/// Stock status filter for the Inventory Overview screen.
+/// </summary>
+public enum InventoryStockStatusFilter
+{
+    All,
+    InStock,
+    LowStock,
+    OutOfStock
+}
+
+/// <summary>
+/// Top-level KPI metrics derived dynamically from <c>medicines</c> and <c>medicine_batches</c>.
+/// </summary>
+public sealed record InventoryOverviewMetrics(
+    int TotalActiveMedicines,
+    int TotalPhysicalUnits,
+    int TotalSellableUnits,
+    int TotalExpiredUnits,
+    int TotalInactiveBatchUnits,
+    int LowStockMedicineCount,
+    int OutOfStockMedicineCount);
+
+/// <summary>
+/// Medicine-level aggregate inventory row distinguishing total physical stock from sellable stock.
+/// All quantities are derived dynamically from <c>medicine_batches</c>; no duplicated totals are stored.
+/// </summary>
+public sealed record InventoryOverviewItem(
+    uint MedicineId,
+    string MedicineCode,
+    string GenericName,
+    string BrandName,
+    uint CategoryId,
+    string CategoryName,
+    string DosageStrength,
+    string DosageForm,
+    string UnitOfMeasure,
+    uint ReorderLevel,
+    bool RequiresPrescription,
+    int TotalBatchCount,
+    int SellableBatchCount,
+    int TotalPhysicalQuantity,
+    int SellableQuantity,
+    int ExpiredQuantity,
+    int InactiveBatchQuantity)
+{
+    public string MedicineDisplayName => $"{BrandName} ({GenericName} {DosageStrength})";
+
+    public int NonSellableQuantity => Math.Max(0, TotalPhysicalQuantity - SellableQuantity);
+
+    public bool IsOutOfStock => SellableQuantity <= 0;
+
+    public bool IsLowStock => SellableQuantity > 0 && SellableQuantity <= ReorderLevel;
+
+    public string StockStatusLabel => IsOutOfStock
+        ? "Out of Stock"
+        : IsLowStock
+            ? "Low Stock"
+            : "In Stock";
+
+    public string StockStatusBadgeState => IsOutOfStock
+        ? "Error"
+        : IsLowStock
+            ? "Warning"
+            : "Success";
+}
+
+/// <summary>
 /// Medicine-level sellable vs. expired stock summary projection.
 /// </summary>
 public sealed record InventorySummaryItem(
