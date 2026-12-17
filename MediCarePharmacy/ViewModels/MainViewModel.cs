@@ -1,49 +1,79 @@
 using System.Collections.ObjectModel;
 using System.Windows.Input;
 using MediCarePharmacy.Helpers;
-using MediCarePharmacy.Models;
 using MediCarePharmacy.Services.Auth;
+using MediCarePharmacy.Services.Common;
 using MediCarePharmacy.Services.Navigation;
 
 namespace MediCarePharmacy.ViewModels;
 
 /// <summary>
-/// Shell ViewModel coordinating left-sidebar navigation, active page header metadata,
-/// authenticated session display, and the main content region.
+/// Shell ViewModel coordinating left-sidebar navigation, RBAC-filtered destinations,
+/// active page header metadata, authenticated session display, and the main content region.
 /// </summary>
 public sealed class MainViewModel : BaseViewModel
 {
     private readonly INavigationService _navigationService;
     private readonly ISessionService _sessionService;
+    private readonly IAuthorizationService _authorizationService;
+    private readonly IDialogService? _dialogService;
+    private readonly IReadOnlyList<NavigationItem> _allNavigationItems;
     private readonly RelayCommand _navigateCommand;
 
     private BaseViewModel? _currentViewModel;
     private string _currentPageTitle = "Dashboard";
     private string _currentPageSubtitle = string.Empty;
+    private string _accessDeniedFeedback = string.Empty;
 
     public MainViewModel()
-        : this(NavigationBootstrapper.CreateConfiguredNavigationService(), SessionService.Shared)
+        : this(
+            NavigationBootstrapper.CreateConfiguredNavigationService(AuthorizationService.Shared),
+            SessionService.Shared,
+            AuthorizationService.Shared,
+            new DialogService())
     {
     }
 
     public MainViewModel(INavigationService navigationService)
-        : this(navigationService, SessionService.Shared)
+        : this(
+            navigationService,
+            SessionService.Shared,
+            AuthorizationService.Shared,
+            new DialogService())
     {
     }
 
     public MainViewModel(INavigationService navigationService, ISessionService sessionService)
+        : this(
+            navigationService,
+            sessionService,
+            AuthorizationService.Shared,
+            null)
+    {
+    }
+
+    public MainViewModel(
+        INavigationService navigationService,
+        ISessionService sessionService,
+        IAuthorizationService authorizationService,
+        IDialogService? dialogService = null)
     {
         _navigationService = navigationService ?? throw new ArgumentNullException(nameof(navigationService));
         _sessionService = sessionService ?? throw new ArgumentNullException(nameof(sessionService));
+        _authorizationService = authorizationService ?? throw new ArgumentNullException(nameof(authorizationService));
+        _dialogService = dialogService;
 
         _navigationService.CurrentViewModelChanged += OnCurrentViewModelChanged;
         _sessionService.SessionChanged += OnSessionChanged;
+        _authorizationService.AuthorizationChanged += OnAuthorizationChanged;
 
-        NavigationItems = BuildNavigationItems();
+        _allNavigationItems = BuildAllNavigationItems();
+        NavigationItems = new ObservableCollection<NavigationItem>();
         _navigateCommand = new RelayCommand(ExecuteNavigate, CanExecuteNavigate);
 
-        // Open Dashboard only when an authenticated session exists.
-        if (_sessionService.HasValidSession())
+        RefreshAuthorizedNavigationItems();
+
+        if (_navigationService.CanNavigateTo(NavigationKey.Dashboard))
         {
             _navigationService.NavigateTo(NavigationKey.Dashboard);
         }
@@ -71,18 +101,24 @@ public sealed class MainViewModel : BaseViewModel
         private set => SetProperty(ref _currentPageSubtitle, value);
     }
 
+    public string AccessDeniedFeedback
+    {
+        get => _accessDeniedFeedback;
+        private set => SetProperty(ref _accessDeniedFeedback, value);
+    }
+
     public string CurrentUserInitials =>
-        _sessionService.HasValidSession()
+        _authorizationService.IsAuthenticated()
             ? ComputeInitials(_sessionService.FullName, _sessionService.Username)
             : "--";
 
     public string CurrentUserDisplayName =>
-        _sessionService.HasValidSession() && !string.IsNullOrWhiteSpace(_sessionService.FullName)
+        _authorizationService.IsAuthenticated() && !string.IsNullOrWhiteSpace(_sessionService.FullName)
             ? _sessionService.FullName!
             : "Not Signed In";
 
     public string CurrentUserRole =>
-        _sessionService.HasValidSession() && !string.IsNullOrWhiteSpace(_sessionService.RoleName)
+        _authorizationService.IsAuthenticated() && !string.IsNullOrWhiteSpace(_sessionService.RoleName)
             ? (!string.IsNullOrWhiteSpace(_sessionService.Username)
                 ? $"{_sessionService.RoleName} (@{_sessionService.Username})"
                 : _sessionService.RoleName!)
@@ -92,43 +128,44 @@ public sealed class MainViewModel : BaseViewModel
     {
         _navigationService.CurrentViewModelChanged -= OnCurrentViewModelChanged;
         _sessionService.SessionChanged -= OnSessionChanged;
+        _authorizationService.AuthorizationChanged -= OnAuthorizationChanged;
     }
 
     private bool CanExecuteNavigate(object? parameter)
     {
-        if (!_sessionService.HasValidSession())
-        {
-            return false;
-        }
-
         if (!TryExtractNavigationKey(parameter, out NavigationKey key))
         {
             return false;
         }
 
-        // Until full RBAC is implemented in the next phase, keep administrative
-        // destinations inaccessible unless the active session holds the Administrator role.
-        if (key is NavigationKey.Users or NavigationKey.Settings)
-        {
-            return string.Equals(
-                _sessionService.RoleName,
-                SystemRoleNames.Administrator,
-                StringComparison.Ordinal);
-        }
-
-        return true;
+        return _authorizationService.CanAccessNavigation(key)
+            && _navigationService.CanNavigateTo(key);
     }
 
     private void ExecuteNavigate(object? parameter)
     {
-        if (!CanExecuteNavigate(parameter))
+        AccessDeniedFeedback = string.Empty;
+
+        if (!TryExtractNavigationKey(parameter, out NavigationKey key))
         {
             return;
         }
 
-        if (TryExtractNavigationKey(parameter, out NavigationKey key))
+        if (!_authorizationService.CanAccessNavigation(key) || !_navigationService.CanNavigateTo(key))
+        {
+            AccessDeniedFeedback = AuthorizationDeniedException.DefaultMessage;
+            _dialogService?.ShowAccessDenied(AuthorizationDeniedException.DefaultMessage);
+            return;
+        }
+
+        try
         {
             _navigationService.NavigateTo(key);
+        }
+        catch (AuthorizationDeniedException ex)
+        {
+            AccessDeniedFeedback = ex.Message;
+            _dialogService?.ShowAccessDenied(ex.Message);
         }
     }
 
@@ -156,19 +193,72 @@ public sealed class MainViewModel : BaseViewModel
         CurrentPageTitle = CurrentViewModel?.PageTitle ?? "MediCarePharmacy";
         CurrentPageSubtitle = CurrentViewModel?.PageSubtitle ?? string.Empty;
 
+        UpdateSelectedNavigationState();
+    }
+
+    private void OnSessionChanged(object? sender, EventArgs e)
+    {
+        RefreshSessionAndPermissions();
+    }
+
+    private void OnAuthorizationChanged(object? sender, EventArgs e)
+    {
+        RefreshSessionAndPermissions();
+    }
+
+    private void RefreshSessionAndPermissions()
+    {
+        OnPropertyChanged(nameof(CurrentUserInitials));
+        OnPropertyChanged(nameof(CurrentUserDisplayName));
+        OnPropertyChanged(nameof(CurrentUserRole));
+
+        RefreshAuthorizedNavigationItems();
+        _navigateCommand.RaiseCanExecuteChanged();
+
+        NavigationKey? currentKey = _navigationService.CurrentKey;
+        if (currentKey.HasValue && !_authorizationService.CanAccessNavigation(currentKey.Value))
+        {
+            if (_navigationService.CanNavigateTo(NavigationKey.Dashboard))
+            {
+                _navigationService.NavigateTo(NavigationKey.Dashboard);
+            }
+            else
+            {
+                _navigationService.ClearCurrentView();
+            }
+        }
+        else if (!currentKey.HasValue && _navigationService.CanNavigateTo(NavigationKey.Dashboard))
+        {
+            _navigationService.NavigateTo(NavigationKey.Dashboard);
+        }
+    }
+
+    private void RefreshAuthorizedNavigationItems()
+    {
+        NavigationItems.Clear();
+
+        foreach (NavigationItem item in _allNavigationItems)
+        {
+            if (_authorizationService.CanAccessNavigation(item.Key))
+            {
+                NavigationItems.Add(item);
+            }
+            else
+            {
+                item.IsSelected = false;
+            }
+        }
+
+        UpdateSelectedNavigationState();
+    }
+
+    private void UpdateSelectedNavigationState()
+    {
         NavigationKey? activeKey = _navigationService.CurrentKey;
         foreach (NavigationItem item in NavigationItems)
         {
             item.IsSelected = activeKey.HasValue && item.Key == activeKey.Value;
         }
-    }
-
-    private void OnSessionChanged(object? sender, EventArgs e)
-    {
-        OnPropertyChanged(nameof(CurrentUserInitials));
-        OnPropertyChanged(nameof(CurrentUserDisplayName));
-        OnPropertyChanged(nameof(CurrentUserRole));
-        _navigateCommand.RaiseCanExecuteChanged();
     }
 
     private static string ComputeInitials(string? fullName, string? username)
@@ -207,10 +297,10 @@ public sealed class MainViewModel : BaseViewModel
         return "--";
     }
 
-    private static ObservableCollection<NavigationItem> BuildNavigationItems()
+    private static IReadOnlyList<NavigationItem> BuildAllNavigationItems()
     {
-        return new ObservableCollection<NavigationItem>
-        {
+        return
+        [
             new(NavigationKey.Dashboard, "Dashboard",
                 "M3,13H11V3H3M3,21H11V15H3M13,21H21V11H13M13,3V9H21V3"),
             new(NavigationKey.Medicines, "Medicines",
@@ -231,6 +321,6 @@ public sealed class MainViewModel : BaseViewModel
                 "M22,21H2V3H4V19H6V10H10V19H12V6H16V19H18V14H22V21Z"),
             new(NavigationKey.Settings, "Settings",
                 "M12,15.5A3.5,3.5 0 0,1 8.5,12A3.5,3.5 0 0,1 12,8.5A3.5,3.5 0 0,1 15.5,12A3.5,3.5 0 0,1 12,15.5M19.43,12.97C19.47,12.65 19.5,12.33 19.5,12C19.5,11.67 19.47,11.34 19.43,11L21.54,9.37C21.73,9.22 21.78,8.95 21.66,8.73L19.66,5.27C19.54,5.05 19.27,4.96 19.05,5.05L16.56,6.05C16.04,5.66 15.5,5.32 14.87,5.07L14.5,2.42C14.46,2.18 14.25,2 14,2H10C9.75,2 9.54,2.18 9.5,2.42L9.13,5.07C8.5,5.32 7.96,5.66 7.44,6.05L4.95,5.05C4.73,4.96 4.46,5.05 4.34,5.27L2.34,8.73C2.21,8.95 2.27,9.22 2.46,9.37L4.57,11C4.53,11.34 4.5,11.67 4.5,12C4.5,12.33 4.53,12.65 4.57,12.97L2.46,14.63C2.27,14.78 2.21,15.05 2.34,15.27L4.34,18.73C4.46,18.95 4.73,19.03 4.95,18.95L7.44,17.94C7.96,18.34 8.5,18.68 9.13,18.93L9.5,21.58C9.54,21.82 9.75,22 10,22H14C14.25,22 14.46,21.82 14.5,21.58L14.87,18.93C15.5,18.67 16.04,18.34 16.56,17.94L19.05,18.95C19.27,19.03 19.54,18.95 19.66,18.73L21.66,15.27C21.78,15.05 21.73,14.78 21.54,14.63L19.43,12.97Z")
-        };
+        ];
     }
 }

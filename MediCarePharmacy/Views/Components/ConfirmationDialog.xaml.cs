@@ -20,7 +20,15 @@ public partial class ConfirmationDialog : Window
         TitleTextBlock.Text = title;
         MessageTextBlock.Text = message;
         ConfirmButton.Content = confirmText;
-        CancelButton.Content = cancelText;
+
+        if (string.IsNullOrWhiteSpace(cancelText))
+        {
+            CancelButton.Visibility = Visibility.Collapsed;
+        }
+        else
+        {
+            CancelButton.Content = cancelText;
+        }
 
         if (isDestructive && TryFindResource("DangerButtonStyle") is Style dangerStyle)
         {

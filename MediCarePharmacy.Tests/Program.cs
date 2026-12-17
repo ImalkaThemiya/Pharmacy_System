@@ -3,9 +3,11 @@ using MediCarePharmacy.Models;
 using MediCarePharmacy.Repositories.Admin;
 using MediCarePharmacy.Repositories.Auth;
 using MediCarePharmacy.Services.Auth;
+using MediCarePharmacy.Services.Common;
 using MediCarePharmacy.Services.Navigation;
 using MediCarePharmacy.ViewModels;
 using MediCarePharmacy.ViewModels.Auth;
+using MediCarePharmacy.ViewModels.Dashboard;
 using MySqlConnector;
 
 namespace MediCarePharmacy.Tests;
@@ -513,13 +515,15 @@ internal static class Program
             ("MainViewModel_DisplaysAuthenticatedIdentityAndRestrictsNonAdminRoutes", () =>
             {
                 SessionService session = new();
-                INavigationService nav = NavigationBootstrapper.CreateConfiguredNavigationService();
+                AuthorizationService auth = new(session, session, new FakeAccountStatusRevalidator());
+                INavigationService nav = NavigationBootstrapper.CreateConfiguredNavigationService(auth);
 
                 // Unauthenticated shell must not fabricate a user and must block navigation
-                MainViewModel unauthShell = new(nav, session);
+                MainViewModel unauthShell = new(nav, session, auth);
                 AssertTrue(unauthShell.CurrentUserDisplayName == "Not Signed In", "Unauthenticated shell must not show fake user.");
                 AssertTrue(unauthShell.CurrentUserInitials == "--", "Unauthenticated initials must be placeholder '--'.");
                 AssertTrue(!unauthShell.NavigateCommand.CanExecute(NavigationKey.Dashboard), "Unauthenticated navigation must be blocked.");
+                AssertTrue(unauthShell.NavigationItems.Count == 0, "Unauthenticated sidebar must show zero navigation items.");
                 unauthShell.Detach();
 
                 // Authenticated Cashier: displays full name, role, username, initials; blocks Users/Settings
@@ -534,7 +538,7 @@ internal static class Program
                     IsActive = true
                 }, DateTime.UtcNow);
 
-                MainViewModel cashierShell = new(NavigationBootstrapper.CreateConfiguredNavigationService(), session);
+                MainViewModel cashierShell = new(NavigationBootstrapper.CreateConfiguredNavigationService(auth), session, auth);
                 AssertTrue(cashierShell.CurrentUserInitials == "SP", "Initials should derive from FullName.");
                 AssertTrue(cashierShell.CurrentUserDisplayName == "Saman Perera", "DisplayName should show FullName.");
                 AssertTrue(cashierShell.CurrentUserRole == "Cashier (@saman_c)", "Role area should show RoleName and Username.");
@@ -555,11 +559,199 @@ internal static class Program
                     IsActive = true
                 }, DateTime.UtcNow);
 
-                MainViewModel adminShell = new(NavigationBootstrapper.CreateConfiguredNavigationService(), session);
+                MainViewModel adminShell = new(NavigationBootstrapper.CreateConfiguredNavigationService(auth), session, auth);
                 AssertTrue(adminShell.CurrentUserInitials == "IT", "Admin initials should match.");
                 AssertTrue(adminShell.NavigateCommand.CanExecute(NavigationKey.Users) && adminShell.NavigateCommand.CanExecute(NavigationKey.Settings),
                     "Administrator should be allowed to open Users and Settings.");
                 adminShell.Detach();
+                return Task.CompletedTask;
+            }),
+            ("Rbac_AdministratorHasFullPermissionsAndNavigation", () =>
+            {
+                SessionService session = new();
+                AuthorizationService auth = new(session, session, new FakeAccountStatusRevalidator());
+                ((ISessionInitializer)session).InitializeSession(CreateActiveUser(1, 1, SystemRoleNames.Administrator), DateTime.UtcNow);
+
+                AssertTrue(auth.IsAuthenticated() && auth.IsInRole(SystemRole.Administrator), "Admin role should be active.");
+                foreach (Permission permission in Enum.GetValues<Permission>())
+                {
+                    AssertTrue(auth.HasPermission(permission), $"Administrator should have permission {permission}.");
+                }
+
+                foreach (NavigationKey key in Enum.GetValues<NavigationKey>())
+                {
+                    AssertTrue(auth.CanAccessNavigation(key), $"Administrator should access navigation {key}.");
+                }
+
+                return Task.CompletedTask;
+            }),
+            ("Rbac_PharmacistPermissionsAndFinancialRestriction", () =>
+            {
+                SessionService session = new();
+                AuthorizationService auth = new(session, session, new FakeAccountStatusRevalidator());
+                ((ISessionInitializer)session).InitializeSession(CreateActiveUser(2, 2, SystemRoleNames.Pharmacist), DateTime.UtcNow);
+
+                AssertTrue(auth.HasPermission(Permission.ManageMedicines), "Pharmacist can manage medicines.");
+                AssertTrue(auth.HasPermission(Permission.AdjustStock), "Pharmacist can adjust stock.");
+                AssertTrue(auth.HasPermission(Permission.ManageExpiry), "Pharmacist can manage expiry.");
+                AssertTrue(auth.HasPermission(Permission.ManageSuppliers), "Pharmacist can manage suppliers.");
+                AssertTrue(auth.HasPermission(Permission.ManagePurchases), "Pharmacist can manage purchases.");
+                AssertTrue(auth.HasPermission(Permission.ReceiveStock), "Pharmacist can receive stock.");
+                AssertTrue(auth.HasPermission(Permission.ViewInventoryReports), "Pharmacist can view inventory reports.");
+                AssertTrue(auth.HasPermission(Permission.ViewPurchaseReports), "Pharmacist can view purchase reports.");
+                AssertTrue(auth.HasPermission(Permission.ManageOwnProfile), "Pharmacist can manage own profile.");
+
+                AssertTrue(!auth.HasPermission(Permission.ViewFinancialReports), "Pharmacist must NOT view financial reports.");
+                AssertTrue(!auth.HasPermission(Permission.ManageUsers), "Pharmacist must NOT manage users.");
+                AssertTrue(!auth.HasPermission(Permission.ManageApplicationSettings), "Pharmacist must NOT manage settings.");
+
+                AssertTrue(auth.CanAccessNavigation(NavigationKey.Reports), "Pharmacist can open Reports (for inventory/purchase tabs).");
+                AssertTrue(!auth.CanAccessNavigation(NavigationKey.Users), "Pharmacist cannot access Users.");
+                AssertTrue(!auth.CanAccessNavigation(NavigationKey.Settings), "Pharmacist cannot access Settings.");
+
+                DashboardViewModel dashboard = new(auth);
+                AssertTrue(!dashboard.CanViewFinancialSummary && dashboard.TodaysSalesDisplay == "Restricted",
+                    "Pharmacist dashboard must hide/restrict financial sales summary.");
+                AssertTrue(dashboard.CanViewInventoryAlertsSummary && dashboard.CanViewMedicineCatalogSummary,
+                    "Pharmacist dashboard should allow inventory and medicine summaries.");
+                return Task.CompletedTask;
+            }),
+            ("Rbac_CashierPermissionsAndNavigationRestrictions", () =>
+            {
+                SessionService session = new();
+                AuthorizationService auth = new(session, session, new FakeAccountStatusRevalidator());
+                ((ISessionInitializer)session).InitializeSession(CreateActiveUser(3, 3, SystemRoleNames.Cashier), DateTime.UtcNow);
+
+                AssertTrue(auth.HasPermission(Permission.AccessDashboard), "Cashier can access Dashboard.");
+                AssertTrue(auth.HasPermission(Permission.ViewMedicines), "Cashier can view medicines.");
+                AssertTrue(auth.HasPermission(Permission.ViewInventory), "Cashier can view sellable inventory.");
+                AssertTrue(auth.HasPermission(Permission.ProcessSales), "Cashier can process sales.");
+                AssertTrue(auth.HasPermission(Permission.ManageCustomers), "Cashier can manage customers.");
+                AssertTrue(auth.HasPermission(Permission.ManagePayments), "Cashier can manage payments.");
+                AssertTrue(auth.HasPermission(Permission.ManageOwnProfile), "Cashier can manage own profile.");
+
+                AssertTrue(!auth.HasPermission(Permission.ManageMedicines), "Cashier must NOT manage medicines.");
+                AssertTrue(!auth.HasPermission(Permission.AdjustStock), "Cashier must NOT adjust stock.");
+                AssertTrue(!auth.HasPermission(Permission.ManageSuppliers), "Cashier must NOT manage suppliers.");
+                AssertTrue(!auth.HasPermission(Permission.ManagePurchases), "Cashier must NOT manage purchases.");
+                AssertTrue(!auth.HasPermission(Permission.ViewInventoryReports), "Cashier must NOT view inventory reports.");
+                AssertTrue(!auth.HasPermission(Permission.ViewFinancialReports), "Cashier must NOT view financial reports.");
+                AssertTrue(!auth.HasPermission(Permission.ManageUsers), "Cashier must NOT manage users.");
+
+                AssertTrue(!auth.CanAccessNavigation(NavigationKey.Suppliers), "Cashier sidebar hides Suppliers.");
+                AssertTrue(!auth.CanAccessNavigation(NavigationKey.Purchases), "Cashier sidebar hides Purchases.");
+                AssertTrue(!auth.CanAccessNavigation(NavigationKey.Users), "Cashier sidebar hides Users.");
+                AssertTrue(!auth.CanAccessNavigation(NavigationKey.Reports), "Cashier sidebar hides Reports.");
+                AssertTrue(!auth.CanAccessNavigation(NavigationKey.Settings), "Cashier sidebar hides Settings.");
+
+                DashboardViewModel dashboard = new(auth);
+                AssertTrue(!dashboard.CanViewFinancialSummary && dashboard.TodaysSalesDisplay == "Restricted",
+                    "Cashier dashboard must restrict store-wide financial sales summary.");
+                AssertTrue(!dashboard.CanViewInventoryAlertsSummary && dashboard.LowStockItemsDisplay == "Restricted",
+                    "Cashier dashboard must restrict inventory adjustment alerts.");
+                return Task.CompletedTask;
+            }),
+            ("Rbac_DeniesByDefaultForInvalidUnknownInactiveAndUndefinedPermissions", async () =>
+            {
+                SessionService session = new();
+                FakeAccountStatusRevalidator revalidator = new();
+                AuthorizationService auth = new(session, session, revalidator);
+
+                // 1. Unauthenticated
+                AssertTrue(!auth.IsAuthenticated() && !auth.HasPermission(Permission.AccessDashboard), "Unauthenticated must fail closed.");
+                AssertThrew<AuthorizationDeniedException>(() => auth.RequirePermission(Permission.ProcessSales), "Unauthenticated RequirePermission must throw.");
+
+                // 2. Unknown/invalid role (injected via mock ISessionService)
+                FakeSessionService invalidRoleSession = new(CreateActiveUser(99, 99, "SuperHacker"));
+                AuthorizationService invalidRoleAuth = new(invalidRoleSession, null, revalidator);
+                AssertTrue(!invalidRoleAuth.IsAuthenticated() && invalidRoleAuth.GetAssignedPermissions().Count == 0,
+                    "Unknown role must yield zero permissions and fail IsAuthenticated.");
+
+                // 3. Undefined enum permission
+                ((ISessionInitializer)session).InitializeSession(CreateActiveUser(1, 1, SystemRoleNames.Administrator), DateTime.UtcNow);
+                AssertTrue(!auth.HasPermission((Permission)9999), "Undefined Permission enum must be denied even for Administrator.");
+
+                // 4. Live DB revalidation catches deactivated user and clears session
+                revalidator.NextResult = new AccountRevalidationResult(AccountRevalidationOutcome.AccountOrRoleInactiveOrMissing);
+                bool denied = false;
+                try
+                {
+                    await auth.RequireAuthenticatedUserIdAsync(Permission.ManageUsers);
+                }
+                catch (AuthorizationDeniedException)
+                {
+                    denied = true;
+                }
+
+                AssertTrue(denied, "Inactive user/role on live revalidation must deny service operation.");
+                AssertTrue(!session.IsAuthenticated, "Deactivated account revalidation must clear stale session.");
+
+                // 5. Verification unavailable fails closed
+                ((ISessionInitializer)session).InitializeSession(CreateActiveUser(1, 1, SystemRoleNames.Administrator), DateTime.UtcNow);
+                revalidator.NextResult = new AccountRevalidationResult(AccountRevalidationOutcome.VerificationUnavailable);
+                bool failedClosed = false;
+                try
+                {
+                    await auth.RequirePermissionAsync(Permission.AdjustStock);
+                }
+                catch (AuthorizationDeniedException)
+                {
+                    failedClosed = true;
+                }
+
+                AssertTrue(failedClosed, "Unavailable revalidation must fail closed.");
+
+                // 6. Valid live revalidation returns session UserId
+                User liveAdmin = CreateActiveUser(42, 1, SystemRoleNames.Administrator);
+                ((ISessionInitializer)session).InitializeSession(liveAdmin, DateTime.UtcNow);
+                revalidator.NextResult = new AccountRevalidationResult(AccountRevalidationOutcome.Valid, liveAdmin);
+                uint actorId = await auth.RequireAuthenticatedUserIdAsync(Permission.ManageUsers);
+                AssertTrue(actorId == 42, "RequireAuthenticatedUserIdAsync must return verified session UserId.");
+            }),
+            ("Rbac_NavigationServiceBlocksDirectAndProgrammaticUnauthorizedNavigationAndRefreshesOnSessionChange", () =>
+            {
+                SessionService session = new();
+                AuthorizationService auth = new(session, session, new FakeAccountStatusRevalidator());
+                INavigationService nav = NavigationBootstrapper.CreateConfiguredNavigationService(auth);
+                FakeDialogService dialogs = new();
+                MainViewModel shell = new(nav, session, auth, dialogs);
+
+                // Unauthenticated direct navigation must throw and deny
+                AssertThrew<AuthorizationDeniedException>(() => nav.NavigateTo(NavigationKey.Users),
+                    "Direct NavigateTo while unauthenticated must throw AuthorizationDeniedException.");
+
+                // Login as Cashier -> sidebar updates dynamically
+                ((ISessionInitializer)session).InitializeSession(CreateActiveUser(10, 3, SystemRoleNames.Cashier), DateTime.UtcNow);
+                AssertTrue(shell.NavigationItems.Count == 5, $"Cashier should see 5 nav items, got {shell.NavigationItems.Count}.");
+                AssertTrue(nav.CurrentKey == NavigationKey.Dashboard, "Shell should auto-navigate to Dashboard on login.");
+
+                // Attempt direct programmatic navigation to restricted Users destination
+                AssertThrew<AuthorizationDeniedException>(() => nav.NavigateTo(NavigationKey.Users),
+                    "Cashier direct NavigateTo(Users) must throw AuthorizationDeniedException.");
+                AssertTrue(nav.CurrentKey == NavigationKey.Dashboard, "CurrentKey must remain Dashboard after denied attempt.");
+
+                // Attempt MainViewModel command invocation programmatically with restricted key
+                shell.NavigateCommand.Execute(NavigationKey.Settings);
+                AssertTrue(dialogs.AccessDeniedCallCount == 1, "Unauthorized command execution should show user-friendly access-denied dialog.");
+                AssertTrue(shell.AccessDeniedFeedback == AuthorizationDeniedException.DefaultMessage, "Safe access-denied feedback should be set.");
+
+                // Switch to Administrator -> sidebar expands and grants Users
+                ((ISessionInitializer)session).InitializeSession(CreateActiveUser(1, 1, SystemRoleNames.Administrator), DateTime.UtcNow);
+                AssertTrue(shell.NavigationItems.Count == 10, $"Administrator should see all 10 nav items, got {shell.NavigationItems.Count}.");
+                shell.NavigateCommand.Execute(NavigationKey.Users);
+                AssertTrue(nav.CurrentKey == NavigationKey.Users, "Administrator can open Users.");
+
+                // Downgrade to Cashier while viewing Users -> shell kicks back to Dashboard and hides Users
+                ((ISessionInitializer)session).InitializeSession(CreateActiveUser(10, 3, SystemRoleNames.Cashier), DateTime.UtcNow);
+                AssertTrue(nav.CurrentKey == NavigationKey.Dashboard, "Session change revoking Users must redirect off Users.");
+                AssertTrue(shell.NavigationItems.All(item => item.Key != NavigationKey.Users), "Users must be removed from sidebar.");
+
+                // Clear session -> clears CurrentViewModel and empties sidebar
+                session.ClearSession();
+                AssertTrue(shell.NavigationItems.Count == 0 && shell.CurrentViewModel is null,
+                    "Clearing session must clear navigation items and active view.");
+
+                shell.Detach();
                 return Task.CompletedTask;
             })
         ];
@@ -966,5 +1158,91 @@ internal static class Program
     {
         public Task<AuthenticationResult> AuthenticateAsync(string username, string password, CancellationToken cancellationToken = default) =>
             throw new InvalidOperationException("Simulated internal error.");
+    }
+
+    private static User CreateActiveUser(uint userId, uint roleId, string roleName) => new()
+    {
+        UserId = userId,
+        RoleId = roleId,
+        RoleName = roleName,
+        IsRoleActive = true,
+        Username = $"user_{userId}",
+        FullName = $"Test {roleName}",
+        IsActive = true
+    };
+
+    private static void AssertThrew<TException>(Action action, string message) where TException : Exception
+    {
+        try
+        {
+            action();
+        }
+        catch (TException)
+        {
+            return;
+        }
+
+        throw new InvalidOperationException(message);
+    }
+
+    private sealed class FakeAccountStatusRevalidator : IAccountStatusRevalidator
+    {
+        public AccountRevalidationResult? NextResult { get; set; }
+
+        public Task<AccountRevalidationResult> RevalidateAsync(uint userId, CancellationToken cancellationToken = default)
+        {
+            if (NextResult is not null)
+            {
+                return Task.FromResult(NextResult);
+            }
+
+            return Task.FromResult(new AccountRevalidationResult(
+                AccountRevalidationOutcome.Valid,
+                CreateActiveUser(userId, 1, SystemRoleNames.Administrator)));
+        }
+    }
+
+    private sealed class FakeSessionService : ISessionService
+    {
+        private readonly User _user;
+
+        public FakeSessionService(User user)
+        {
+            _user = user;
+        }
+
+        public bool IsAuthenticated => true;
+
+        public AuthenticatedSession? CurrentSession => null;
+
+        public uint? UserId => _user.UserId;
+
+        public string? Username => _user.Username;
+
+        public string? FullName => _user.FullName;
+
+        public uint? RoleId => _user.RoleId;
+
+        public string? RoleName => _user.RoleName;
+
+        public DateTime? AuthenticatedAtUtc => DateTime.UtcNow;
+
+        public event EventHandler? SessionChanged { add { } remove { } }
+
+        public User? GetCurrentUser() => _user;
+
+        public bool HasValidSession() => true;
+
+        public void ClearSession() { }
+    }
+
+    private sealed class FakeDialogService : IDialogService
+    {
+        public int AccessDeniedCallCount { get; private set; }
+
+        public bool Confirm(string title, string message, string confirmText = "Confirm", string cancelText = "Cancel", bool isDestructive = false) =>
+            false;
+
+        public void ShowAccessDenied(string? message = null) => AccessDeniedCallCount++;
     }
 }

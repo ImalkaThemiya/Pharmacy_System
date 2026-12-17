@@ -1,19 +1,60 @@
+using MediCarePharmacy.Models;
+using MediCarePharmacy.Services.Auth;
+
 namespace MediCarePharmacy.ViewModels.Dashboard;
 
 /// <summary>
-/// Placeholder ViewModel for the main application Dashboard.
-/// Live KPI metrics, sales overview, transactions, and alerts will be wired as team modules are implemented.
+/// ViewModel for the main application Dashboard with role-based section visibility.
+/// Restricted financial summaries are never exposed to roles lacking <c>ViewFinancialReports</c>.
 /// </summary>
 public sealed class DashboardViewModel : BaseViewModel
 {
+    private readonly IAuthorizationService _authorizationService;
+
     public DashboardViewModel()
+        : this(AuthorizationService.Shared)
     {
-        PageTitle = "Dashboard";
-        PageSubtitle = "Operational overview and live pharmacy indicators (development shell)";
     }
 
-    public string TodaysSalesDisplay => "LKR —";
-    public string TotalMedicinesDisplay => "—";
-    public string LowStockItemsDisplay => "—";
-    public string ExpiringMedicinesDisplay => "—";
+    public DashboardViewModel(IAuthorizationService authorizationService)
+    {
+        _authorizationService = authorizationService ?? throw new ArgumentNullException(nameof(authorizationService));
+
+        PageTitle = "Dashboard";
+        PageSubtitle = "Role-scoped operational overview and pharmacy indicators";
+    }
+
+    public bool CanViewFinancialSummary =>
+        _authorizationService.HasPermission(Permission.ViewFinancialReports);
+
+    public bool CanViewMedicineCatalogSummary =>
+        _authorizationService.HasPermission(Permission.ViewMedicines);
+
+    public bool CanViewInventoryAlertsSummary =>
+        _authorizationService.HasPermission(Permission.ViewInventoryReports);
+
+    public bool CanViewSalesCounterSummary =>
+        _authorizationService.HasPermission(Permission.ProcessSales)
+        && !CanViewFinancialSummary;
+
+    public string TodaysSalesDisplay =>
+        CanViewFinancialSummary ? "LKR —" : "Restricted";
+
+    public string TotalMedicinesDisplay =>
+        CanViewMedicineCatalogSummary ? "—" : "Restricted";
+
+    public string LowStockItemsDisplay =>
+        CanViewInventoryAlertsSummary ? "—" : "Restricted";
+
+    public string ExpiringMedicinesDisplay =>
+        CanViewInventoryAlertsSummary ? "—" : "Restricted";
+
+    public string DashboardScopeMessage =>
+        CanViewFinancialSummary
+            ? "Administrator overview: full pharmacy KPIs, inventory alerts, and store-wide LKR sales summaries will populate as modules connect."
+            : CanViewInventoryAlertsSummary
+                ? "Pharmacist overview: medicine catalog, low-stock, and expiry alerts are active. Store-wide financial revenue totals are hidden for your role."
+                : CanViewSalesCounterSummary
+                    ? "Cashier overview: POS billing, customer lookup, and sellable catalog visibility are enabled. Financial profit/valuation and inventory adjustment alerts are restricted."
+                    : "Sign in with an authorized role to view operational summaries.";
 }

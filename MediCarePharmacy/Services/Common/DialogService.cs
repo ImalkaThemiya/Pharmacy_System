@@ -1,4 +1,5 @@
 using System.Windows;
+using MediCarePharmacy.Services.Auth;
 using MediCarePharmacy.Views.Components;
 
 namespace MediCarePharmacy.Services.Common;
@@ -16,7 +17,29 @@ public sealed class DialogService : IDialogService
         bool isDestructive = false)
     {
         ConfirmationDialog dialog = new(title, message, confirmText, cancelText, isDestructive);
+        AttachOwner(dialog);
+        return dialog.ShowDialog() == true;
+    }
 
+    public void ShowAccessDenied(string? message = null)
+    {
+        string safeMessage = string.IsNullOrWhiteSpace(message)
+            ? AuthorizationDeniedException.DefaultMessage
+            : message;
+
+        ConfirmationDialog dialog = new(
+            title: "Access Denied",
+            message: safeMessage,
+            confirmText: "OK",
+            cancelText: string.Empty,
+            isDestructive: false);
+
+        AttachOwner(dialog);
+        dialog.ShowDialog();
+    }
+
+    private static void AttachOwner(Window dialog)
+    {
         Window? owner = Application.Current?.Windows
             .OfType<Window>()
             .FirstOrDefault(window => window.IsActive)
@@ -26,7 +49,5 @@ public sealed class DialogService : IDialogService
         {
             dialog.Owner = owner;
         }
-
-        return dialog.ShowDialog() == true;
     }
 }

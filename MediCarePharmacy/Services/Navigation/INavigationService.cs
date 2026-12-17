@@ -13,6 +13,8 @@ public interface INavigationService
 
     event EventHandler? CurrentViewModelChanged;
 
+    event EventHandler<NavigationKey>? NavigationDenied;
+
     /// <summary>
     /// Registers or replaces the ViewModel factory for a navigation destination.
     /// </summary>
@@ -20,5 +22,9 @@ public interface INavigationService
 
     bool IsRegistered(NavigationKey key);
 
+    bool CanNavigateTo(NavigationKey key);
+
     void NavigateTo(NavigationKey key);
+
+    void ClearCurrentView();
 }

@@ -1,7 +1,7 @@
 namespace MediCarePharmacy.Services.Common;
 
 /// <summary>
-/// Abstraction for displaying modal confirmation dialogs from MVVM ViewModels.
+/// Abstraction for displaying modal confirmation and informational/access-denied dialogs from MVVM ViewModels.
 /// </summary>
 public interface IDialogService
 {
@@ -11,4 +11,6 @@ public interface IDialogService
         string confirmText = "Confirm",
         string cancelText = "Cancel",
         bool isDestructive = false);
+
+    void ShowAccessDenied(string? message = null);
 }

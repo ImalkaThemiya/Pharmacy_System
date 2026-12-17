@@ -1,3 +1,4 @@
+using MediCarePharmacy.Services.Auth;
 using MediCarePharmacy.ViewModels.Admin;
 using MediCarePharmacy.ViewModels.Dashboard;
 using MediCarePharmacy.ViewModels.Inventory;
@@ -14,18 +15,25 @@ namespace MediCarePharmacy.Services.Navigation;
 public static class NavigationBootstrapper
 {
     public static INavigationService CreateConfiguredNavigationService()
+        => CreateConfiguredNavigationService(AuthorizationService.Shared);
+
+    public static INavigationService CreateConfiguredNavigationService(IAuthorizationService authorizationService)
     {
-        NavigationService navigationService = new();
-        RegisterModules(navigationService);
+        NavigationService navigationService = new(authorizationService ?? throw new ArgumentNullException(nameof(authorizationService)));
+        RegisterModules(navigationService, authorizationService);
         return navigationService;
     }
 
     public static void RegisterModules(INavigationService navigationService)
+        => RegisterModules(navigationService, AuthorizationService.Shared);
+
+    public static void RegisterModules(INavigationService navigationService, IAuthorizationService authorizationService)
     {
         ArgumentNullException.ThrowIfNull(navigationService);
+        ArgumentNullException.ThrowIfNull(authorizationService);
 
         // Shared Shell — Dashboard & Cross-Module Reports
-        navigationService.Register(NavigationKey.Dashboard, () => new DashboardViewModel());
+        navigationService.Register(NavigationKey.Dashboard, () => new DashboardViewModel(authorizationService));
         navigationService.Register(NavigationKey.Reports, () => new ReportsViewModel());
 
         // Member 1 — Authentication, User Management, Administration & Settings
