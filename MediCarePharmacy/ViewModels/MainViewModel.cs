@@ -1,41 +1,57 @@
 using System.Collections.ObjectModel;
 using System.Windows.Input;
 using MediCarePharmacy.Helpers;
+using MediCarePharmacy.Models;
+using MediCarePharmacy.Services.Auth;
 using MediCarePharmacy.Services.Navigation;
 
 namespace MediCarePharmacy.ViewModels;
 
 /// <summary>
 /// Shell ViewModel coordinating left-sidebar navigation, active page header metadata,
-/// and the main content region.
+/// authenticated session display, and the main content region.
 /// </summary>
 public sealed class MainViewModel : BaseViewModel
 {
     private readonly INavigationService _navigationService;
+    private readonly ISessionService _sessionService;
+    private readonly RelayCommand _navigateCommand;
+
     private BaseViewModel? _currentViewModel;
     private string _currentPageTitle = "Dashboard";
     private string _currentPageSubtitle = string.Empty;
 
     public MainViewModel()
-        : this(NavigationBootstrapper.CreateConfiguredNavigationService())
+        : this(NavigationBootstrapper.CreateConfiguredNavigationService(), SessionService.Shared)
     {
     }
 
     public MainViewModel(INavigationService navigationService)
+        : this(navigationService, SessionService.Shared)
+    {
+    }
+
+    public MainViewModel(INavigationService navigationService, ISessionService sessionService)
     {
         _navigationService = navigationService ?? throw new ArgumentNullException(nameof(navigationService));
+        _sessionService = sessionService ?? throw new ArgumentNullException(nameof(sessionService));
+
         _navigationService.CurrentViewModelChanged += OnCurrentViewModelChanged;
+        _sessionService.SessionChanged += OnSessionChanged;
 
         NavigationItems = BuildNavigationItems();
-        NavigateCommand = new RelayCommand(ExecuteNavigate);
+        _navigateCommand = new RelayCommand(ExecuteNavigate, CanExecuteNavigate);
 
-        // Open Dashboard as the default landing view.
-        _navigationService.NavigateTo(NavigationKey.Dashboard);
+        // Open Dashboard only when an authenticated session exists.
+        if (_sessionService.HasValidSession())
+        {
+            _navigationService.NavigateTo(NavigationKey.Dashboard);
+        }
     }
 
     public ObservableCollection<NavigationItem> NavigationItems { get; }
 
-    public ICommand NavigateCommand { get; }
+    public ICommand NavigateCommand => _navigateCommand;
 
     public BaseViewModel? CurrentViewModel
     {
@@ -55,27 +71,83 @@ public sealed class MainViewModel : BaseViewModel
         private set => SetProperty(ref _currentPageSubtitle, value);
     }
 
-    /// <summary>
-    /// Placeholder profile metadata until Member 1 implements authentication and RBAC.
-    /// </summary>
-    public string CurrentUserInitials => "DV";
+    public string CurrentUserInitials =>
+        _sessionService.HasValidSession()
+            ? ComputeInitials(_sessionService.FullName, _sessionService.Username)
+            : "--";
 
-    public string CurrentUserDisplayName => "Development Session";
+    public string CurrentUserDisplayName =>
+        _sessionService.HasValidSession() && !string.IsNullOrWhiteSpace(_sessionService.FullName)
+            ? _sessionService.FullName!
+            : "Not Signed In";
 
-    public string CurrentUserRole => "Auth Pending (Phase 04)";
+    public string CurrentUserRole =>
+        _sessionService.HasValidSession() && !string.IsNullOrWhiteSpace(_sessionService.RoleName)
+            ? (!string.IsNullOrWhiteSpace(_sessionService.Username)
+                ? $"{_sessionService.RoleName} (@{_sessionService.Username})"
+                : _sessionService.RoleName!)
+            : "No Active Session";
+
+    public void Detach()
+    {
+        _navigationService.CurrentViewModelChanged -= OnCurrentViewModelChanged;
+        _sessionService.SessionChanged -= OnSessionChanged;
+    }
+
+    private bool CanExecuteNavigate(object? parameter)
+    {
+        if (!_sessionService.HasValidSession())
+        {
+            return false;
+        }
+
+        if (!TryExtractNavigationKey(parameter, out NavigationKey key))
+        {
+            return false;
+        }
+
+        // Until full RBAC is implemented in the next phase, keep administrative
+        // destinations inaccessible unless the active session holds the Administrator role.
+        if (key is NavigationKey.Users or NavigationKey.Settings)
+        {
+            return string.Equals(
+                _sessionService.RoleName,
+                SystemRoleNames.Administrator,
+                StringComparison.Ordinal);
+        }
+
+        return true;
+    }
 
     private void ExecuteNavigate(object? parameter)
     {
-        if (parameter is NavigationItem item)
+        if (!CanExecuteNavigate(parameter))
         {
-            _navigationService.NavigateTo(item.Key);
             return;
         }
 
-        if (parameter is NavigationKey key)
+        if (TryExtractNavigationKey(parameter, out NavigationKey key))
         {
             _navigationService.NavigateTo(key);
         }
+    }
+
+    private static bool TryExtractNavigationKey(object? parameter, out NavigationKey key)
+    {
+        if (parameter is NavigationItem item)
+        {
+            key = item.Key;
+            return true;
+        }
+
+        if (parameter is NavigationKey directKey)
+        {
+            key = directKey;
+            return true;
+        }
+
+        key = default;
+        return false;
     }
 
     private void OnCurrentViewModelChanged(object? sender, EventArgs e)
@@ -89,6 +161,50 @@ public sealed class MainViewModel : BaseViewModel
         {
             item.IsSelected = activeKey.HasValue && item.Key == activeKey.Value;
         }
+    }
+
+    private void OnSessionChanged(object? sender, EventArgs e)
+    {
+        OnPropertyChanged(nameof(CurrentUserInitials));
+        OnPropertyChanged(nameof(CurrentUserDisplayName));
+        OnPropertyChanged(nameof(CurrentUserRole));
+        _navigateCommand.RaiseCanExecuteChanged();
+    }
+
+    private static string ComputeInitials(string? fullName, string? username)
+    {
+        if (!string.IsNullOrWhiteSpace(fullName))
+        {
+            string[] parts = fullName
+                .Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+            if (parts.Length >= 2)
+            {
+                return string.Create(2, (parts[0][0], parts[^1][0]), static (span, chars) =>
+                {
+                    span[0] = char.ToUpperInvariant(chars.Item1);
+                    span[1] = char.ToUpperInvariant(chars.Item2);
+                });
+            }
+
+            if (parts.Length == 1 && parts[0].Length >= 2)
+            {
+                return parts[0][..2].ToUpperInvariant();
+            }
+
+            if (parts.Length == 1)
+            {
+                return parts[0].ToUpperInvariant();
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(username))
+        {
+            string trimmed = username.Trim();
+            return trimmed.Length >= 2 ? trimmed[..2].ToUpperInvariant() : trimmed.ToUpperInvariant();
+        }
+
+        return "--";
     }
 
     private static ObservableCollection<NavigationItem> BuildNavigationItems()

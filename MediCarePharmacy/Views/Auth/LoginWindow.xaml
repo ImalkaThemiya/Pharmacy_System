@@ -1,0 +1,292 @@
+<Window x:Class="MediCarePharmacy.Views.Auth.LoginWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:components="clr-namespace:MediCarePharmacy.Views.Components"
+        xmlns:helpers="clr-namespace:MediCarePharmacy.Helpers"
+        mc:Ignorable="d"
+        Title="MediCarePharmacy — Sign In"
+        Width="920"
+        Height="580"
+        MinWidth="760"
+        MinHeight="500"
+        ResizeMode="CanResize"
+        WindowStartupLocation="CenterScreen"
+        Background="{StaticResource MainBackgroundBrush}"
+        FontFamily="{StaticResource PrimaryFontFamily}">
+
+    <Window.Resources>
+        <helpers:BoolToVisibilityConverter x:Key="BoolToVis" />
+    </Window.Resources>
+
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="0.88*" MinWidth="290" />
+            <ColumnDefinition Width="1.12*" MinWidth="420" />
+        </Grid.ColumnDefinitions>
+
+        <!-- Left Brand & Original Pharmacy Illustration Panel -->
+        <Border Grid.Column="0"
+                Background="{StaticResource PrimaryTealBrush}"
+                Padding="32,36">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <!-- MediCarePharmacy Header Brand -->
+                <StackPanel Grid.Row="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border Width="38"
+                            Height="38"
+                            CornerRadius="4"
+                            Background="{StaticResource DarkNavyBrush}"
+                            Margin="0,0,12,0">
+                        <Path Width="18"
+                              Height="18"
+                              Stretch="Uniform"
+                              Fill="White"
+                              HorizontalAlignment="Center"
+                              VerticalAlignment="Center"
+                              Data="M19,13H13V19H11V13H5V11H11V5H13V11H19V13Z" />
+                    </Border>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="MediCarePharmacy"
+                                   FontSize="18"
+                                   FontWeight="SemiBold"
+                                   Foreground="White" />
+                        <TextBlock Text="Pharmacy Management System"
+                                   FontSize="12"
+                                   Foreground="#CCFBF1"
+                                   Margin="0,1,0,0" />
+                    </StackPanel>
+                </StackPanel>
+
+                <!-- Original Vector Pharmacy Illustration (DPI-independent) -->
+                <Viewbox Grid.Row="1"
+                         MaxWidth="240"
+                         MaxHeight="220"
+                         Stretch="Uniform"
+                         HorizontalAlignment="Center"
+                         VerticalAlignment="Center"
+                         Margin="0,16,0,16">
+                    <Canvas Width="240" Height="200">
+                        <!-- Subtle Backdrop Card -->
+                        <Border Width="216"
+                                Height="176"
+                                Canvas.Left="12"
+                                Canvas.Top="12"
+                                Background="{StaticResource PrimaryTealHoverBrush}"
+                                BorderBrush="#2DD4BF"
+                                BorderThickness="1"
+                                CornerRadius="8" />
+
+                        <!-- Prescription / Inventory Document Silhouette -->
+                        <Border Width="110"
+                                Height="130"
+                                Canvas.Left="32"
+                                Canvas.Top="35"
+                                Background="White"
+                                CornerRadius="4" />
+
+                        <!-- Document Header Cross & Lines -->
+                        <Rectangle Width="20" Height="20" RadiusX="3" RadiusY="3"
+                                   Canvas.Left="44" Canvas.Top="48"
+                                   Fill="{StaticResource PrimaryTealBrush}" />
+                        <Path Canvas.Left="48" Canvas.Top="52"
+                              Width="12" Height="12" Stretch="Uniform" Fill="White"
+                              Data="M19,13H13V19H11V13H5V11H11V5H13V11H19V13Z" />
+                        <Rectangle Width="54" Height="6" RadiusX="2" RadiusY="2"
+                                   Canvas.Left="72" Canvas.Top="51"
+                                   Fill="{StaticResource BorderBrushDefault}" />
+                        <Rectangle Width="40" Height="5" RadiusX="2" RadiusY="2"
+                                   Canvas.Left="72" Canvas.Top="61"
+                                   Fill="{StaticResource SubtleSurfaceBrush}" />
+                        <Rectangle Width="84" Height="5" RadiusX="2" RadiusY="2"
+                                   Canvas.Left="44" Canvas.Top="84"
+                                   Fill="{StaticResource SubtleSurfaceBrush}" />
+                        <Rectangle Width="72" Height="5" RadiusX="2" RadiusY="2"
+                                   Canvas.Left="44" Canvas.Top="98"
+                                   Fill="{StaticResource SubtleSurfaceBrush}" />
+                        <Rectangle Width="80" Height="5" RadiusX="2" RadiusY="2"
+                                   Canvas.Left="44" Canvas.Top="112"
+                                   Fill="{StaticResource SubtleSurfaceBrush}" />
+                        <Rectangle Width="48" Height="14" RadiusX="3" RadiusY="3"
+                                   Canvas.Left="44" Canvas.Top="134"
+                                   Fill="{StaticResource PrimaryTealSelectionBrush}" />
+
+                        <!-- Medicine Bottle Illustration -->
+                        <Border Width="64"
+                                Height="14"
+                                Canvas.Left="148"
+                                Canvas.Top="56"
+                                Background="{StaticResource DarkNavyBrush}"
+                                CornerRadius="3" />
+                        <Border Width="72"
+                                Height="94"
+                                Canvas.Left="144"
+                                Canvas.Top="70"
+                                Background="#F0FDFA"
+                                BorderBrush="{StaticResource PrimaryTealSelectionBrush}"
+                                BorderThickness="1"
+                                CornerRadius="6" />
+                        <Border Width="54"
+                                Height="46"
+                                Canvas.Left="153"
+                                Canvas.Top="94"
+                                Background="White"
+                                BorderBrush="{StaticResource BorderBrushDefault}"
+                                BorderThickness="1"
+                                CornerRadius="3" />
+                        <Path Canvas.Left="170" Canvas.Top="107"
+                              Width="20" Height="20" Stretch="Uniform"
+                              Fill="{StaticResource PrimaryTealBrush}"
+                              Data="M19,13H13V19H11V13H5V11H11V5H13V11H19V13Z" />
+                    </Canvas>
+                </Viewbox>
+
+                <!-- Supporting Copy -->
+                <StackPanel Grid.Row="2">
+                    <TextBlock Text="Secure Pharmacy Operations"
+                               FontSize="16"
+                               FontWeight="SemiBold"
+                               Foreground="White" />
+                    <TextBlock Text="Role-authenticated access for batch inventory control, supplier receiving, and point-of-sale dispensing."
+                               FontSize="12.5"
+                               Foreground="#CCFBF1"
+                               TextWrapping="Wrap"
+                               LineHeight="18"
+                               Margin="0,6,0,12" />
+                    <Border BorderBrush="#115E59" BorderThickness="0,1,0,0" Padding="0,10,0,0">
+                        <TextBlock Text="Authorized MediCarePharmacy staff only"
+                                   FontSize="11.5"
+                                   Foreground="#99F6E4" />
+                    </Border>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Right Sign-In Form Panel -->
+        <ScrollViewer Grid.Column="1"
+                      VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled"
+                      Background="{StaticResource MainBackgroundBrush}">
+            <Grid Margin="32,24" VerticalAlignment="Center">
+                <Border Style="{StaticResource SurfacePanelStyle}"
+                        Padding="28"
+                        MaxWidth="420"
+                        HorizontalAlignment="Stretch">
+                    <StackPanel>
+                        <!-- Form Header -->
+                        <TextBlock Text="{Binding PageTitle}"
+                                   Style="{StaticResource PageTitleTextStyle}"
+                                   FontSize="22" />
+                        <TextBlock Text="{Binding PageSubtitle}"
+                                   Style="{StaticResource PageSubtitleTextStyle}"
+                                   Margin="0,4,0,20" />
+
+                        <!-- Authentication Error Banner -->
+                        <Border Style="{StaticResource ValidationBannerStyle}"
+                                Margin="0,0,0,16"
+                                Visibility="{Binding ErrorMessage, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="{Binding ErrorMessage}"
+                                       FontSize="12.5"
+                                       Foreground="{StaticResource ErrorTextBrush}"
+                                       TextWrapping="Wrap" />
+                        </Border>
+
+                        <!-- Username Field -->
+                        <StackPanel Margin="0,0,0,14">
+                            <TextBlock Text="Username" Style="{StaticResource FormLabelStyle}" />
+                            <TextBox x:Name="UsernameTextBox"
+                                     Text="{Binding Username, UpdateSourceTrigger=PropertyChanged}"
+                                     MaxLength="50"
+                                     Style="{StaticResource StandardTextBoxStyle}" />
+                            <TextBlock Text="{Binding UsernameError}"
+                                       Style="{StaticResource ValidationMessageStyle}"
+                                       Visibility="{Binding UsernameError, Converter={StaticResource BoolToVis}}" />
+                        </StackPanel>
+
+                        <!-- Password Field + Show/Hide Toggle -->
+                        <StackPanel Margin="0,0,0,18">
+                            <Grid Margin="0,0,0,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+
+                                <TextBlock Grid.Column="0"
+                                           Text="Password"
+                                           Style="{StaticResource FormLabelStyle}"
+                                           Margin="0" />
+
+                                <CheckBox Grid.Column="1"
+                                          Content="Show password"
+                                          IsChecked="{Binding ShowPassword, Mode=TwoWay}"
+                                          FontSize="12"
+                                          Foreground="{StaticResource PrimaryTealBrush}"
+                                          VerticalAlignment="Center"
+                                          Cursor="Hand" />
+                            </Grid>
+
+                            <PasswordBox x:Name="PasswordBoxInput"
+                                         MaxLength="128"
+                                         Style="{StaticResource StandardPasswordBoxStyle}"
+                                         PasswordChanged="PasswordBoxInput_PasswordChanged"
+                                         Visibility="{Binding ShowPassword, Converter={StaticResource BoolToVis}, ConverterParameter=Invert}" />
+
+                            <TextBox x:Name="PasswordTextInput"
+                                     Text="{Binding Password, UpdateSourceTrigger=PropertyChanged}"
+                                     MaxLength="128"
+                                     Style="{StaticResource StandardTextBoxStyle}"
+                                     TextChanged="PasswordTextInput_TextChanged"
+                                     Visibility="{Binding ShowPassword, Converter={StaticResource BoolToVis}}" />
+
+                            <TextBlock Text="{Binding PasswordError}"
+                                       Style="{StaticResource ValidationMessageStyle}"
+                                       Visibility="{Binding PasswordError, Converter={StaticResource BoolToVis}}" />
+                        </StackPanel>
+
+                        <!-- Primary & Secondary Actions -->
+                        <Grid Margin="0,0,0,18">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <Button Grid.Column="0"
+                                    Content="Exit"
+                                    Command="{Binding CancelCommand}"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    IsCancel="True"
+                                    MinWidth="88"
+                                    Margin="0,0,8,0" />
+
+                            <Button Grid.Column="1"
+                                    Content="Sign In"
+                                    Command="{Binding SignInCommand}"
+                                    Style="{StaticResource PrimaryButtonStyle}"
+                                    IsDefault="True" />
+                        </Grid>
+
+                        <!-- Account Assistance Message -->
+                        <Border Style="{StaticResource InfoBannerStyle}">
+                            <TextBlock Style="{StaticResource SecondaryTextStyle}"
+                                       FontSize="12"
+                                       Foreground="{StaticResource PrimaryTextBrush}"
+                                       Text="Need an account or forgot your password? Contact your system Administrator for account assistance." />
+                        </Border>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </ScrollViewer>
+
+        <!-- Loading Indicator Overlay -->
+        <components:LoadingOverlay Grid.Column="0"
+                                   Grid.ColumnSpan="2"
+                                   IsLoading="{Binding IsBusy}"
+                                   Message="Signing in..." />
+    </Grid>
+</Window>

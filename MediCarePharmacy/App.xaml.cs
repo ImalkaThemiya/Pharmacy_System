@@ -1,12 +1,14 @@
 ﻿using System.Windows;
 using MediCarePharmacy.Models;
 using MediCarePharmacy.Services.Auth;
+using MediCarePharmacy.Views;
 using MediCarePharmacy.Views.Auth;
 
 namespace MediCarePharmacy;
 
 /// <summary>
-/// Application entry point enforcing startup initialization verification before allowing access.
+/// Application entry point enforcing initialization checks, first-time setup,
+/// and authenticated sign-in before opening the main workspace shell.
 /// </summary>
 public partial class App : Application
 {
@@ -14,6 +16,7 @@ public partial class App : Application
     {
         base.OnStartup(e);
 
+        // Keep explicit shutdown control across setup -> login -> main window transitions.
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
 
         try
@@ -25,18 +28,19 @@ public partial class App : Application
             switch (initCheck.Status)
             {
                 case SystemInitializationStatus.SetupRequired:
-                    RunFirstTimeSetupFlow();
+                    FirstTimeSetupWindow setupWindow = new();
+                    bool? setupDialogResult = setupWindow.ShowDialog();
+                    if (setupDialogResult != true || !setupWindow.ViewModel.SetupCompleted)
+                    {
+                        Shutdown(0);
+                        return;
+                    }
+
+                    ShowLoginAndLaunchShell();
                     break;
 
                 case SystemInitializationStatus.AlreadyInitialized:
-                    // TODO (Next Phase): Launch LoginWindow here instead of exiting.
-                    MessageBox.Show(
-                        "System initialization is already complete. First-time administrator setup was skipped.\n\n" +
-                        "The Login screen will be integrated in the next phase. MediCarePharmacy will now exit safely without bypassing authentication.",
-                        "MediCarePharmacy — Sign-In Pending",
-                        MessageBoxButton.OK,
-                        MessageBoxImage.Information);
-                    Shutdown(0);
+                    ShowLoginAndLaunchShell();
                     break;
 
                 case SystemInitializationStatus.DatabaseUnavailable:
@@ -63,22 +67,23 @@ public partial class App : Application
         }
     }
 
-    private void RunFirstTimeSetupFlow()
+    private void ShowLoginAndLaunchShell()
     {
-        FirstTimeSetupWindow setupWindow = new();
-        bool? dialogResult = setupWindow.ShowDialog();
+        LoginWindow loginWindow = new();
+        bool? loginResult = loginWindow.ShowDialog();
 
-        if (dialogResult == true && setupWindow.ViewModel.SetupCompleted)
+        if (loginResult != true
+            || !loginWindow.ViewModel.LoginSucceeded
+            || !SessionService.Shared.HasValidSession())
         {
-            // TODO (Next Phase): Transition directly to LoginWindow here.
-            MessageBox.Show(
-                $"{setupWindow.ViewModel.CompletionMessage}\n\n" +
-                "The Login screen will be integrated in the next phase. MediCarePharmacy will now exit safely without granting unauthenticated access to the dashboard.",
-                "MediCarePharmacy — Setup Complete",
-                MessageBoxButton.OK,
-                MessageBoxImage.Information);
+            SessionService.Shared.ClearSession();
+            Shutdown(0);
+            return;
         }
 
-        Shutdown(0);
+        MainWindow mainWindow = new();
+        MainWindow = mainWindow;
+        ShutdownMode = ShutdownMode.OnMainWindowClose;
+        mainWindow.Show();
     }
 }

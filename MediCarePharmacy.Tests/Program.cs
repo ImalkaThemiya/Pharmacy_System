@@ -3,6 +3,8 @@ using MediCarePharmacy.Models;
 using MediCarePharmacy.Repositories.Admin;
 using MediCarePharmacy.Repositories.Auth;
 using MediCarePharmacy.Services.Auth;
+using MediCarePharmacy.Services.Navigation;
+using MediCarePharmacy.ViewModels;
 using MediCarePharmacy.ViewModels.Auth;
 using MySqlConnector;
 
@@ -413,6 +415,152 @@ internal static class Program
                 AssertTrue(closedResult == false, "CancelCommand must request close with false.");
                 AssertTrue(string.IsNullOrEmpty(vm.Password) && string.IsNullOrEmpty(vm.ConfirmPassword), "Cancel must clear password fields.");
                 return Task.CompletedTask;
+            }),
+            ("LoginViewModel_EmptyInputsShowInlineValidationAndDoNotCallAuth", async () =>
+            {
+                CountingAuthService authService = new();
+                SessionService session = new();
+                LoginViewModel vm = new(authService, session);
+
+                await ExecuteAsyncCommand(vm, vm.SignInCommand);
+
+                AssertTrue(authService.CallCount == 0, "Empty inputs must not invoke AuthenticationService.");
+                AssertTrue(!string.IsNullOrEmpty(vm.UsernameError) && !string.IsNullOrEmpty(vm.PasswordError), "Inline field errors must be displayed.");
+                AssertTrue(!session.IsAuthenticated, "Session must remain unauthenticated.");
+            }),
+            ("LoginViewModel_FailedAndDatabaseErrorsClearPasswordAndLeaveNoSession", async () =>
+            {
+                PasswordHasher hasher = new(100_000);
+                FakeAuthRepository authRepo = new();
+                FakeRoleRepository roleRepo = new();
+                SessionService session = new();
+                Role role = CreateRole(1, SystemRoleNames.Administrator, isActive: true);
+                roleRepo.Add(role);
+                authRepo.Add(CreateAuthRecord(1, role, "admin_user", hasher.HashPassword("ValidPassphrase!2026"), isActive: true));
+
+                AuthenticationService authService = new(authRepo, roleRepo, hasher, session);
+                LoginViewModel vm = new(authService, session)
+                {
+                    Username = "admin_user",
+                    Password = "WrongPassword!2026"
+                };
+
+                int clearedEvents = 0;
+                vm.SensitiveInputsCleared += (_, _) => clearedEvents++;
+
+                await ExecuteAsyncCommand(vm, vm.SignInCommand);
+
+                AssertTrue(!vm.LoginSucceeded && !session.IsAuthenticated, "Failed login must not succeed or create session.");
+                AssertTrue(!string.IsNullOrEmpty(vm.ErrorMessage), "Generic invalid credentials error message must be shown.");
+                AssertTrue(string.IsNullOrEmpty(vm.Password) && clearedEvents == 1, "Password must be cleared after submission.");
+
+                ThrowingAuthService dbDownService = new();
+                LoginViewModel dbVm = new(dbDownService, session)
+                {
+                    Username = "admin_user",
+                    Password = "AnyPassword!2026"
+                };
+                await ExecuteAsyncCommand(dbVm, dbVm.SignInCommand);
+                AssertTrue(!dbVm.LoginSucceeded && !string.IsNullOrEmpty(dbVm.ErrorMessage), "Database exception must yield safe error message.");
+                AssertTrue(!dbVm.ErrorMessage.Contains("MySQL", StringComparison.Ordinal) || !dbVm.ErrorMessage.Contains("Password=", StringComparison.OrdinalIgnoreCase),
+                    "Error message must never expose connection string secrets.");
+            }),
+            ("LoginViewModel_SuccessfulAuthInitializesSessionClearsPasswordAndClosesTrue", async () =>
+            {
+                PasswordHasher hasher = new(100_000);
+                FakeAuthRepository authRepo = new();
+                FakeRoleRepository roleRepo = new();
+                SessionService session = new();
+                Role role = CreateRole(2, SystemRoleNames.Pharmacist, isActive: true);
+                roleRepo.Add(role);
+                authRepo.Add(CreateAuthRecord(8, role, "kasun_p", hasher.HashPassword("Pharmacist!Passphrase#2026"), isActive: true));
+
+                AuthenticationService authService = new(authRepo, roleRepo, hasher, session);
+                LoginViewModel vm = new(authService, session)
+                {
+                    Username = "kasun_p",
+                    Password = "Pharmacist!Passphrase#2026"
+                };
+
+                bool? closedResult = null;
+                vm.RequestClose += (_, res) => closedResult = res;
+
+                await ExecuteAsyncCommand(vm, vm.SignInCommand);
+
+                AssertTrue(vm.LoginSucceeded && closedResult == true, "Successful login should close dialog with true.");
+                AssertTrue(session.IsAuthenticated && session.UserId == 8 && session.RoleName == SystemRoleNames.Pharmacist,
+                    "Session must be initialized with authenticated user.");
+                AssertTrue(string.IsNullOrEmpty(vm.Password), "Password must be cleared after successful submission.");
+            }),
+            ("LoginViewModel_CancelClearsPasswordAndClosesFalse", () =>
+            {
+                SessionService session = new();
+                LoginViewModel vm = new(new CountingAuthService(), session)
+                {
+                    Username = "someone",
+                    Password = "SecretInput123!"
+                };
+
+                bool? closedResult = null;
+                vm.RequestClose += (_, res) => closedResult = res;
+                vm.CancelCommand.Execute(null);
+
+                AssertTrue(closedResult == false && !vm.LoginSucceeded, "Cancel must close with false.");
+                AssertTrue(string.IsNullOrEmpty(vm.Password), "Cancel must clear password.");
+                AssertTrue(!session.IsAuthenticated, "Cancel must not create a session.");
+                return Task.CompletedTask;
+            }),
+            ("MainViewModel_DisplaysAuthenticatedIdentityAndRestrictsNonAdminRoutes", () =>
+            {
+                SessionService session = new();
+                INavigationService nav = NavigationBootstrapper.CreateConfiguredNavigationService();
+
+                // Unauthenticated shell must not fabricate a user and must block navigation
+                MainViewModel unauthShell = new(nav, session);
+                AssertTrue(unauthShell.CurrentUserDisplayName == "Not Signed In", "Unauthenticated shell must not show fake user.");
+                AssertTrue(unauthShell.CurrentUserInitials == "--", "Unauthenticated initials must be placeholder '--'.");
+                AssertTrue(!unauthShell.NavigateCommand.CanExecute(NavigationKey.Dashboard), "Unauthenticated navigation must be blocked.");
+                unauthShell.Detach();
+
+                // Authenticated Cashier: displays full name, role, username, initials; blocks Users/Settings
+                ((ISessionInitializer)session).InitializeSession(new User
+                {
+                    UserId = 15,
+                    RoleId = 3,
+                    RoleName = SystemRoleNames.Cashier,
+                    IsRoleActive = true,
+                    Username = "saman_c",
+                    FullName = "Saman Perera",
+                    IsActive = true
+                }, DateTime.UtcNow);
+
+                MainViewModel cashierShell = new(NavigationBootstrapper.CreateConfiguredNavigationService(), session);
+                AssertTrue(cashierShell.CurrentUserInitials == "SP", "Initials should derive from FullName.");
+                AssertTrue(cashierShell.CurrentUserDisplayName == "Saman Perera", "DisplayName should show FullName.");
+                AssertTrue(cashierShell.CurrentUserRole == "Cashier (@saman_c)", "Role area should show RoleName and Username.");
+                AssertTrue(cashierShell.NavigateCommand.CanExecute(NavigationKey.Dashboard), "Cashier can access Dashboard.");
+                AssertTrue(!cashierShell.NavigateCommand.CanExecute(NavigationKey.Users), "Non-admin must not access Users.");
+                AssertTrue(!cashierShell.NavigateCommand.CanExecute(NavigationKey.Settings), "Non-admin must not access Settings.");
+                cashierShell.Detach();
+
+                // Authenticated Administrator: can access Users and Settings
+                ((ISessionInitializer)session).InitializeSession(new User
+                {
+                    UserId = 1,
+                    RoleId = 1,
+                    RoleName = SystemRoleNames.Administrator,
+                    IsRoleActive = true,
+                    Username = "admin1",
+                    FullName = "Imalka Themiya",
+                    IsActive = true
+                }, DateTime.UtcNow);
+
+                MainViewModel adminShell = new(NavigationBootstrapper.CreateConfiguredNavigationService(), session);
+                AssertTrue(adminShell.CurrentUserInitials == "IT", "Admin initials should match.");
+                AssertTrue(adminShell.NavigateCommand.CanExecute(NavigationKey.Users) && adminShell.NavigateCommand.CanExecute(NavigationKey.Settings),
+                    "Administrator should be allowed to open Users and Settings.");
+                adminShell.Detach();
+                return Task.CompletedTask;
             })
         ];
 
@@ -790,5 +938,33 @@ internal static class Program
         public override DateTimeOffset GetUtcNow() => _utcNow;
 
         public void Advance(TimeSpan delta) => _utcNow = _utcNow.Add(delta);
+    }
+
+    private static async Task ExecuteAsyncCommand(BaseViewModel viewModel, System.Windows.Input.ICommand command)
+    {
+        command.Execute(null);
+        DateTime deadline = DateTime.UtcNow.AddSeconds(10);
+        await Task.Delay(50).ConfigureAwait(false);
+        while (viewModel.IsBusy && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(10).ConfigureAwait(false);
+        }
+    }
+
+    private sealed class CountingAuthService : IAuthenticationService
+    {
+        public int CallCount { get; private set; }
+
+        public Task<AuthenticationResult> AuthenticateAsync(string username, string password, CancellationToken cancellationToken = default)
+        {
+            CallCount++;
+            return Task.FromResult(AuthenticationResult.Failed(AuthenticationFailureReason.InvalidCredentials, "Invalid username or password."));
+        }
+    }
+
+    private sealed class ThrowingAuthService : IAuthenticationService
+    {
+        public Task<AuthenticationResult> AuthenticateAsync(string username, string password, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("Simulated internal error.");
     }
 }
