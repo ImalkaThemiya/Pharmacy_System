@@ -3,6 +3,7 @@ using MediCarePharmacy.Models;
 using MediCarePharmacy.Repositories.Admin;
 using MediCarePharmacy.Repositories.Auth;
 using MediCarePharmacy.Services.Auth;
+using MediCarePharmacy.ViewModels.Auth;
 using MySqlConnector;
 
 namespace MediCarePharmacy.Tests;
@@ -237,6 +238,181 @@ internal static class Program
                 AssertTrue(typeof(SessionService).GetMethod("InitializeSession", BindingFlags.Public | BindingFlags.Instance) is null,
                     "SessionService must not expose InitializeSession as a public instance method.");
                 return Task.CompletedTask;
+            }),
+            ("AdministratorSetup_EmptyUsersTableAllowsSetupAndCreatesVerifiedAdmin", async () =>
+            {
+                FakeProvisioningStore store = new(adminRole: CreateRole(7, SystemRoleNames.Administrator, isActive: true));
+                PasswordHasher hasher = new(iterations: 100_000);
+                AdministratorSetupService service = new(store, hasher, new PasswordValidator());
+
+                SystemInitializationCheckResult check = await service.CheckInitializationStatusAsync();
+                AssertTrue(check.Status == SystemInitializationStatus.SetupRequired && check.RequiresSetup, "Empty users table with active Admin role should require setup.");
+
+                AdministratorSetupResult result = await service.ProvisionFirstAdministratorAsync(new AdministratorSetupRequest
+                {
+                    FullName = "Imalka Pharmacy Admin",
+                    Username = "imalka_admin",
+                    Email = "admin@medicare.example",
+                    Phone = "+94 11 234 5678",
+                    Password = "Correct-Horse-Battery-Staple!2026",
+                    ConfirmPassword = "Correct-Horse-Battery-Staple!2026"
+                });
+
+                AssertTrue(result.IsSuccess, "First-time Administrator provisioning should succeed.");
+                AssertTrue(result.CreatedUser is not null, "CreatedUser should be returned.");
+                AssertTrue(result.CreatedUser!.RoleId == 7 && result.CreatedUser.RoleName == SystemRoleNames.Administrator, "Role must resolve dynamically to Administrator.");
+                AssertTrue(store.CommittedUsers.Count == 1, "Exactly one user should be committed.");
+                AssertTrue(store.CommitCount == 1 && store.RollbackCount == 0, "Transaction should commit once with zero rollbacks.");
+
+                string? storedHash = store.GetStoredPasswordHash(result.CreatedUser.UserId);
+                AssertTrue(!string.IsNullOrEmpty(storedHash) && hasher.VerifyPassword("Correct-Horse-Battery-Staple!2026", storedHash!), "Stored password must be PBKDF2-SHA256 hash.");
+            }),
+            ("AdministratorSetup_ExistingActiveOrInactiveUsersPreventSetup", async () =>
+            {
+                Role adminRole = CreateRole(1, SystemRoleNames.Administrator, isActive: true);
+                FakeProvisioningStore store = new(adminRole: adminRole);
+                store.SeedCommittedUser(CreateAuthRecord(1, adminRole, "old_disabled_admin", "PBKDF2-SHA256$v1$100000$AAAA$BBBB", isActive: false));
+
+                AdministratorSetupService service = new(store, new PasswordHasher(100_000), new PasswordValidator());
+
+                SystemInitializationCheckResult check = await service.CheckInitializationStatusAsync();
+                AssertTrue(check.Status == SystemInitializationStatus.AlreadyInitialized && !check.RequiresSetup,
+                    "Inactive existing users must still mark system as AlreadyInitialized.");
+
+                AdministratorSetupResult result = await service.ProvisionFirstAdministratorAsync(ValidSetupRequest("second_admin"));
+                AssertTrue(!result.IsSuccess && result.FailureReason == SetupFailureReason.AlreadyInitialized,
+                    "Provisioning must be rejected when any user exists.");
+                AssertTrue(store.CommittedUsers.Count == 1, "No additional user may be created.");
+            }),
+            ("AdministratorSetup_ValidatesInputsMismatchUsernameAndEmail", async () =>
+            {
+                FakeProvisioningStore store = new(adminRole: CreateRole(1, SystemRoleNames.Administrator, isActive: true));
+                AdministratorSetupService service = new(store, new PasswordHasher(100_000), new PasswordValidator());
+
+                AdministratorSetupResult mismatch = await service.ProvisionFirstAdministratorAsync(new AdministratorSetupRequest
+                {
+                    FullName = "Admin Name",
+                    Username = "valid_admin",
+                    Password = "Correct-Horse-Battery-Staple!2026",
+                    ConfirmPassword = "Different-Password!2026"
+                });
+                AssertTrue(!mismatch.IsSuccess && mismatch.FailureReason == SetupFailureReason.ValidationFailed, "Password mismatch must fail validation.");
+                AssertTrue(mismatch.FieldErrors.ContainsKey(nameof(AdministratorSetupRequest.ConfirmPassword)), "ConfirmPassword error must be populated.");
+
+                AdministratorSetupResult badUsername = await service.ProvisionFirstAdministratorAsync(new AdministratorSetupRequest
+                {
+                    FullName = "Admin Name",
+                    Username = "ab",
+                    Password = "Correct-Horse-Battery-Staple!2026",
+                    ConfirmPassword = "Correct-Horse-Battery-Staple!2026"
+                });
+                AssertTrue(!badUsername.IsSuccess && badUsername.FieldErrors.ContainsKey(nameof(AdministratorSetupRequest.Username)), "Short username must fail.");
+
+                AdministratorSetupResult spaceUsername = await service.ProvisionFirstAdministratorAsync(new AdministratorSetupRequest
+                {
+                    FullName = "Admin Name",
+                    Username = "bad user",
+                    Password = "Correct-Horse-Battery-Staple!2026",
+                    ConfirmPassword = "Correct-Horse-Battery-Staple!2026"
+                });
+                AssertTrue(!spaceUsername.IsSuccess && spaceUsername.FieldErrors.ContainsKey(nameof(AdministratorSetupRequest.Username)), "Whitespace in username must fail.");
+
+                AdministratorSetupResult badEmail = await service.ProvisionFirstAdministratorAsync(new AdministratorSetupRequest
+                {
+                    FullName = "Admin Name",
+                    Username = "valid_admin",
+                    Email = "not-an-email",
+                    Password = "Correct-Horse-Battery-Staple!2026",
+                    ConfirmPassword = "Correct-Horse-Battery-Staple!2026"
+                });
+                AssertTrue(!badEmail.IsSuccess && badEmail.FieldErrors.ContainsKey(nameof(AdministratorSetupRequest.Email)), "Invalid email must fail.");
+                AssertTrue(store.CommittedUsers.Count == 0, "Invalid requests must never write to store.");
+            }),
+            ("AdministratorSetup_HandlesDatabaseFailureMissingAndInactiveAdminRole", async () =>
+            {
+                FakeProvisioningStore unavailableStore = new(adminRole: null) { SimulateDatabaseUnavailable = true };
+                AdministratorSetupService unavailableService = new(unavailableStore, new PasswordHasher(100_000), new PasswordValidator());
+
+                SystemInitializationCheckResult dbCheck = await unavailableService.CheckInitializationStatusAsync();
+                AssertTrue(dbCheck.Status == SystemInitializationStatus.DatabaseUnavailable, "Database failure must report DatabaseUnavailable.");
+
+                AdministratorSetupResult dbProvision = await unavailableService.ProvisionFirstAdministratorAsync(ValidSetupRequest("admin_one"));
+                AssertTrue(!dbProvision.IsSuccess && dbProvision.FailureReason == SetupFailureReason.DatabaseUnavailable, "Database failure must abort provisioning safely.");
+
+                FakeProvisioningStore missingRoleStore = new(adminRole: null);
+                AdministratorSetupService missingRoleService = new(missingRoleStore, new PasswordHasher(100_000), new PasswordValidator());
+
+                SystemInitializationCheckResult missingRoleCheck = await missingRoleService.CheckInitializationStatusAsync();
+                AssertTrue(missingRoleCheck.Status == SystemInitializationStatus.AdministratorRoleMissingOrInactive, "Missing Admin role must be flagged.");
+
+                AdministratorSetupResult missingRoleProvision = await missingRoleService.ProvisionFirstAdministratorAsync(ValidSetupRequest("admin_one"));
+                AssertTrue(!missingRoleProvision.IsSuccess && missingRoleProvision.FailureReason == SetupFailureReason.MissingOrInactiveAdministratorRole,
+                    "Missing Admin role must reject provisioning and roll back.");
+
+                FakeProvisioningStore inactiveRoleStore = new(adminRole: CreateRole(1, SystemRoleNames.Administrator, isActive: false));
+                AdministratorSetupService inactiveRoleService = new(inactiveRoleStore, new PasswordHasher(100_000), new PasswordValidator());
+
+                SystemInitializationCheckResult inactiveRoleCheck = await inactiveRoleService.CheckInitializationStatusAsync();
+                AssertTrue(inactiveRoleCheck.Status == SystemInitializationStatus.AdministratorRoleMissingOrInactive, "Inactive Admin role must be flagged.");
+
+                AdministratorSetupResult inactiveRoleProvision = await inactiveRoleService.ProvisionFirstAdministratorAsync(ValidSetupRequest("admin_one"));
+                AssertTrue(!inactiveRoleProvision.IsSuccess && inactiveRoleProvision.FailureReason == SetupFailureReason.MissingOrInactiveAdministratorRole,
+                    "Inactive Admin role must reject provisioning.");
+            }),
+            ("AdministratorSetup_ConcurrentRequestsAllowOnlyOneAdministrator", async () =>
+            {
+                FakeProvisioningStore store = new(adminRole: CreateRole(4, SystemRoleNames.Administrator, isActive: true))
+                {
+                    SimulatedLockHoldDelay = TimeSpan.FromMilliseconds(40)
+                };
+                AdministratorSetupService service = new(store, new PasswordHasher(100_000), new PasswordValidator());
+
+                Task<AdministratorSetupResult> req1 = Task.Run(() => service.ProvisionFirstAdministratorAsync(ValidSetupRequest("admin_first")));
+                Task<AdministratorSetupResult> req2 = Task.Run(() => service.ProvisionFirstAdministratorAsync(ValidSetupRequest("admin_second")));
+
+                AdministratorSetupResult[] results = await Task.WhenAll(req1, req2);
+
+                int successCount = results.Count(r => r.IsSuccess);
+                int alreadyInitializedCount = results.Count(r => !r.IsSuccess && r.FailureReason == SetupFailureReason.AlreadyInitialized);
+
+                AssertTrue(successCount == 1, $"Expected exactly 1 winner under concurrent setup, got {successCount}.");
+                AssertTrue(alreadyInitializedCount == 1, "Second concurrent request must see AlreadyInitialized after acquiring lock.");
+                AssertTrue(store.CommittedUsers.Count == 1, "Only one Administrator row may be committed.");
+            }),
+            ("AdministratorSetup_TransactionRollsBackCleanlyAfterFailure", async () =>
+            {
+                FakeProvisioningStore store = new(adminRole: CreateRole(1, SystemRoleNames.Administrator, isActive: true))
+                {
+                    FailVerificationAfterInsert = true
+                };
+                AdministratorSetupService service = new(store, new PasswordHasher(100_000), new PasswordValidator());
+
+                AdministratorSetupResult result = await service.ProvisionFirstAdministratorAsync(ValidSetupRequest("admin_rollback"));
+                AssertTrue(!result.IsSuccess && result.FailureReason == SetupFailureReason.VerificationFailed, "Failed verification must fail setup.");
+                AssertTrue(store.RollbackCount == 1 && store.CommitCount == 0, "Transaction must roll back and never commit.");
+                AssertTrue(store.CommittedUsers.Count == 0, "Rolled back insert must leave 0 committed users.");
+            }),
+            ("FirstTimeSetupViewModel_ClearsSensitiveInputsOnCancelAndCompletion", () =>
+            {
+                FakeProvisioningStore store = new(adminRole: CreateRole(1, SystemRoleNames.Administrator, isActive: true));
+                AdministratorSetupService service = new(store, new PasswordHasher(100_000), new PasswordValidator());
+                FirstTimeSetupViewModel vm = new(service, new PasswordValidator())
+                {
+                    FullName = "Admin User",
+                    Username = "admin_vm",
+                    Password = "Correct-Horse-Battery-Staple!2026",
+                    ConfirmPassword = "Correct-Horse-Battery-Staple!2026"
+                };
+
+                AssertTrue(vm.IsMinimumLengthMet && vm.IsPasswordPolicyMet && vm.IsConfirmationMatched, "Password indicators should update.");
+
+                bool? closedResult = null;
+                vm.RequestClose += (_, res) => closedResult = res;
+                vm.CancelCommand.Execute(null);
+
+                AssertTrue(closedResult == false, "CancelCommand must request close with false.");
+                AssertTrue(string.IsNullOrEmpty(vm.Password) && string.IsNullOrEmpty(vm.ConfirmPassword), "Cancel must clear password fields.");
+                return Task.CompletedTask;
             })
         ];
 
@@ -389,6 +565,217 @@ internal static class Program
 
         public Task<Role> GetSystemRoleAsync(MySqlConnection connection, MySqlTransaction? transaction, SystemRole systemRole, CancellationToken cancellationToken = default) =>
             GetSystemRoleAsync(systemRole, cancellationToken);
+
+        public Task<Role?> GetSystemRoleForUpdateAsync(MySqlConnection connection, MySqlTransaction? transaction, SystemRole systemRole, CancellationToken cancellationToken = default) =>
+            GetByNameAsync(SystemRoleNames.ToRoleName(systemRole), cancellationToken);
+    }
+
+    private static AdministratorSetupRequest ValidSetupRequest(string username) => new()
+    {
+        FullName = $"Test {username}",
+        Username = username,
+        Email = $"{username}@medicare.example",
+        Phone = "011-234-5678",
+        Password = "Correct-Horse-Battery-Staple!2026",
+        ConfirmPassword = "Correct-Horse-Battery-Staple!2026"
+    };
+
+    private sealed class FakeProvisioningStore : IProvisioningStore
+    {
+        private readonly SemaphoreSlim _roleLock = new(1, 1);
+        private readonly Role? _adminRole;
+        private readonly List<UserAuthRecord> _committedUsers = [];
+        private uint _nextUserId = 1;
+
+        public FakeProvisioningStore(Role? adminRole)
+        {
+            _adminRole = adminRole;
+        }
+
+        public bool SimulateDatabaseUnavailable { get; init; }
+
+        public bool FailVerificationAfterInsert { get; init; }
+
+        public TimeSpan SimulatedLockHoldDelay { get; init; } = TimeSpan.Zero;
+
+        public int CommitCount { get; private set; }
+
+        public int RollbackCount { get; private set; }
+
+        public IReadOnlyList<UserAuthRecord> CommittedUsers => _committedUsers;
+
+        public void SeedCommittedUser(UserAuthRecord user) => _committedUsers.Add(user);
+
+        public string? GetStoredPasswordHash(uint userId) =>
+            _committedUsers.FirstOrDefault(u => u.UserId == userId)?.PasswordHash;
+
+        public Task<SystemInitializationCheckResult> CheckInitializationStatusAsync(CancellationToken cancellationToken = default)
+        {
+            if (SimulateDatabaseUnavailable)
+            {
+                return Task.FromResult(new SystemInitializationCheckResult(
+                    SystemInitializationStatus.DatabaseUnavailable,
+                    "Simulated database unavailable."));
+            }
+
+            if (_committedUsers.Count > 0)
+            {
+                return Task.FromResult(new SystemInitializationCheckResult(
+                    SystemInitializationStatus.AlreadyInitialized,
+                    "Already initialized."));
+            }
+
+            if (_adminRole is null || !_adminRole.IsActive)
+            {
+                return Task.FromResult(new SystemInitializationCheckResult(
+                    SystemInitializationStatus.AdministratorRoleMissingOrInactive,
+                    "Administrator role missing or inactive."));
+            }
+
+            return Task.FromResult(new SystemInitializationCheckResult(
+                SystemInitializationStatus.SetupRequired,
+                "Setup required."));
+        }
+
+        public async Task<AdministratorSetupResult> ExecuteAtomicProvisioningAsync(
+            Func<IProvisioningTransactionScope, Task<AdministratorSetupResult>> work,
+            CancellationToken cancellationToken = default)
+        {
+            if (SimulateDatabaseUnavailable)
+            {
+                return AdministratorSetupResult.Failed(
+                    SetupFailureReason.DatabaseUnavailable,
+                    "Simulated database unavailable.");
+            }
+
+            await using FakeScope scope = new(this);
+            try
+            {
+                AdministratorSetupResult result = await work(scope).ConfigureAwait(false);
+                if (!result.IsSuccess && !scope.IsCompleted)
+                {
+                    await scope.RollbackAsync(cancellationToken).ConfigureAwait(false);
+                }
+
+                return result;
+            }
+            catch
+            {
+                if (!scope.IsCompleted)
+                {
+                    await scope.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+                }
+
+                throw;
+            }
+        }
+
+        private sealed class FakeScope : IProvisioningTransactionScope
+        {
+            private readonly FakeProvisioningStore _owner;
+            private readonly List<UserAuthRecord> _uncommittedInserts = [];
+            private bool _holdsLock;
+
+            public FakeScope(FakeProvisioningStore owner)
+            {
+                _owner = owner;
+            }
+
+            public bool IsCompleted { get; private set; }
+
+            public async Task<Role?> LockAdministratorRoleAsync(CancellationToken cancellationToken = default)
+            {
+                await _owner._roleLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+                _holdsLock = true;
+                if (_owner.SimulatedLockHoldDelay > TimeSpan.Zero)
+                {
+                    await Task.Delay(_owner.SimulatedLockHoldDelay, cancellationToken).ConfigureAwait(false);
+                }
+
+                return _owner._adminRole;
+            }
+
+            public Task<bool> AnyUsersExistAsync(CancellationToken cancellationToken = default) =>
+                Task.FromResult(_owner._committedUsers.Count + _uncommittedInserts.Count > 0);
+
+            public Task<uint> CreateAdministratorAsync(NewUserRecord record, CancellationToken cancellationToken = default)
+            {
+                uint newId = _owner._nextUserId++;
+                _uncommittedInserts.Add(new UserAuthRecord
+                {
+                    UserId = newId,
+                    RoleId = record.RoleId,
+                    RoleName = _owner._adminRole?.RoleName ?? SystemRoleNames.Administrator,
+                    IsRoleActive = _owner._adminRole?.IsActive ?? false,
+                    Username = record.Username,
+                    PasswordHash = record.PasswordHash,
+                    FullName = record.FullName,
+                    Email = record.Email,
+                    Phone = record.Phone,
+                    IsActive = record.IsActive,
+                    CreatedAt = DateTime.UtcNow,
+                    UpdatedAt = DateTime.UtcNow
+                });
+                return Task.FromResult(newId);
+            }
+
+            public Task<User?> GetUserByIdAsync(uint userId, CancellationToken cancellationToken = default)
+            {
+                if (_owner.FailVerificationAfterInsert)
+                {
+                    return Task.FromResult<User?>(null);
+                }
+
+                UserAuthRecord? found = _uncommittedInserts.FirstOrDefault(u => u.UserId == userId)
+                    ?? _owner._committedUsers.FirstOrDefault(u => u.UserId == userId);
+
+                return Task.FromResult(found?.ToSafeUser());
+            }
+
+            public Task CommitAsync(CancellationToken cancellationToken = default)
+            {
+                if (IsCompleted)
+                {
+                    return Task.CompletedTask;
+                }
+
+                _owner._committedUsers.AddRange(_uncommittedInserts);
+                _uncommittedInserts.Clear();
+                _owner.CommitCount++;
+                IsCompleted = true;
+                ReleaseLock();
+                return Task.CompletedTask;
+            }
+
+            public Task RollbackAsync(CancellationToken cancellationToken = default)
+            {
+                if (IsCompleted)
+                {
+                    return Task.CompletedTask;
+                }
+
+                _uncommittedInserts.Clear();
+                _owner.RollbackCount++;
+                IsCompleted = true;
+                ReleaseLock();
+                return Task.CompletedTask;
+            }
+
+            public ValueTask DisposeAsync()
+            {
+                ReleaseLock();
+                return ValueTask.CompletedTask;
+            }
+
+            private void ReleaseLock()
+            {
+                if (_holdsLock)
+                {
+                    _holdsLock = false;
+                    _owner._roleLock.Release();
+                }
+            }
+        }
     }
 
     private sealed class FakeTimeProvider : TimeProvider

@@ -30,4 +30,14 @@ internal interface IRoleRepository
         MySqlTransaction? transaction,
         SystemRole systemRole,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Locks and retrieves a canonical system role row (<c>FOR UPDATE</c>) within an active transaction,
+    /// returning <c>null</c> if the role row does not exist.
+    /// </summary>
+    Task<Role?> GetSystemRoleForUpdateAsync(
+        MySqlConnection connection,
+        MySqlTransaction? transaction,
+        SystemRole systemRole,
+        CancellationToken cancellationToken = default);
 }

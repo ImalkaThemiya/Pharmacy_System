@@ -79,7 +79,7 @@ internal sealed class RoleRepository : IRoleRepository
 
         return RepositoryExecutionHelper.ExecuteAsync(
             _databaseConnection,
-            connection => GetByNameCoreAsync(connection, null, normalizedName, cancellationToken),
+            connection => GetByNameCoreAsync(connection, null, normalizedName, lockForUpdate: false, cancellationToken),
             cancellationToken);
     }
 
@@ -102,7 +102,7 @@ internal sealed class RoleRepository : IRoleRepository
 
         return RepositoryExecutionHelper.ExecuteOnConnectionAsync(_databaseConnection, connection, async () =>
         {
-            Role? role = await GetByNameCoreAsync(connection, transaction, roleName, cancellationToken)
+            Role? role = await GetByNameCoreAsync(connection, transaction, roleName, lockForUpdate: false, cancellationToken)
                 .ConfigureAwait(false);
 
             return role ?? throw new InvalidOperationException(
@@ -110,17 +110,39 @@ internal sealed class RoleRepository : IRoleRepository
         });
     }
 
+    public Task<Role?> GetSystemRoleForUpdateAsync(
+        MySqlConnection connection,
+        MySqlTransaction? transaction,
+        SystemRole systemRole,
+        CancellationToken cancellationToken = default)
+    {
+        string roleName = SystemRoleNames.ToRoleName(systemRole);
+
+        return RepositoryExecutionHelper.ExecuteOnConnectionAsync(
+            _databaseConnection,
+            connection,
+            () => GetByNameCoreAsync(connection, transaction, roleName, lockForUpdate: true, cancellationToken));
+    }
+
     private static async Task<Role?> GetByNameCoreAsync(
         MySqlConnection connection,
         MySqlTransaction? transaction,
         string roleName,
-        CancellationToken cancellationToken)
+        bool lockForUpdate = false,
+        CancellationToken cancellationToken = default)
     {
-        const string sql = $"""
-            {IdentityDataMapper.SelectRoleColumns}
-            WHERE role_name = @roleName
-            LIMIT 1;
-            """;
+        string sql = lockForUpdate
+            ? $"""
+              {IdentityDataMapper.SelectRoleColumns}
+              WHERE role_name = @roleName
+              LIMIT 1
+              FOR UPDATE;
+              """
+            : $"""
+              {IdentityDataMapper.SelectRoleColumns}
+              WHERE role_name = @roleName
+              LIMIT 1;
+              """;
 
         await using MySqlCommand command = new(sql, connection, transaction);
         command.Parameters.Add("@roleName", MySqlDbType.VarChar, 50).Value = roleName;
