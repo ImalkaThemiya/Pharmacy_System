@@ -287,6 +287,125 @@ public sealed record LowStockAlertItem(
     int ShortageBelowReorder);
 
 /// <summary>
+/// Filter options for distinguishing expired batches with remaining stock vs. already disposed.
+/// </summary>
+public enum ExpiredBatchFilter
+{
+    All,
+    WithRemainingStock,
+    DisposedOnly
+}
+
+/// <summary>
+/// Reusable dashboard &amp; alerts KPI summary derived live from MySQL.
+/// </summary>
+public sealed record InventoryAlertSummary(
+    int TotalActiveMedicines,
+    int ExpiredBatchesWithStockCount,
+    int ExpiredUnitsRemaining,
+    decimal ExpiredCostAtRiskLkr,
+    int ExpiredBatchesDisposedCount,
+    int ExpiringWithinDays,
+    int ExpiringSoonBatchesCount,
+    int ExpiringSoonUnits,
+    decimal ExpiringSoonCostAtRiskLkr,
+    int LowStockMedicinesCount,
+    int OutOfStockMedicinesCount)
+{
+    public int TotalExpiredBatchesCount => ExpiredBatchesWithStockCount + ExpiredBatchesDisposedCount;
+
+    public int TotalReorderAlertCount => LowStockMedicinesCount + OutOfStockMedicinesCount;
+}
+
+/// <summary>
+/// Detailed alert projection for Expired Batches and Batches Expiring Soon.
+/// </summary>
+public sealed record BatchExpiryAlertItem(
+    uint BatchId,
+    uint MedicineId,
+    string MedicineCode,
+    string GenericName,
+    string BrandName,
+    string DosageStrength,
+    string SupplierName,
+    string BatchNumber,
+    DateOnly ExpiryDate,
+    int DaysRemaining,
+    int ReceivedQuantity,
+    int AvailableQuantity,
+    decimal UnitCostLkr,
+    decimal StockCostAtRiskLkr,
+    bool IsActive)
+{
+    public string MedicineDisplayName => $"{MedicineCode} · {BrandName} ({GenericName} {DosageStrength})";
+
+    public string ExpiryDateDisplay => ExpiryDate.ToString("yyyy-MM-dd");
+
+    public bool IsExpired => DaysRemaining <= 0;
+
+    public bool IsDisposed => IsExpired && AvailableQuantity <= 0;
+
+    public bool CanDispose => IsExpired && AvailableQuantity > 0;
+
+    public string RemainingDaysDisplay => DaysRemaining switch
+    {
+        < 0 => $"{Math.Abs(DaysRemaining)}d overdue",
+        0 => "Expires today",
+        _ => $"{DaysRemaining}d left"
+    };
+
+    public string StatusLabel
+    {
+        get
+        {
+            if (IsDisposed) return "Expired · Disposed";
+            if (IsExpired) return "Expired · Stock Left";
+            return "Expiring Soon";
+        }
+    }
+
+    public string StatusBadgeState
+    {
+        get
+        {
+            if (IsDisposed) return "Neutral";
+            if (IsExpired) return "Error";
+            return "Warning";
+        }
+    }
+}
+
+/// <summary>
+/// Alert projection for Low-Stock and Out-of-Stock active medicines based on aggregate sellable stock.
+/// </summary>
+public sealed record StockLevelAlertItem(
+    uint MedicineId,
+    string MedicineCode,
+    string GenericName,
+    string BrandName,
+    uint CategoryId,
+    string CategoryName,
+    string DosageStrength,
+    string UnitOfMeasure,
+    uint ReorderLevel,
+    int SellableQuantity,
+    int TotalPhysicalQuantity,
+    int ExpiredQuantity,
+    int InactiveBatchQuantity,
+    int ShortageBelowReorder)
+{
+    public string MedicineDisplayName => $"{BrandName} ({GenericName} {DosageStrength})";
+
+    public bool IsOutOfStock => SellableQuantity <= 0;
+
+    public int NonSellableQuantity => Math.Max(0, TotalPhysicalQuantity - SellableQuantity);
+
+    public string StatusLabel => IsOutOfStock ? "Out of Stock" : "Low Stock";
+
+    public string StatusBadgeState => IsOutOfStock ? "Error" : "Warning";
+}
+
+/// <summary>
 /// Expiry and near-expiry alert projection for active batches with positive remaining stock.
 /// </summary>
 public sealed record ExpiryAlertItem(

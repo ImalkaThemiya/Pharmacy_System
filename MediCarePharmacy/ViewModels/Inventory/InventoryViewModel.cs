@@ -10,7 +10,7 @@ namespace MediCarePharmacy.ViewModels.Inventory;
 
 /// <summary>
 /// Workspace host ViewModel for Member 02 — Inventory navigation destination.
-/// Coordinates Inventory Overview, Batches &amp; Stock, Expiry Alerts, Low-Stock Alerts, Stock Movements, and Reports.
+/// Coordinates Inventory Overview, Batches &amp; Stock, Expiry &amp; Stock Alerts, Stock Movements, and Reports.
 /// </summary>
 public sealed class InventoryViewModel : BaseViewModel
 {
@@ -25,8 +25,7 @@ public sealed class InventoryViewModel : BaseViewModel
     public InventoryViewModel(
         InventoryOverviewViewModel overviewViewModel,
         BatchStockViewModel batchStockViewModel,
-        ExpiryAlertsViewModel expiryAlertsViewModel,
-        LowStockAlertsViewModel lowStockAlertsViewModel,
+        InventoryAlertsViewModel alertsViewModel,
         StockMovementsViewModel stockMovementsViewModel,
         InventoryReportsViewModel inventoryReportsViewModel)
     {
@@ -35,24 +34,23 @@ public sealed class InventoryViewModel : BaseViewModel
 
         OverviewViewModel = overviewViewModel ?? throw new ArgumentNullException(nameof(overviewViewModel));
         BatchStockViewModel = batchStockViewModel ?? throw new ArgumentNullException(nameof(batchStockViewModel));
-        ExpiryAlertsViewModel = expiryAlertsViewModel ?? throw new ArgumentNullException(nameof(expiryAlertsViewModel));
-        LowStockAlertsViewModel = lowStockAlertsViewModel ?? throw new ArgumentNullException(nameof(lowStockAlertsViewModel));
+        AlertsViewModel = alertsViewModel ?? throw new ArgumentNullException(nameof(alertsViewModel));
         StockMovementsViewModel = stockMovementsViewModel ?? throw new ArgumentNullException(nameof(stockMovementsViewModel));
         InventoryReportsViewModel = inventoryReportsViewModel ?? throw new ArgumentNullException(nameof(inventoryReportsViewModel));
 
-        OverviewViewModel.StockAdjusted += OnOverviewStockAdjusted;
-        BatchStockViewModel.StockChanged += OnBatchStockChanged;
+        OverviewViewModel.StockAdjusted += OnStockMutated;
+        BatchStockViewModel.StockChanged += OnStockMutated;
+        AlertsViewModel.StockDisposed += OnStockMutated;
 
         _activeSubViewModel = OverviewViewModel;
         SelectSectionCommand = new RelayCommand(SelectSection);
     }
 
-    private InventoryViewModel((InventoryOverviewViewModel Overview, BatchStockViewModel Batches) pair)
+    private InventoryViewModel((InventoryOverviewViewModel Overview, BatchStockViewModel Batches, InventoryAlertsViewModel Alerts) group)
         : this(
-            pair.Overview,
-            pair.Batches,
-            new ExpiryAlertsViewModel(),
-            new LowStockAlertsViewModel(),
+            group.Overview,
+            group.Batches,
+            group.Alerts,
             new StockMovementsViewModel(),
             new InventoryReportsViewModel())
     {
@@ -62,9 +60,7 @@ public sealed class InventoryViewModel : BaseViewModel
 
     public BatchStockViewModel BatchStockViewModel { get; }
 
-    public ExpiryAlertsViewModel ExpiryAlertsViewModel { get; }
-
-    public LowStockAlertsViewModel LowStockAlertsViewModel { get; }
+    public InventoryAlertsViewModel AlertsViewModel { get; }
 
     public StockMovementsViewModel StockMovementsViewModel { get; }
 
@@ -95,25 +91,32 @@ public sealed class InventoryViewModel : BaseViewModel
         ActiveSubViewModel = key switch
         {
             "Batches" => BatchStockViewModel,
-            "Expiry" => ExpiryAlertsViewModel,
-            "LowStock" => LowStockAlertsViewModel,
+            "Alerts" => AlertsViewModel,
             "Movements" => StockMovementsViewModel,
             "Reports" => InventoryReportsViewModel,
             _ => OverviewViewModel
         };
     }
 
-    private async void OnOverviewStockAdjusted(object? sender, EventArgs e)
+    private async void OnStockMutated(object? sender, EventArgs e)
     {
-        await BatchStockViewModel.LoadBatchesAsync();
+        if (!ReferenceEquals(sender, OverviewViewModel))
+        {
+            await OverviewViewModel.LoadOverviewAsync();
+        }
+
+        if (!ReferenceEquals(sender, BatchStockViewModel))
+        {
+            await BatchStockViewModel.LoadBatchesAsync();
+        }
+
+        if (!ReferenceEquals(sender, AlertsViewModel))
+        {
+            await AlertsViewModel.LoadActiveAlertsAsync();
+        }
     }
 
-    private async void OnBatchStockChanged(object? sender, EventArgs e)
-    {
-        await OverviewViewModel.LoadOverviewAsync();
-    }
-
-    private static (InventoryOverviewViewModel Overview, BatchStockViewModel Batches) CreateDefaultSubViewModels()
+    private static (InventoryOverviewViewModel Overview, BatchStockViewModel Batches, InventoryAlertsViewModel Alerts) CreateDefaultSubViewModels()
     {
         DatabaseConnection databaseConnection = new();
         IInventoryAuthorizationProvider authorizationProvider = new DefaultDenyInventoryAuthorizationProvider();
@@ -151,6 +154,15 @@ public sealed class InventoryViewModel : BaseViewModel
             dialogService,
             authorizationProvider);
 
-        return (overviewViewModel, batchStockViewModel);
+        InventoryAlertsViewModel alertsViewModel = new(
+            reportService,
+            categoryService,
+            batchService,
+            stockService,
+            adjustmentDialogService,
+            dialogService,
+            authorizationProvider);
+
+        return (overviewViewModel, batchStockViewModel, alertsViewModel);
     }
 }

@@ -27,6 +27,30 @@ public interface IInventoryReportService
         bool includeExpired = true,
         CancellationToken cancellationToken = default);
 
+    Task<InventoryAlertSummary> GetAlertSummaryAsync(
+        int expiringWithinDays = 30,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<BatchExpiryAlertItem>> GetExpiredBatchesAsync(
+        string? searchTerm = null,
+        ExpiredBatchFilter disposalFilter = ExpiredBatchFilter.All,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<BatchExpiryAlertItem>> GetExpiringSoonBatchesAsync(
+        int withinDays = 30,
+        string? searchTerm = null,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<StockLevelAlertItem>> GetLowStockMedicinesAsync(
+        string? searchTerm = null,
+        uint? categoryId = null,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<StockLevelAlertItem>> GetOutOfStockMedicinesAsync(
+        string? searchTerm = null,
+        uint? categoryId = null,
+        CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<StockMovementHistoryItem>> GetMovementHistoryAsync(
         uint? batchId = null,
         uint? medicineId = null,

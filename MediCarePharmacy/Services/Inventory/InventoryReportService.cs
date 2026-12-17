@@ -1,14 +1,16 @@
 using MediCarePharmacy.Models.Inventory;
 using MediCarePharmacy.Repositories.Inventory;
+using MediCarePharmacy.Services.Inventory.Contracts;
 using MySqlConnector;
 
 namespace MediCarePharmacy.Services.Inventory;
 
 /// <summary>
-/// Read-only reporting &amp; inventory overview service backed by <see cref="IInventoryReportRepository"/>
-/// and <see cref="IStockMovementRepository"/>.
+/// Read-only reporting, inventory overview, and alert summary service backed by
+/// <see cref="IInventoryReportRepository"/> and <see cref="IStockMovementRepository"/>.
+/// Implements <see cref="IInventoryAlertSummaryService"/> for shared Dashboard integration.
 /// </summary>
-public sealed class InventoryReportService : IInventoryReportService
+public sealed class InventoryReportService : IInventoryReportService, IInventoryAlertSummaryService
 {
     private readonly IInventoryReportRepository _reportRepository;
     private readonly IStockMovementRepository _stockMovementRepository;
@@ -95,6 +97,142 @@ public sealed class InventoryReportService : IInventoryReportService
         {
             throw InventoryExceptionHelper.TranslateMySqlException(ex, "expiry alerts");
         }
+    }
+
+    public async Task<InventoryAlertSummary> GetAlertSummaryAsync(
+        int expiringWithinDays = 30,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return await _reportRepository
+                .GetAlertSummaryAsync(expiringWithinDays, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (MySqlException ex)
+        {
+            throw InventoryExceptionHelper.TranslateMySqlException(ex, "inventory alert summary");
+        }
+    }
+
+    public Task<InventoryAlertSummary> GetDashboardAlertSummaryAsync(
+        int expiringWithinDays = 30,
+        CancellationToken cancellationToken = default)
+    {
+        return GetAlertSummaryAsync(expiringWithinDays, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<BatchExpiryAlertItem>> GetExpiredBatchesAsync(
+        string? searchTerm = null,
+        ExpiredBatchFilter disposalFilter = ExpiredBatchFilter.All,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return await _reportRepository
+                .GetExpiredBatchesAsync(searchTerm, disposalFilter, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (MySqlException ex)
+        {
+            throw InventoryExceptionHelper.TranslateMySqlException(ex, "expired batches");
+        }
+    }
+
+    public async Task<IReadOnlyList<BatchExpiryAlertItem>> GetExpiringSoonBatchesAsync(
+        int withinDays = 30,
+        string? searchTerm = null,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return await _reportRepository
+                .GetExpiringSoonBatchesAsync(withinDays, searchTerm, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (MySqlException ex)
+        {
+            throw InventoryExceptionHelper.TranslateMySqlException(ex, "expiring-soon batches");
+        }
+    }
+
+    public async Task<IReadOnlyList<StockLevelAlertItem>> GetLowStockMedicinesAsync(
+        string? searchTerm = null,
+        uint? categoryId = null,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return await _reportRepository
+                .GetLowStockMedicinesAsync(searchTerm, categoryId, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (MySqlException ex)
+        {
+            throw InventoryExceptionHelper.TranslateMySqlException(ex, "low-stock medicines");
+        }
+    }
+
+    public async Task<IReadOnlyList<StockLevelAlertItem>> GetOutOfStockMedicinesAsync(
+        string? searchTerm = null,
+        uint? categoryId = null,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return await _reportRepository
+                .GetOutOfStockMedicinesAsync(searchTerm, categoryId, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (MySqlException ex)
+        {
+            throw InventoryExceptionHelper.TranslateMySqlException(ex, "out-of-stock medicines");
+        }
+    }
+
+    public async Task<IReadOnlyList<BatchExpiryAlertItem>> GetPriorityExpiryAlertsAsync(
+        int withinDays = 30,
+        int limit = 10,
+        CancellationToken cancellationToken = default)
+    {
+        int clampedLimit = Math.Clamp(limit, 1, 100);
+        IReadOnlyList<BatchExpiryAlertItem> expired = await GetExpiredBatchesAsync(
+            searchTerm: null,
+            disposalFilter: ExpiredBatchFilter.WithRemainingStock,
+            cancellationToken: cancellationToken).ConfigureAwait(false);
+
+        IReadOnlyList<BatchExpiryAlertItem> expiringSoon = await GetExpiringSoonBatchesAsync(
+            withinDays: withinDays,
+            searchTerm: null,
+            cancellationToken: cancellationToken).ConfigureAwait(false);
+
+        return expired
+            .Concat(expiringSoon)
+            .OrderBy(b => b.ExpiryDate)
+            .ThenBy(b => b.BatchId)
+            .Take(clampedLimit)
+            .ToList();
+    }
+
+    public async Task<IReadOnlyList<StockLevelAlertItem>> GetPriorityStockLevelAlertsAsync(
+        int limit = 10,
+        CancellationToken cancellationToken = default)
+    {
+        int clampedLimit = Math.Clamp(limit, 1, 100);
+        IReadOnlyList<StockLevelAlertItem> outOfStock = await GetOutOfStockMedicinesAsync(
+            searchTerm: null,
+            categoryId: null,
+            cancellationToken: cancellationToken).ConfigureAwait(false);
+
+        IReadOnlyList<StockLevelAlertItem> lowStock = await GetLowStockMedicinesAsync(
+            searchTerm: null,
+            categoryId: null,
+            cancellationToken: cancellationToken).ConfigureAwait(false);
+
+        return outOfStock
+            .Concat(lowStock)
+            .Take(clampedLimit)
+            .ToList();
     }
 
     public async Task<IReadOnlyList<StockMovementHistoryItem>> GetMovementHistoryAsync(

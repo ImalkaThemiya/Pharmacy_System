@@ -11,11 +11,8 @@
         <DataTemplate DataType="{x:Type vm:BatchStockViewModel}">
             <subViews:BatchStockView />
         </DataTemplate>
-        <DataTemplate DataType="{x:Type vm:ExpiryAlertsViewModel}">
-            <subViews:ExpiryAlertsView />
-        </DataTemplate>
-        <DataTemplate DataType="{x:Type vm:LowStockAlertsViewModel}">
-            <subViews:LowStockAlertsView />
+        <DataTemplate DataType="{x:Type vm:InventoryAlertsViewModel}">
+            <subViews:InventoryAlertsView />
         </DataTemplate>
         <DataTemplate DataType="{x:Type vm:StockMovementsViewModel}">
             <subViews:StockMovementsView />
@@ -71,29 +68,13 @@
                     </Button.Style>
                 </Button>
 
-                <Button Content="Expiry Alerts"
+                <Button Content="Expiry &amp; Stock Alerts"
                         Command="{Binding SelectSectionCommand}"
-                        CommandParameter="Expiry">
+                        CommandParameter="Alerts">
                     <Button.Style>
                         <Style TargetType="Button" BasedOn="{StaticResource ModuleSectionTabStyle}">
                             <Style.Triggers>
-                                <DataTrigger Binding="{Binding ActiveSectionKey}" Value="Expiry">
-                                    <Setter Property="Background" Value="{StaticResource PrimaryTealBrush}" />
-                                    <Setter Property="BorderBrush" Value="{StaticResource PrimaryTealBrush}" />
-                                    <Setter Property="Foreground" Value="White" />
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </Button.Style>
-                </Button>
-
-                <Button Content="Low-Stock Alerts"
-                        Command="{Binding SelectSectionCommand}"
-                        CommandParameter="LowStock">
-                    <Button.Style>
-                        <Style TargetType="Button" BasedOn="{StaticResource ModuleSectionTabStyle}">
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding ActiveSectionKey}" Value="LowStock">
+                                <DataTrigger Binding="{Binding ActiveSectionKey}" Value="Alerts">
                                     <Setter Property="Background" Value="{StaticResource PrimaryTealBrush}" />
                                     <Setter Property="BorderBrush" Value="{StaticResource PrimaryTealBrush}" />
                                     <Setter Property="Foreground" Value="White" />

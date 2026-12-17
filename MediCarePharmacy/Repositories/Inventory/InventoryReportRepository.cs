@@ -341,6 +341,369 @@ public sealed class InventoryReportRepository : IInventoryReportRepository
         return alerts;
     }
 
+    public async Task<InventoryAlertSummary> GetAlertSummaryAsync(
+        int expiringWithinDays = 30,
+        CancellationToken cancellationToken = default)
+    {
+        int clampedDays = Math.Clamp(expiringWithinDays, 1, 365);
+
+        const string batchMetricsSql = """
+            SELECT
+                COALESCE(SUM(CASE WHEN b.expiry_date <= CURDATE() AND b.available_quantity > 0 THEN 1 ELSE 0 END), 0) AS expired_with_stock_count,
+                COALESCE(SUM(CASE WHEN b.expiry_date <= CURDATE() AND b.available_quantity > 0 THEN b.available_quantity ELSE 0 END), 0) AS expired_units_remaining,
+                ROUND(COALESCE(SUM(CASE WHEN b.expiry_date <= CURDATE() AND b.available_quantity > 0 THEN b.available_quantity * b.purchase_price ELSE 0.00 END), 0.00), 2) AS expired_cost_at_risk_lkr,
+                COALESCE(SUM(CASE WHEN b.expiry_date <= CURDATE() AND b.available_quantity = 0 THEN 1 ELSE 0 END), 0) AS expired_disposed_count,
+                COALESCE(SUM(CASE
+                    WHEN m.is_active = 1 AND b.is_active = 1 AND b.available_quantity > 0
+                         AND b.expiry_date > CURDATE()
+                         AND b.expiry_date <= DATE_ADD(CURDATE(), INTERVAL @withinDays DAY)
+                    THEN 1 ELSE 0 END), 0) AS expiring_soon_count,
+                COALESCE(SUM(CASE
+                    WHEN m.is_active = 1 AND b.is_active = 1 AND b.available_quantity > 0
+                         AND b.expiry_date > CURDATE()
+                         AND b.expiry_date <= DATE_ADD(CURDATE(), INTERVAL @withinDays DAY)
+                    THEN b.available_quantity ELSE 0 END), 0) AS expiring_soon_units,
+                ROUND(COALESCE(SUM(CASE
+                    WHEN m.is_active = 1 AND b.is_active = 1 AND b.available_quantity > 0
+                         AND b.expiry_date > CURDATE()
+                         AND b.expiry_date <= DATE_ADD(CURDATE(), INTERVAL @withinDays DAY)
+                    THEN b.available_quantity * b.purchase_price ELSE 0.00 END), 0.00), 2) AS expiring_soon_cost_lkr
+            FROM medicine_batches b
+            INNER JOIN medicines m ON m.medicine_id = b.medicine_id;
+            """;
+
+        const string medicineMetricsSql = """
+            SELECT
+                COUNT(*) AS total_active_medicines,
+                COALESCE(SUM(CASE WHEN agg.sellable_qty > 0 AND agg.sellable_qty <= agg.reorder_level THEN 1 ELSE 0 END), 0) AS low_stock_count,
+                COALESCE(SUM(CASE WHEN agg.sellable_qty <= 0 THEN 1 ELSE 0 END), 0) AS out_of_stock_count
+            FROM (
+                SELECT
+                    m.medicine_id,
+                    m.reorder_level,
+                    COALESCE(SUM(CASE
+                        WHEN b.is_active = 1 AND b.expiry_date > CURDATE() THEN b.available_quantity
+                        ELSE 0
+                    END), 0) AS sellable_qty
+                FROM medicines m
+                LEFT JOIN medicine_batches b ON b.medicine_id = m.medicine_id
+                WHERE m.is_active = 1
+                GROUP BY m.medicine_id, m.reorder_level
+            ) agg;
+            """;
+
+        await using MySqlConnection connection = await _databaseConnection
+            .OpenConnectionAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        int expiredWithStock = 0, expiredUnits = 0, expiredDisposed = 0, expiringSoonCount = 0, expiringSoonUnits = 0;
+        decimal expiredCost = 0m, expiringSoonCost = 0m;
+
+        await using (MySqlCommand batchCmd = new(batchMetricsSql, connection))
+        {
+            batchCmd.Parameters.AddWithValue("@withinDays", clampedDays);
+            await using MySqlDataReader reader = await batchCmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            if (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                expiredWithStock = Convert.ToInt32(reader.GetValue(reader.GetOrdinal("expired_with_stock_count")));
+                expiredUnits = Convert.ToInt32(reader.GetValue(reader.GetOrdinal("expired_units_remaining")));
+                expiredCost = reader.GetDecimal("expired_cost_at_risk_lkr");
+                expiredDisposed = Convert.ToInt32(reader.GetValue(reader.GetOrdinal("expired_disposed_count")));
+                expiringSoonCount = Convert.ToInt32(reader.GetValue(reader.GetOrdinal("expiring_soon_count")));
+                expiringSoonUnits = Convert.ToInt32(reader.GetValue(reader.GetOrdinal("expiring_soon_units")));
+                expiringSoonCost = reader.GetDecimal("expiring_soon_cost_lkr");
+            }
+        }
+
+        int totalActiveMeds = 0, lowStockCount = 0, outOfStockCount = 0;
+        await using (MySqlCommand medCmd = new(medicineMetricsSql, connection))
+        {
+            await using MySqlDataReader reader = await medCmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            if (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                totalActiveMeds = Convert.ToInt32(reader.GetValue(reader.GetOrdinal("total_active_medicines")));
+                lowStockCount = Convert.ToInt32(reader.GetValue(reader.GetOrdinal("low_stock_count")));
+                outOfStockCount = Convert.ToInt32(reader.GetValue(reader.GetOrdinal("out_of_stock_count")));
+            }
+        }
+
+        return new InventoryAlertSummary(
+            TotalActiveMedicines: totalActiveMeds,
+            ExpiredBatchesWithStockCount: expiredWithStock,
+            ExpiredUnitsRemaining: expiredUnits,
+            ExpiredCostAtRiskLkr: expiredCost,
+            ExpiredBatchesDisposedCount: expiredDisposed,
+            ExpiringWithinDays: clampedDays,
+            ExpiringSoonBatchesCount: expiringSoonCount,
+            ExpiringSoonUnits: expiringSoonUnits,
+            ExpiringSoonCostAtRiskLkr: expiringSoonCost,
+            LowStockMedicinesCount: lowStockCount,
+            OutOfStockMedicinesCount: outOfStockCount);
+    }
+
+    public async Task<IReadOnlyList<BatchExpiryAlertItem>> GetExpiredBatchesAsync(
+        string? searchTerm = null,
+        ExpiredBatchFilter disposalFilter = ExpiredBatchFilter.All,
+        CancellationToken cancellationToken = default)
+    {
+        string disposalClause = disposalFilter switch
+        {
+            ExpiredBatchFilter.WithRemainingStock => "AND b.available_quantity > 0",
+            ExpiredBatchFilter.DisposedOnly => "AND b.available_quantity = 0",
+            _ => string.Empty
+        };
+
+        string sql = $"""
+            SELECT
+                b.batch_id,
+                b.medicine_id,
+                m.medicine_code,
+                m.generic_name,
+                m.brand_name,
+                m.dosage_strength,
+                s.supplier_name,
+                b.batch_number,
+                b.expiry_date,
+                DATEDIFF(b.expiry_date, CURDATE()) AS days_remaining,
+                b.received_quantity,
+                b.available_quantity,
+                b.purchase_price AS unit_cost_lkr,
+                ROUND(b.available_quantity * b.purchase_price, 2) AS stock_cost_at_risk_lkr,
+                b.is_active
+            FROM medicine_batches b
+            INNER JOIN medicines m ON m.medicine_id = b.medicine_id
+            INNER JOIN suppliers s ON s.supplier_id = b.supplier_id
+            WHERE b.expiry_date <= CURDATE()
+              {disposalClause}
+              AND (
+                  @searchPattern IS NULL
+                  OR b.batch_number LIKE @searchPattern
+                  OR m.medicine_code LIKE @searchPattern
+                  OR m.generic_name LIKE @searchPattern
+                  OR m.brand_name LIKE @searchPattern
+                  OR s.supplier_name LIKE @searchPattern
+              )
+            ORDER BY (b.available_quantity > 0) DESC, b.expiry_date ASC, m.medicine_code ASC;
+            """;
+
+        return await ExecuteBatchExpiryAlertQueryAsync(sql, searchTerm, null, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<BatchExpiryAlertItem>> GetExpiringSoonBatchesAsync(
+        int withinDays = 30,
+        string? searchTerm = null,
+        CancellationToken cancellationToken = default)
+    {
+        int clampedDays = Math.Clamp(withinDays, 1, 365);
+
+        const string sql = """
+            SELECT
+                b.batch_id,
+                b.medicine_id,
+                m.medicine_code,
+                m.generic_name,
+                m.brand_name,
+                m.dosage_strength,
+                s.supplier_name,
+                b.batch_number,
+                b.expiry_date,
+                DATEDIFF(b.expiry_date, CURDATE()) AS days_remaining,
+                b.received_quantity,
+                b.available_quantity,
+                b.purchase_price AS unit_cost_lkr,
+                ROUND(b.available_quantity * b.purchase_price, 2) AS stock_cost_at_risk_lkr,
+                b.is_active
+            FROM medicine_batches b
+            INNER JOIN medicines m ON m.medicine_id = b.medicine_id
+            INNER JOIN suppliers s ON s.supplier_id = b.supplier_id
+            WHERE m.is_active = 1
+              AND b.is_active = 1
+              AND b.available_quantity > 0
+              AND b.expiry_date > CURDATE()
+              AND b.expiry_date <= DATE_ADD(CURDATE(), INTERVAL @withinDays DAY)
+              AND (
+                  @searchPattern IS NULL
+                  OR b.batch_number LIKE @searchPattern
+                  OR m.medicine_code LIKE @searchPattern
+                  OR m.generic_name LIKE @searchPattern
+                  OR m.brand_name LIKE @searchPattern
+                  OR s.supplier_name LIKE @searchPattern
+              )
+            ORDER BY b.expiry_date ASC, b.batch_id ASC;
+            """;
+
+        return await ExecuteBatchExpiryAlertQueryAsync(sql, searchTerm, clampedDays, cancellationToken).ConfigureAwait(false);
+    }
+
+    public Task<IReadOnlyList<StockLevelAlertItem>> GetLowStockMedicinesAsync(
+        string? searchTerm = null,
+        uint? categoryId = null,
+        CancellationToken cancellationToken = default)
+    {
+        return QueryStockLevelAlertsAsync(
+            havingClause: "HAVING sellable_quantity > 0 AND sellable_quantity <= m.reorder_level",
+            orderByClause: "ORDER BY shortage_below_reorder DESC, m.medicine_code ASC",
+            searchTerm: searchTerm,
+            categoryId: categoryId,
+            cancellationToken: cancellationToken);
+    }
+
+    public Task<IReadOnlyList<StockLevelAlertItem>> GetOutOfStockMedicinesAsync(
+        string? searchTerm = null,
+        uint? categoryId = null,
+        CancellationToken cancellationToken = default)
+    {
+        return QueryStockLevelAlertsAsync(
+            havingClause: "HAVING sellable_quantity <= 0",
+            orderByClause: "ORDER BY m.reorder_level DESC, m.medicine_code ASC",
+            searchTerm: searchTerm,
+            categoryId: categoryId,
+            cancellationToken: cancellationToken);
+    }
+
+    private async Task<IReadOnlyList<BatchExpiryAlertItem>> ExecuteBatchExpiryAlertQueryAsync(
+        string sql,
+        string? searchTerm,
+        int? withinDays,
+        CancellationToken cancellationToken)
+    {
+        string? searchPattern = string.IsNullOrWhiteSpace(searchTerm) ? null : $"%{searchTerm.Trim()}%";
+        List<BatchExpiryAlertItem> items = new();
+
+        await using MySqlConnection connection = await _databaseConnection
+            .OpenConnectionAsync(cancellationToken)
+            .ConfigureAwait(false);
+        await using MySqlCommand command = new(sql, connection);
+        command.Parameters.AddWithValue("@searchPattern", searchPattern is null ? DBNull.Value : searchPattern);
+        if (withinDays.HasValue)
+        {
+            command.Parameters.AddWithValue("@withinDays", withinDays.Value);
+        }
+
+        await using MySqlDataReader reader = await command
+            .ExecuteReaderAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            items.Add(new BatchExpiryAlertItem(
+                BatchId: reader.GetUInt32("batch_id"),
+                MedicineId: reader.GetUInt32("medicine_id"),
+                MedicineCode: reader.GetString("medicine_code"),
+                GenericName: reader.GetString("generic_name"),
+                BrandName: reader.GetString("brand_name"),
+                DosageStrength: reader.GetString("dosage_strength"),
+                SupplierName: reader.GetString("supplier_name"),
+                BatchNumber: reader.GetString("batch_number"),
+                ExpiryDate: DateOnly.FromDateTime(reader.GetDateTime("expiry_date")),
+                DaysRemaining: Convert.ToInt32(reader.GetValue(reader.GetOrdinal("days_remaining"))),
+                ReceivedQuantity: reader.GetInt32("received_quantity"),
+                AvailableQuantity: reader.GetInt32("available_quantity"),
+                UnitCostLkr: reader.GetDecimal("unit_cost_lkr"),
+                StockCostAtRiskLkr: reader.GetDecimal("stock_cost_at_risk_lkr"),
+                IsActive: reader.GetBoolean("is_active")));
+        }
+
+        return items;
+    }
+
+    private async Task<IReadOnlyList<StockLevelAlertItem>> QueryStockLevelAlertsAsync(
+        string havingClause,
+        string orderByClause,
+        string? searchTerm,
+        uint? categoryId,
+        CancellationToken cancellationToken)
+    {
+        string sql = $"""
+            SELECT
+                m.medicine_id,
+                m.medicine_code,
+                m.generic_name,
+                m.brand_name,
+                m.category_id,
+                c.category_name,
+                m.dosage_strength,
+                m.unit_of_measure,
+                m.reorder_level,
+                COALESCE(SUM(CASE
+                    WHEN b.is_active = 1 AND b.expiry_date > CURDATE() THEN b.available_quantity
+                    ELSE 0
+                END), 0) AS sellable_quantity,
+                COALESCE(SUM(b.available_quantity), 0) AS total_physical_quantity,
+                COALESCE(SUM(CASE
+                    WHEN b.is_active = 1 AND b.expiry_date <= CURDATE() THEN b.available_quantity
+                    ELSE 0
+                END), 0) AS expired_quantity,
+                COALESCE(SUM(CASE
+                    WHEN b.is_active = 0 THEN b.available_quantity
+                    ELSE 0
+                END), 0) AS inactive_batch_quantity,
+                GREATEST(0, CAST(m.reorder_level AS SIGNED) - COALESCE(SUM(CASE
+                    WHEN b.is_active = 1 AND b.expiry_date > CURDATE() THEN b.available_quantity
+                    ELSE 0
+                END), 0)) AS shortage_below_reorder
+            FROM medicines m
+            INNER JOIN medicine_categories c ON c.category_id = m.category_id
+            LEFT JOIN medicine_batches b ON b.medicine_id = m.medicine_id
+            WHERE m.is_active = 1
+              AND (@categoryId IS NULL OR m.category_id = @categoryId)
+              AND (
+                  @searchPattern IS NULL
+                  OR m.medicine_code LIKE @searchPattern
+                  OR m.generic_name LIKE @searchPattern
+                  OR m.brand_name LIKE @searchPattern
+                  OR c.category_name LIKE @searchPattern
+              )
+            GROUP BY
+                m.medicine_id,
+                m.medicine_code,
+                m.generic_name,
+                m.brand_name,
+                m.category_id,
+                c.category_name,
+                m.dosage_strength,
+                m.unit_of_measure,
+                m.reorder_level
+            {havingClause}
+            {orderByClause};
+            """;
+
+        string? searchPattern = string.IsNullOrWhiteSpace(searchTerm) ? null : $"%{searchTerm.Trim()}%";
+        List<StockLevelAlertItem> items = new();
+
+        await using MySqlConnection connection = await _databaseConnection
+            .OpenConnectionAsync(cancellationToken)
+            .ConfigureAwait(false);
+        await using MySqlCommand command = new(sql, connection);
+        command.Parameters.AddWithValue("@categoryId", categoryId.HasValue ? categoryId.Value : DBNull.Value);
+        command.Parameters.AddWithValue("@searchPattern", searchPattern is null ? DBNull.Value : searchPattern);
+
+        await using MySqlDataReader reader = await command
+            .ExecuteReaderAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            items.Add(new StockLevelAlertItem(
+                MedicineId: reader.GetUInt32("medicine_id"),
+                MedicineCode: reader.GetString("medicine_code"),
+                GenericName: reader.GetString("generic_name"),
+                BrandName: reader.GetString("brand_name"),
+                CategoryId: reader.GetUInt32("category_id"),
+                CategoryName: reader.GetString("category_name"),
+                DosageStrength: reader.GetString("dosage_strength"),
+                UnitOfMeasure: reader.GetString("unit_of_measure"),
+                ReorderLevel: reader.GetUInt32("reorder_level"),
+                SellableQuantity: Convert.ToInt32(reader.GetValue(reader.GetOrdinal("sellable_quantity"))),
+                TotalPhysicalQuantity: Convert.ToInt32(reader.GetValue(reader.GetOrdinal("total_physical_quantity"))),
+                ExpiredQuantity: Convert.ToInt32(reader.GetValue(reader.GetOrdinal("expired_quantity"))),
+                InactiveBatchQuantity: Convert.ToInt32(reader.GetValue(reader.GetOrdinal("inactive_batch_quantity"))),
+                ShortageBelowReorder: Convert.ToInt32(reader.GetValue(reader.GetOrdinal("shortage_below_reorder")))));
+        }
+
+        return items;
+    }
+
     public async Task<IReadOnlyList<InventoryValuationItem>> GetInventoryValuationByCategoryAsync(CancellationToken cancellationToken = default)
     {
         const string sql = """
