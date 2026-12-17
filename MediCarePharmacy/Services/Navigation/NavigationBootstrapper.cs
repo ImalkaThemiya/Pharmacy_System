@@ -1,4 +1,7 @@
+using MediCarePharmacy.Data;
+using MediCarePharmacy.Services.Admin;
 using MediCarePharmacy.Services.Auth;
+using MediCarePharmacy.Services.Common;
 using MediCarePharmacy.ViewModels.Admin;
 using MediCarePharmacy.ViewModels.Dashboard;
 using MediCarePharmacy.ViewModels.Inventory;
@@ -37,7 +40,13 @@ public static class NavigationBootstrapper
         navigationService.Register(NavigationKey.Reports, () => new ReportsViewModel());
 
         // Member 1 — Authentication, User Management, Administration & Settings
-        navigationService.Register(NavigationKey.Users, () => new UsersViewModel());
+        IUserManagementService userManagementService = new UserManagementService(new DatabaseConnection(), authorizationService);
+        IDialogService dialogService = new DialogService();
+        IUserDialogService userDialogService = new UserDialogService(userManagementService);
+
+        navigationService.Register(
+            NavigationKey.Users,
+            () => new UsersViewModel(userManagementService, authorizationService, dialogService, userDialogService));
         navigationService.Register(NavigationKey.Settings, () => new SettingsViewModel());
 
         // Member 2 — Medicines, Categories, Inventory, Batches, Expiry & Alerts

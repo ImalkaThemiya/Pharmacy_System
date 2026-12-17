@@ -1,5 +1,3 @@
-using System.Net.Mail;
-using System.Text.RegularExpressions;
 using MediCarePharmacy.Data;
 using MediCarePharmacy.Models;
 using MediCarePharmacy.Repositories.Admin;
@@ -12,13 +10,13 @@ namespace MediCarePharmacy.Services.Auth;
 /// Locks the active <c>Administrator</c> role row inside a MySQL transaction and rechecks
 /// whether <c>users</c> is empty before creating the single initial administrator account.
 /// </summary>
-public sealed partial class AdministratorSetupService : IAdministratorSetupService
+public sealed class AdministratorSetupService : IAdministratorSetupService
 {
-    public const int MaxFullNameLength = 120;
-    public const int MinUsernameLength = 3;
-    public const int MaxUsernameLength = 50;
-    public const int MaxEmailLength = 150;
-    public const int MaxPhoneLength = 25;
+    public const int MaxFullNameLength = UserInputValidator.MaxFullNameLength;
+    public const int MinUsernameLength = UserInputValidator.MinUsernameLength;
+    public const int MaxUsernameLength = UserInputValidator.MaxUsernameLength;
+    public const int MaxEmailLength = UserInputValidator.MaxEmailLength;
+    public const int MaxPhoneLength = UserInputValidator.MaxPhoneLength;
 
     private readonly IProvisioningStore _provisioningStore;
     private readonly IPasswordHasher _passwordHasher;
@@ -62,62 +60,14 @@ public sealed partial class AdministratorSetupService : IAdministratorSetupServi
         ArgumentNullException.ThrowIfNull(request);
 
         Dictionary<string, string> errors = new(StringComparer.Ordinal);
-
-        string trimmedFullName = request.FullName?.Trim() ?? string.Empty;
-        if (string.IsNullOrWhiteSpace(trimmedFullName))
-        {
-            errors[nameof(AdministratorSetupRequest.FullName)] = "Full name is required.";
-        }
-        else if (trimmedFullName.Length > MaxFullNameLength)
-        {
-            errors[nameof(AdministratorSetupRequest.FullName)] =
-                $"Full name must not exceed {MaxFullNameLength} characters.";
-        }
+        UserInputValidator.ValidateProfileFields(
+            request.FullName,
+            request.Username,
+            request.Email,
+            request.Phone,
+            errors);
 
         string trimmedUsername = request.Username?.Trim() ?? string.Empty;
-        if (string.IsNullOrWhiteSpace(trimmedUsername))
-        {
-            errors[nameof(AdministratorSetupRequest.Username)] = "Username is required.";
-        }
-        else if (trimmedUsername.Length < MinUsernameLength || trimmedUsername.Length > MaxUsernameLength)
-        {
-            errors[nameof(AdministratorSetupRequest.Username)] =
-                $"Username must be between {MinUsernameLength} and {MaxUsernameLength} characters.";
-        }
-        else if (!UsernamePattern().IsMatch(trimmedUsername))
-        {
-            errors[nameof(AdministratorSetupRequest.Username)] =
-                "Username must start with a letter or digit and contain only letters, digits, '.', '_', or '-'.";
-        }
-
-        string? trimmedEmail = NormalizeOptional(request.Email);
-        if (trimmedEmail is not null)
-        {
-            if (trimmedEmail.Length > MaxEmailLength)
-            {
-                errors[nameof(AdministratorSetupRequest.Email)] =
-                    $"Email address must not exceed {MaxEmailLength} characters.";
-            }
-            else if (!IsValidEmail(trimmedEmail))
-            {
-                errors[nameof(AdministratorSetupRequest.Email)] = "Enter a valid email address.";
-            }
-        }
-
-        string? trimmedPhone = NormalizeOptional(request.Phone);
-        if (trimmedPhone is not null)
-        {
-            if (trimmedPhone.Length > MaxPhoneLength)
-            {
-                errors[nameof(AdministratorSetupRequest.Phone)] =
-                    $"Phone number must not exceed {MaxPhoneLength} characters.";
-            }
-            else if (!IsValidPhone(trimmedPhone))
-            {
-                errors[nameof(AdministratorSetupRequest.Phone)] =
-                    "Phone number must contain 7 to 25 valid phone characters (digits, spaces, +, -, parentheses).";
-            }
-        }
 
         PasswordValidationResult passwordValidation = _passwordValidator.ValidatePasswordWithConfirmation(
             request.Password,
@@ -172,8 +122,8 @@ public sealed partial class AdministratorSetupService : IAdministratorSetupServi
 
         string normalizedFullName = request.FullName.Trim();
         string normalizedUsername = request.Username.Trim();
-        string? normalizedEmail = NormalizeOptional(request.Email);
-        string? normalizedPhone = NormalizeOptional(request.Phone);
+        string? normalizedEmail = UserInputValidator.NormalizeOptional(request.Email);
+        string? normalizedPhone = UserInputValidator.NormalizeOptional(request.Phone);
 
         return await _provisioningStore.ExecuteAtomicProvisioningAsync(async scope =>
         {
@@ -258,45 +208,4 @@ public sealed partial class AdministratorSetupService : IAdministratorSetupServi
         }, cancellationToken).ConfigureAwait(false);
     }
 
-    private static string? NormalizeOptional(string? value) =>
-        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
-
-    private static bool IsValidEmail(string email)
-    {
-        if (email.Any(char.IsWhiteSpace))
-        {
-            return false;
-        }
-
-        if (!MailAddress.TryCreate(email, out MailAddress? parsed))
-        {
-            return false;
-        }
-
-        int atIndex = parsed.Address.IndexOf('@');
-        if (atIndex <= 0 || atIndex >= parsed.Address.Length - 1)
-        {
-            return false;
-        }
-
-        string domainPart = parsed.Address[(atIndex + 1)..];
-        return domainPart.Contains('.') && !domainPart.StartsWith('.') && !domainPart.EndsWith('.');
-    }
-
-    private static bool IsValidPhone(string phone)
-    {
-        if (!PhoneAllowedCharsPattern().IsMatch(phone))
-        {
-            return false;
-        }
-
-        int digitCount = phone.Count(char.IsDigit);
-        return digitCount >= 7;
-    }
-
-    [GeneratedRegex("^[A-Za-z0-9][A-Za-z0-9._-]{2,49}$")]
-    private static partial Regex UsernamePattern();
-
-    [GeneratedRegex("^[0-9+\\-()\\s]+$")]
-    private static partial Regex PhoneAllowedCharsPattern();
 }

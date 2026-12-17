@@ -2,10 +2,12 @@ using System.Reflection;
 using MediCarePharmacy.Models;
 using MediCarePharmacy.Repositories.Admin;
 using MediCarePharmacy.Repositories.Auth;
+using MediCarePharmacy.Services.Admin;
 using MediCarePharmacy.Services.Auth;
 using MediCarePharmacy.Services.Common;
 using MediCarePharmacy.Services.Navigation;
 using MediCarePharmacy.ViewModels;
+using MediCarePharmacy.ViewModels.Admin;
 using MediCarePharmacy.ViewModels.Auth;
 using MediCarePharmacy.ViewModels.Dashboard;
 using MySqlConnector;
@@ -753,6 +755,246 @@ internal static class Program
 
                 shell.Detach();
                 return Task.CompletedTask;
+            }),
+            ("UserManagement_LoadSearchFilterAndSummaryStatistics", async () =>
+            {
+                FakeUserManagementStore store = CreateSeededUserStore();
+                SessionService session = new();
+                ((ISessionInitializer)session).InitializeSession(CreateActiveUser(1, 1, SystemRoleNames.Administrator), DateTime.UtcNow);
+                AuthorizationService auth = new(session, session, new FakeAccountStatusRevalidator());
+                UserManagementService service = new(store, auth, new PasswordHasher(100_000), new PasswordValidator());
+
+                UserListResult allResult = await service.LoadUsersAsync();
+                AssertTrue(allResult.IsSuccess && allResult.Users.Count == 4, "Should load all 4 seeded users.");
+                AssertTrue(allResult.Summary.TotalUsers == 4 && allResult.Summary.ActiveUsers == 3 && allResult.Summary.InactiveUsers == 1 && allResult.Summary.AdministratorCount == 2,
+                    "Summary counts must match real stored users.");
+
+                UserListResult searchResult = await service.LoadUsersAsync(new UserSearchFilter { SearchText = "pharmacist_one" });
+                AssertTrue(searchResult.IsSuccess && searchResult.Users.Count == 1 && searchResult.Users[0].Username == "pharmacist_one",
+                    "Search must filter by username.");
+                AssertTrue(searchResult.Summary.TotalUsers == 4, "Summary statistics must remain consistent across filtered views.");
+
+                UserListResult roleFilter = await service.LoadUsersAsync(new UserSearchFilter { RoleId = 3, IsActive = false });
+                AssertTrue(roleFilter.IsSuccess && roleFilter.Users.Count == 1 && !roleFilter.Users[0].IsActive,
+                    "Role + status filter must match inactive cashier.");
+            }),
+            ("UserManagement_CreateEditDetailsAndDuplicateValidation", async () =>
+            {
+                FakeUserManagementStore store = CreateSeededUserStore();
+                SessionService session = new();
+                ((ISessionInitializer)session).InitializeSession(CreateActiveUser(1, 1, SystemRoleNames.Administrator), DateTime.UtcNow);
+                AuthorizationService auth = new(session, session, new FakeAccountStatusRevalidator());
+                PasswordHasher hasher = new(100_000);
+                UserManagementService service = new(store, auth, hasher, new PasswordValidator());
+
+                // Duplicate username rejected
+                UserOperationResult dupUser = await service.CreateUserAsync(new CreateUserRequest
+                {
+                    FullName = "Duplicate User",
+                    Username = "admin_one",
+                    Email = "unique@medicare.example",
+                    RoleId = 3,
+                    Password = "Strong-Passphrase!2026",
+                    ConfirmPassword = "Strong-Passphrase!2026"
+                });
+                AssertTrue(!dupUser.IsSuccess && dupUser.FailureReason == UserOperationFailureReason.DuplicateUsername,
+                    "Duplicate username must be rejected.");
+
+                // Duplicate email rejected
+                UserOperationResult dupEmail = await service.CreateUserAsync(new CreateUserRequest
+                {
+                    FullName = "Duplicate Email",
+                    Username = "brand_new_user",
+                    Email = "admin1@medicare.example",
+                    RoleId = 3,
+                    Password = "Strong-Passphrase!2026",
+                    ConfirmPassword = "Strong-Passphrase!2026"
+                });
+                AssertTrue(!dupEmail.IsSuccess && dupEmail.FailureReason == UserOperationFailureReason.DuplicateEmail,
+                    "Duplicate email must be rejected.");
+
+                // Weak password rejected
+                UserOperationResult weakPass = await service.CreateUserAsync(new CreateUserRequest
+                {
+                    FullName = "Weak Password",
+                    Username = "new_cashier_1",
+                    RoleId = 3,
+                    Password = "password123456",
+                    ConfirmPassword = "password123456"
+                });
+                AssertTrue(!weakPass.IsSuccess && weakPass.FailureReason == UserOperationFailureReason.ValidationFailed,
+                    "Weak password must be rejected.");
+
+                // Successful creation with PBKDF2 hash
+                UserOperationResult created = await service.CreateUserAsync(new CreateUserRequest
+                {
+                    FullName = "Ruwan Silva",
+                    Username = "ruwan_cashier",
+                    Email = "ruwan@medicare.example",
+                    Phone = "077-123-4567",
+                    RoleId = 3,
+                    Password = "Strong-Passphrase!2026",
+                    ConfirmPassword = "Strong-Passphrase!2026",
+                    IsActive = true
+                });
+                AssertTrue(created.IsSuccess && created.User is not null, "Valid user creation must succeed.");
+                string? storedHash = store.GetPasswordHash(created.User!.UserId);
+                AssertTrue(!string.IsNullOrEmpty(storedHash) && hasher.VerifyPassword("Strong-Passphrase!2026", storedHash!),
+                    "Created user password must be hashed with PBKDF2-SHA256.");
+
+                // Read-only details view model exposes no password properties
+                UserDetailsViewModel detailsVm = new(created.User);
+                AssertTrue(detailsVm.Username == "ruwan_cashier" && detailsVm.StatusLabel == "Active", "Details VM must map safe user fields.");
+                AssertTrue(typeof(UserDetailsViewModel).GetProperty("Password") is null && typeof(UserDetailsViewModel).GetProperty("PasswordHash") is null,
+                    "UserDetailsViewModel must never expose password properties.");
+
+                // Edit user updates permitted fields without touching password hash
+                UserOperationResult edited = await service.UpdateUserAsync(new EditUserRequest
+                {
+                    UserId = created.User.UserId,
+                    FullName = "Ruwan Kumara Silva",
+                    Username = "ruwan_pharm",
+                    Email = "ruwan.silva@medicare.example",
+                    Phone = "011-987-6543",
+                    RoleId = 2,
+                    IsActive = true
+                });
+                AssertTrue(edited.IsSuccess && edited.User!.RoleName == SystemRoleNames.Pharmacist && edited.User.Username == "ruwan_pharm",
+                    "Edit user must update full name, username, email, phone, and role.");
+                AssertTrue(string.Equals(store.GetPasswordHash(created.User.UserId), storedHash, StringComparison.Ordinal),
+                    "Edit user must never alter existing password hash.");
+            }),
+            ("UserManagement_PreventsSelfDeactivationSelfDemotionAndLastAdminRemoval", async () =>
+            {
+                FakeUserManagementStore store = CreateSeededUserStore();
+                SessionService session = new();
+                ((ISessionInitializer)session).InitializeSession(CreateActiveUser(1, 1, SystemRoleNames.Administrator), DateTime.UtcNow);
+                AuthorizationService auth = new(session, session, new FakeAccountStatusRevalidator());
+                UserManagementService service = new(store, auth, new PasswordHasher(100_000), new PasswordValidator());
+
+                // Self-deactivation prevented
+                UserOperationResult selfDeactivate = await service.SetUserActiveStatusAsync(1, isActive: false);
+                AssertTrue(!selfDeactivate.IsSuccess && selfDeactivate.FailureReason == UserOperationFailureReason.SelfActionForbidden,
+                    "Administrator must not deactivate own account.");
+
+                // Self-demotion prevented
+                UserOperationResult selfDemote = await service.UpdateUserAsync(new EditUserRequest
+                {
+                    UserId = 1,
+                    FullName = "Admin One",
+                    Username = "admin_one",
+                    Email = "admin1@medicare.example",
+                    RoleId = 2,
+                    IsActive = true
+                });
+                AssertTrue(!selfDemote.IsSuccess && selfDemote.FailureReason == UserOperationFailureReason.SelfActionForbidden,
+                    "Administrator must not demote own account.");
+
+                // Deactivate second administrator (admin 2) -> allowed because admin 1 remains active
+                UserOperationResult deactivateAdmin2 = await service.SetUserActiveStatusAsync(2, isActive: false);
+                AssertTrue(deactivateAdmin2.IsSuccess && !deactivateAdmin2.User!.IsActive,
+                    "Deactivating second administrator when another remains active should succeed.");
+
+                // Reactivate admin 2 -> allowed
+                UserOperationResult reactivateAdmin2 = await service.SetUserActiveStatusAsync(2, isActive: true);
+                AssertTrue(reactivateAdmin2.IsSuccess && reactivateAdmin2.User!.IsActive,
+                    "Reactivating inactive administrator should succeed.");
+
+                // Now log in as admin 2, deactivate admin 1, then verify admin 2 cannot be deactivated/demoted by a third admin?
+                // Test with admin 3 attempting to deactivate/demote admin 1 after admin 2 is deactivated:
+                await service.SetUserActiveStatusAsync(2, isActive: false);
+                // Switch session to a temporary external actor ID=99 (still active Admin in revalidator) to test last-admin guard on user 1
+                ((ISessionInitializer)session).InitializeSession(CreateActiveUser(99, 1, SystemRoleNames.Administrator), DateTime.UtcNow);
+
+                UserOperationResult lastAdminDeactivate = await service.SetUserActiveStatusAsync(1, isActive: false);
+                AssertTrue(!lastAdminDeactivate.IsSuccess && lastAdminDeactivate.FailureReason == UserOperationFailureReason.LastAdministratorProtected,
+                    "Last active Administrator must be protected from deactivation.");
+
+                UserOperationResult lastAdminDemote = await service.UpdateUserAsync(new EditUserRequest
+                {
+                    UserId = 1,
+                    FullName = "Admin One",
+                    Username = "admin_one",
+                    Email = "admin1@medicare.example",
+                    RoleId = 2,
+                    IsActive = true
+                });
+                AssertTrue(!lastAdminDemote.IsSuccess && lastAdminDemote.FailureReason == UserOperationFailureReason.LastAdministratorProtected,
+                    "Last active Administrator must be protected from role demotion.");
+            }),
+            ("UserManagement_ConcurrentAdminUpdatesProtectLastAdministrator", async () =>
+            {
+                FakeUserManagementStore store = CreateSeededUserStore();
+                store.SimulatedLockHoldDelay = TimeSpan.FromMilliseconds(40);
+                SessionService session = new();
+                ((ISessionInitializer)session).InitializeSession(CreateActiveUser(99, 1, SystemRoleNames.Administrator), DateTime.UtcNow);
+                AuthorizationService auth = new(session, session, new FakeAccountStatusRevalidator());
+                UserManagementService service = new(store, auth, new PasswordHasher(100_000), new PasswordValidator());
+
+                // Two active administrators exist (1 and 2); run two concurrent deactivation requests
+                Task<UserOperationResult> t1 = Task.Run(() => service.SetUserActiveStatusAsync(1, isActive: false));
+                Task<UserOperationResult> t2 = Task.Run(() => service.SetUserActiveStatusAsync(2, isActive: false));
+
+                UserOperationResult[] results = await Task.WhenAll(t1, t2);
+                AssertTrue(results.Count(r => r.IsSuccess) == 1, "Only one of the two remaining administrators may be deactivated concurrently.");
+                AssertTrue(results.Count(r => r.FailureReason == UserOperationFailureReason.LastAdministratorProtected) == 1,
+                    "Second concurrent request must be blocked by LastAdministratorProtected.");
+            }),
+            ("UserManagement_RejectsUnauthorizedAccessAndHandlesDatabaseFailure", async () =>
+            {
+                FakeUserManagementStore store = CreateSeededUserStore();
+                SessionService session = new();
+                AuthorizationService auth = new(session, session, new FakeAccountStatusRevalidator());
+                UserManagementService service = new(store, auth, new PasswordHasher(100_000), new PasswordValidator());
+
+                // Unauthenticated rejected
+                UserListResult unauthList = await service.LoadUsersAsync();
+                AssertTrue(!unauthList.IsSuccess && unauthList.FailureReason == UserOperationFailureReason.Unauthorized,
+                    "Unauthenticated user listing must be rejected.");
+
+                // Pharmacist rejected
+                ((ISessionInitializer)session).InitializeSession(CreateActiveUser(3, 2, SystemRoleNames.Pharmacist), DateTime.UtcNow);
+                UserOperationResult pharmCreate = await service.CreateUserAsync(new CreateUserRequest
+                {
+                    FullName = "Unauthorized",
+                    Username = "unauth_u",
+                    RoleId = 3,
+                    Password = "Strong-Passphrase!2026",
+                    ConfirmPassword = "Strong-Passphrase!2026"
+                });
+                AssertTrue(!pharmCreate.IsSuccess && pharmCreate.FailureReason == UserOperationFailureReason.Unauthorized,
+                    "Pharmacist must not be allowed to create users.");
+
+                // Database unavailable handled cleanly
+                ((ISessionInitializer)session).InitializeSession(CreateActiveUser(1, 1, SystemRoleNames.Administrator), DateTime.UtcNow);
+                store.SimulateDatabaseUnavailable = true;
+                UserListResult dbFail = await service.LoadUsersAsync();
+                AssertTrue(!dbFail.IsSuccess && dbFail.FailureReason == UserOperationFailureReason.DatabaseUnavailable,
+                    "Database failure must return safe DatabaseUnavailable error.");
+            }),
+            ("UsersViewModel_RefreshesTableAndSummaryAfterCreateEditAndStatusToggle", async () =>
+            {
+                FakeUserManagementStore store = CreateSeededUserStore();
+                SessionService session = new();
+                ((ISessionInitializer)session).InitializeSession(CreateActiveUser(1, 1, SystemRoleNames.Administrator), DateTime.UtcNow);
+                AuthorizationService auth = new(session, session, new FakeAccountStatusRevalidator());
+                UserManagementService service = new(store, auth, new PasswordHasher(100_000), new PasswordValidator());
+                FakeDialogService dialogs = new() { ConfirmResult = true };
+                FakeUserDialogService userDialogs = new(service);
+
+                UsersViewModel vm = new(service, auth, dialogs, userDialogs);
+                await vm.InitializeAsync();
+                AssertTrue(vm.Users.Count == 4 && vm.TotalUsersCount == 4 && vm.AdministratorCount == 2,
+                    "Initial load should populate 4 users and accurate summary statistics.");
+
+                // Add user via dialog -> refreshes table & summary
+                await ExecuteAsyncCommand(vm, vm.AddUserCommand);
+                AssertTrue(vm.TotalUsersCount == 5 && vm.ActiveUsersCount == 4, "Adding user should refresh summary counts.");
+
+                // Deactivate user 3 via row command -> refreshes table & summary
+                User pharmacist = vm.Users.First(u => u.UserId == 3);
+                await ExecuteAsyncCommand(vm, vm.DeactivateUserCommand, pharmacist);
+                AssertTrue(vm.ActiveUsersCount == 3 && vm.InactiveUsersCount == 2, "Deactivating user should refresh active/inactive counts.");
             })
         ];
 
@@ -895,6 +1137,9 @@ internal static class Program
             _roles.TryGetValue(roleId, out Role? role);
             return Task.FromResult(role);
         }
+
+        public Task<Role?> GetByIdForUpdateAsync(MySqlConnection connection, MySqlTransaction? transaction, uint roleId, CancellationToken cancellationToken = default) =>
+            GetByIdAsync(roleId, cancellationToken);
 
         public Task<Role?> GetByNameAsync(string roleName, CancellationToken cancellationToken = default) =>
             Task.FromResult(_roles.Values.FirstOrDefault(r => string.Equals(r.RoleName, roleName, StringComparison.OrdinalIgnoreCase)));
@@ -1132,9 +1377,12 @@ internal static class Program
         public void Advance(TimeSpan delta) => _utcNow = _utcNow.Add(delta);
     }
 
-    private static async Task ExecuteAsyncCommand(BaseViewModel viewModel, System.Windows.Input.ICommand command)
+    private static async Task ExecuteAsyncCommand(
+        BaseViewModel viewModel,
+        System.Windows.Input.ICommand command,
+        object? parameter = null)
     {
-        command.Execute(null);
+        command.Execute(parameter);
         DateTime deadline = DateTime.UtcNow.AddSeconds(10);
         await Task.Delay(50).ConfigureAwait(false);
         while (viewModel.IsBusy && DateTime.UtcNow < deadline)
@@ -1240,9 +1488,287 @@ internal static class Program
     {
         public int AccessDeniedCallCount { get; private set; }
 
+        public bool ConfirmResult { get; set; }
+
         public bool Confirm(string title, string message, string confirmText = "Confirm", string cancelText = "Cancel", bool isDestructive = false) =>
-            false;
+            ConfirmResult;
 
         public void ShowAccessDenied(string? message = null) => AccessDeniedCallCount++;
+    }
+
+    private static FakeUserManagementStore CreateSeededUserStore()
+    {
+        FakeUserManagementStore store = new();
+        Role adminRole = CreateRole(1, SystemRoleNames.Administrator, true);
+        Role pharmRole = CreateRole(2, SystemRoleNames.Pharmacist, true);
+        Role cashRole = CreateRole(3, SystemRoleNames.Cashier, true);
+        store.SeedRole(adminRole);
+        store.SeedRole(pharmRole);
+        store.SeedRole(cashRole);
+
+        store.SeedUser(1, adminRole, "admin_one", "Admin One", "admin1@medicare.example", "011-111-1111", true);
+        store.SeedUser(2, adminRole, "admin_two", "Admin Two", "admin2@medicare.example", "011-222-2222", true);
+        store.SeedUser(3, pharmRole, "pharmacist_one", "Pharmacist One", "pharm1@medicare.example", "011-333-3333", true);
+        store.SeedUser(4, cashRole, "cashier_inactive", "Cashier Inactive", "cash4@medicare.example", "011-444-4444", false);
+        return store;
+    }
+
+    private sealed class FakeUserDialogService : IUserDialogService
+    {
+        private readonly IUserManagementService _service;
+
+        public FakeUserDialogService(IUserManagementService service)
+        {
+            _service = service;
+        }
+
+        public User? ShowAddUserDialog(IReadOnlyList<Role> activeRoles)
+        {
+            UserOperationResult created = _service.CreateUserAsync(new CreateUserRequest
+            {
+                FullName = "Dialog Created Cashier",
+                Username = "dialog_cashier",
+                Email = "dialog.cashier@medicare.example",
+                RoleId = activeRoles.First(r => r.RoleName == SystemRoleNames.Cashier).RoleId,
+                Password = "Dialog-Passphrase!2026",
+                ConfirmPassword = "Dialog-Passphrase!2026",
+                IsActive = true
+            }).GetAwaiter().GetResult();
+            return created.User;
+        }
+
+        public User? ShowEditUserDialog(User user, IReadOnlyList<Role> activeRoles) => user;
+
+        public void ShowUserDetailsDialog(User user) { }
+    }
+
+    private sealed class FakeUserManagementStore : IUserManagementStore
+    {
+        private readonly SemaphoreSlim _txLock = new(1, 1);
+        private readonly Dictionary<uint, Role> _roles = [];
+        private readonly Dictionary<uint, UserAuthRecord> _users = [];
+        private uint _nextId = 10;
+
+        public bool SimulateDatabaseUnavailable { get; set; }
+
+        public TimeSpan SimulatedLockHoldDelay { get; set; } = TimeSpan.Zero;
+
+        public void SeedRole(Role role) => _roles[role.RoleId] = role;
+
+        public void SeedUser(uint id, Role role, string username, string fullName, string email, string phone, bool isActive)
+        {
+            _users[id] = new UserAuthRecord
+            {
+                UserId = id,
+                RoleId = role.RoleId,
+                RoleName = role.RoleName,
+                IsRoleActive = role.IsActive,
+                Username = username,
+                PasswordHash = "PBKDF2-SHA256$v1$100000$AAAA$BBBB",
+                FullName = fullName,
+                Email = email,
+                Phone = phone,
+                IsActive = isActive,
+                CreatedAt = DateTime.UtcNow,
+                UpdatedAt = DateTime.UtcNow
+            };
+        }
+
+        public string? GetPasswordHash(uint userId) =>
+            _users.TryGetValue(userId, out UserAuthRecord? record) ? record.PasswordHash : null;
+
+        public Task<IReadOnlyList<User>> SearchUsersAsync(UserSearchFilter filter, CancellationToken cancellationToken = default)
+        {
+            if (SimulateDatabaseUnavailable)
+            {
+                throw new InvalidOperationException("Simulated MySQL connectivity failure.");
+            }
+
+            IEnumerable<User> query = _users.Values.Select(u => u.ToSafeUser());
+            if (!string.IsNullOrWhiteSpace(filter.SearchText))
+            {
+                string term = filter.SearchText.Trim();
+                query = query.Where(u =>
+                    u.Username.Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || u.FullName.Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || (u.Email?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false)
+                    || (u.Phone?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false));
+            }
+
+            if (filter.RoleId.HasValue)
+            {
+                query = query.Where(u => u.RoleId == filter.RoleId.Value);
+            }
+
+            if (filter.IsActive.HasValue)
+            {
+                query = query.Where(u => u.IsActive == filter.IsActive.Value);
+            }
+
+            return Task.FromResult<IReadOnlyList<User>>(query.OrderBy(u => u.FullName).ToList());
+        }
+
+        public Task<IReadOnlyList<Role>> GetActiveRolesAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<Role>>(_roles.Values.Where(r => r.IsActive).ToList());
+
+        public Task<User?> GetUserByIdAsync(uint userId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(_users.TryGetValue(userId, out UserAuthRecord? record) ? record.ToSafeUser() : null);
+
+        public async Task<UserOperationResult> ExecuteAtomicOperationAsync(
+            Func<IUserManagementTransactionScope, Task<UserOperationResult>> work,
+            CancellationToken cancellationToken = default)
+        {
+            if (SimulateDatabaseUnavailable)
+            {
+                return UserOperationResult.Failed(UserOperationFailureReason.DatabaseUnavailable, "Simulated database unavailable.");
+            }
+
+            await _txLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                if (SimulatedLockHoldDelay > TimeSpan.Zero)
+                {
+                    await Task.Delay(SimulatedLockHoldDelay, cancellationToken).ConfigureAwait(false);
+                }
+
+                await using FakeTxScope scope = new(this);
+                return await work(scope).ConfigureAwait(false);
+            }
+            finally
+            {
+                _txLock.Release();
+            }
+        }
+
+        private sealed class FakeTxScope : IUserManagementTransactionScope
+        {
+            private readonly FakeUserManagementStore _owner;
+            private readonly Dictionary<uint, UserAuthRecord> _workingUsers;
+
+            public FakeTxScope(FakeUserManagementStore owner)
+            {
+                _owner = owner;
+                _workingUsers = new Dictionary<uint, UserAuthRecord>(owner._users);
+            }
+
+            public Task<IReadOnlyList<uint>> LockActiveAdministratorIdsAsync(CancellationToken cancellationToken = default)
+            {
+                List<uint> ids = _workingUsers.Values
+                    .Where(u => u.IsActive && u.IsRoleActive && u.RoleName == SystemRoleNames.Administrator)
+                    .Select(u => u.UserId)
+                    .ToList();
+                return Task.FromResult<IReadOnlyList<uint>>(ids);
+            }
+
+            public Task<User?> LockUserByIdAsync(uint userId, CancellationToken cancellationToken = default) =>
+                GetUserByIdAsync(userId, cancellationToken);
+
+            public Task<Role?> LockRoleByIdAsync(uint roleId, CancellationToken cancellationToken = default) =>
+                Task.FromResult(_owner._roles.TryGetValue(roleId, out Role? role) ? role : null);
+
+            public Task<bool> UsernameExistsAsync(string username, uint? excludeUserId = null, CancellationToken cancellationToken = default) =>
+                Task.FromResult(_workingUsers.Values.Any(u =>
+                    string.Equals(u.Username, username.Trim(), StringComparison.OrdinalIgnoreCase)
+                    && (!excludeUserId.HasValue || u.UserId != excludeUserId.Value)));
+
+            public Task<bool> EmailExistsAsync(string email, uint? excludeUserId = null, CancellationToken cancellationToken = default) =>
+                Task.FromResult(_workingUsers.Values.Any(u =>
+                    u.Email is not null
+                    && string.Equals(u.Email, email.Trim(), StringComparison.OrdinalIgnoreCase)
+                    && (!excludeUserId.HasValue || u.UserId != excludeUserId.Value)));
+
+            public Task<uint> CreateUserAsync(NewUserRecord record, CancellationToken cancellationToken = default)
+            {
+                uint id = _owner._nextId++;
+                Role role = _owner._roles[record.RoleId];
+                _workingUsers[id] = new UserAuthRecord
+                {
+                    UserId = id,
+                    RoleId = role.RoleId,
+                    RoleName = role.RoleName,
+                    IsRoleActive = role.IsActive,
+                    Username = record.Username,
+                    PasswordHash = record.PasswordHash,
+                    FullName = record.FullName,
+                    Email = record.Email,
+                    Phone = record.Phone,
+                    IsActive = record.IsActive,
+                    CreatedAt = DateTime.UtcNow,
+                    UpdatedAt = DateTime.UtcNow
+                };
+                return Task.FromResult(id);
+            }
+
+            public Task<bool> UpdateUserDetailsAsync(UpdateUserDetailsRequest request, CancellationToken cancellationToken = default)
+            {
+                if (!_workingUsers.TryGetValue(request.UserId, out UserAuthRecord? existing))
+                {
+                    return Task.FromResult(false);
+                }
+
+                Role role = _owner._roles[request.RoleId];
+                _workingUsers[request.UserId] = new UserAuthRecord
+                {
+                    UserId = existing.UserId,
+                    RoleId = role.RoleId,
+                    RoleName = role.RoleName,
+                    IsRoleActive = role.IsActive,
+                    Username = request.Username,
+                    PasswordHash = existing.PasswordHash,
+                    FullName = request.FullName,
+                    Email = request.Email,
+                    Phone = request.Phone,
+                    IsActive = request.IsActive,
+                    LastLoginAt = existing.LastLoginAt,
+                    CreatedAt = existing.CreatedAt,
+                    UpdatedAt = DateTime.UtcNow
+                };
+                return Task.FromResult(true);
+            }
+
+            public Task<bool> SetActiveStatusAsync(uint userId, bool isActive, CancellationToken cancellationToken = default)
+            {
+                if (!_workingUsers.TryGetValue(userId, out UserAuthRecord? existing))
+                {
+                    return Task.FromResult(false);
+                }
+
+                _workingUsers[userId] = new UserAuthRecord
+                {
+                    UserId = existing.UserId,
+                    RoleId = existing.RoleId,
+                    RoleName = existing.RoleName,
+                    IsRoleActive = existing.IsRoleActive,
+                    Username = existing.Username,
+                    PasswordHash = existing.PasswordHash,
+                    FullName = existing.FullName,
+                    Email = existing.Email,
+                    Phone = existing.Phone,
+                    IsActive = isActive,
+                    LastLoginAt = existing.LastLoginAt,
+                    CreatedAt = existing.CreatedAt,
+                    UpdatedAt = DateTime.UtcNow
+                };
+                return Task.FromResult(true);
+            }
+
+            public Task<User?> GetUserByIdAsync(uint userId, CancellationToken cancellationToken = default) =>
+                Task.FromResult(_workingUsers.TryGetValue(userId, out UserAuthRecord? record) ? record.ToSafeUser() : null);
+
+            public Task CommitAsync(CancellationToken cancellationToken = default)
+            {
+                _owner._users.Clear();
+                foreach (KeyValuePair<uint, UserAuthRecord> kvp in _workingUsers)
+                {
+                    _owner._users[kvp.Key] = kvp.Value;
+                }
+
+                return Task.CompletedTask;
+            }
+
+            public Task RollbackAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        }
     }
 }

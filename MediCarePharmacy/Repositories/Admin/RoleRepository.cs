@@ -53,19 +53,53 @@ internal sealed class RoleRepository : IRoleRepository
             return Task.FromResult<Role?>(null);
         }
 
-        return RepositoryExecutionHelper.ExecuteAsync(_databaseConnection, async connection =>
+        return RepositoryExecutionHelper.ExecuteAsync(
+            _databaseConnection,
+            connection => GetByIdCoreAsync(connection, null, roleId, lockForUpdate: false, cancellationToken),
+            cancellationToken);
+    }
+
+    public Task<Role?> GetByIdForUpdateAsync(
+        MySqlConnection connection,
+        MySqlTransaction? transaction,
+        uint roleId,
+        CancellationToken cancellationToken = default)
+    {
+        if (roleId == 0)
         {
-            const string sql = $"""
-                {IdentityDataMapper.SelectRoleColumns}
-                WHERE role_id = @roleId
-                LIMIT 1;
-                """;
+            return Task.FromResult<Role?>(null);
+        }
 
-            await using MySqlCommand command = new(sql, connection);
-            command.Parameters.Add("@roleId", MySqlDbType.UInt32).Value = roleId;
+        return RepositoryExecutionHelper.ExecuteOnConnectionAsync(
+            _databaseConnection,
+            connection,
+            () => GetByIdCoreAsync(connection, transaction, roleId, lockForUpdate: true, cancellationToken));
+    }
 
-            return await ReadSingleRoleAsync(command, cancellationToken).ConfigureAwait(false);
-        }, cancellationToken);
+    private static async Task<Role?> GetByIdCoreAsync(
+        MySqlConnection connection,
+        MySqlTransaction? transaction,
+        uint roleId,
+        bool lockForUpdate,
+        CancellationToken cancellationToken)
+    {
+        string sql = lockForUpdate
+            ? $"""
+              {IdentityDataMapper.SelectRoleColumns}
+              WHERE role_id = @roleId
+              LIMIT 1
+              FOR UPDATE;
+              """
+            : $"""
+              {IdentityDataMapper.SelectRoleColumns}
+              WHERE role_id = @roleId
+              LIMIT 1;
+              """;
+
+        await using MySqlCommand command = new(sql, connection, transaction);
+        command.Parameters.Add("@roleId", MySqlDbType.UInt32).Value = roleId;
+
+        return await ReadSingleRoleAsync(command, cancellationToken).ConfigureAwait(false);
     }
 
     public Task<Role?> GetByNameAsync(string roleName, CancellationToken cancellationToken = default)

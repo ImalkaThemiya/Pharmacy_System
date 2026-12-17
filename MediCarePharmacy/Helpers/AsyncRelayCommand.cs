@@ -7,11 +7,19 @@ namespace MediCarePharmacy.Helpers;
 /// </summary>
 public sealed class AsyncRelayCommand : ICommand
 {
-    private readonly Func<Task> _executeAsync;
-    private readonly Func<bool>? _canExecute;
+    private readonly Func<object?, Task> _executeAsync;
+    private readonly Predicate<object?>? _canExecute;
     private bool _isExecuting;
 
     public AsyncRelayCommand(Func<Task> executeAsync, Func<bool>? canExecute = null)
+        : this(
+            _ => executeAsync(),
+            canExecute is null ? null : _ => canExecute())
+    {
+        ArgumentNullException.ThrowIfNull(executeAsync);
+    }
+
+    public AsyncRelayCommand(Func<object?, Task> executeAsync, Predicate<object?>? canExecute = null)
     {
         _executeAsync = executeAsync ?? throw new ArgumentNullException(nameof(executeAsync));
         _canExecute = canExecute;
@@ -21,7 +29,7 @@ public sealed class AsyncRelayCommand : ICommand
 
     public bool CanExecute(object? parameter)
     {
-        return !_isExecuting && (_canExecute?.Invoke() ?? true);
+        return !_isExecuting && (_canExecute?.Invoke(parameter) ?? true);
     }
 
     public async void Execute(object? parameter)
@@ -36,7 +44,7 @@ public sealed class AsyncRelayCommand : ICommand
 
         try
         {
-            await _executeAsync();
+            await _executeAsync(parameter);
         }
         finally
         {

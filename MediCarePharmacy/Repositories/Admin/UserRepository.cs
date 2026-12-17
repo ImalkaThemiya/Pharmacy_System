@@ -28,7 +28,7 @@ internal sealed class UserRepository : IUserRepository
 
         return RepositoryExecutionHelper.ExecuteAsync(
             _databaseConnection,
-            connection => GetByIdCoreAsync(connection, null, userId, cancellationToken),
+            connection => GetByIdCoreAsync(connection, null, userId, lockForUpdate: false, cancellationToken),
             cancellationToken);
     }
 
@@ -46,7 +46,24 @@ internal sealed class UserRepository : IUserRepository
         return RepositoryExecutionHelper.ExecuteOnConnectionAsync(
             _databaseConnection,
             connection,
-            () => GetByIdCoreAsync(connection, transaction, userId, cancellationToken));
+            () => GetByIdCoreAsync(connection, transaction, userId, lockForUpdate: false, cancellationToken));
+    }
+
+    public Task<User?> GetByIdForUpdateAsync(
+        MySqlConnection connection,
+        MySqlTransaction? transaction,
+        uint userId,
+        CancellationToken cancellationToken = default)
+    {
+        if (userId == 0)
+        {
+            return Task.FromResult<User?>(null);
+        }
+
+        return RepositoryExecutionHelper.ExecuteOnConnectionAsync(
+            _databaseConnection,
+            connection,
+            () => GetByIdCoreAsync(connection, transaction, userId, lockForUpdate: true, cancellationToken));
     }
 
     public Task<IReadOnlyList<User>> GetAllAsync(CancellationToken cancellationToken = default)
@@ -118,27 +135,28 @@ internal sealed class UserRepository : IUserRepository
             return Task.FromResult(false);
         }
 
-        string normalizedUsername = username.Trim();
+        return RepositoryExecutionHelper.ExecuteAsync(
+            _databaseConnection,
+            connection => UsernameExistsCoreAsync(connection, null, username, excludeUserId, cancellationToken),
+            cancellationToken);
+    }
 
-        return RepositoryExecutionHelper.ExecuteAsync(_databaseConnection, async connection =>
+    public Task<bool> UsernameExistsAsync(
+        MySqlConnection connection,
+        MySqlTransaction? transaction,
+        string username,
+        uint? excludeUserId = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(username))
         {
-            const string sql = """
-                SELECT EXISTS(
-                    SELECT 1
-                    FROM users
-                    WHERE username = @username
-                      AND (@excludeUserId IS NULL OR user_id <> @excludeUserId)
-                );
-                """;
+            return Task.FromResult(false);
+        }
 
-            await using MySqlCommand command = new(sql, connection);
-            command.Parameters.Add("@username", MySqlDbType.VarChar, 50).Value = normalizedUsername;
-            command.Parameters.Add("@excludeUserId", MySqlDbType.UInt32).Value =
-                excludeUserId.HasValue ? excludeUserId.Value : DBNull.Value;
-
-            object? scalar = await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
-            return Convert.ToInt32(scalar) == 1;
-        }, cancellationToken);
+        return RepositoryExecutionHelper.ExecuteOnConnectionAsync(
+            _databaseConnection,
+            connection,
+            () => UsernameExistsCoreAsync(connection, transaction, username, excludeUserId, cancellationToken));
     }
 
     public Task<bool> EmailExistsAsync(
@@ -146,31 +164,33 @@ internal sealed class UserRepository : IUserRepository
         uint? excludeUserId = null,
         CancellationToken cancellationToken = default)
     {
-        string? normalizedEmail = RepositoryExecutionHelper.NormalizeOptionalText(email);
-        if (normalizedEmail is null)
+        if (string.IsNullOrWhiteSpace(email))
         {
             return Task.FromResult(false);
         }
 
-        return RepositoryExecutionHelper.ExecuteAsync(_databaseConnection, async connection =>
+        return RepositoryExecutionHelper.ExecuteAsync(
+            _databaseConnection,
+            connection => EmailExistsCoreAsync(connection, null, email, excludeUserId, cancellationToken),
+            cancellationToken);
+    }
+
+    public Task<bool> EmailExistsAsync(
+        MySqlConnection connection,
+        MySqlTransaction? transaction,
+        string email,
+        uint? excludeUserId = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(email))
         {
-            const string sql = """
-                SELECT EXISTS(
-                    SELECT 1
-                    FROM users
-                    WHERE email = @email
-                      AND (@excludeUserId IS NULL OR user_id <> @excludeUserId)
-                );
-                """;
+            return Task.FromResult(false);
+        }
 
-            await using MySqlCommand command = new(sql, connection);
-            command.Parameters.Add("@email", MySqlDbType.VarChar, 150).Value = normalizedEmail;
-            command.Parameters.Add("@excludeUserId", MySqlDbType.UInt32).Value =
-                excludeUserId.HasValue ? excludeUserId.Value : DBNull.Value;
-
-            object? scalar = await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
-            return Convert.ToInt32(scalar) == 1;
-        }, cancellationToken);
+        return RepositoryExecutionHelper.ExecuteOnConnectionAsync(
+            _databaseConnection,
+            connection,
+            () => EmailExistsCoreAsync(connection, transaction, email, excludeUserId, cancellationToken));
     }
 
     public Task<bool> AnyUsersExistAsync(CancellationToken cancellationToken = default)
@@ -348,13 +368,21 @@ internal sealed class UserRepository : IUserRepository
         MySqlConnection connection,
         MySqlTransaction? transaction,
         uint userId,
+        bool lockForUpdate,
         CancellationToken cancellationToken)
     {
-        const string sql = $"""
-            {IdentityDataMapper.SelectSafeUserColumns}
-            WHERE u.user_id = @userId
-            LIMIT 1;
-            """;
+        string sql = lockForUpdate
+            ? $"""
+              {IdentityDataMapper.SelectSafeUserColumns}
+              WHERE u.user_id = @userId
+              LIMIT 1
+              FOR UPDATE;
+              """
+            : $"""
+              {IdentityDataMapper.SelectSafeUserColumns}
+              WHERE u.user_id = @userId
+              LIMIT 1;
+              """;
 
         await using MySqlCommand command = new(sql, connection, transaction);
         command.Parameters.Add("@userId", MySqlDbType.UInt32).Value = userId;
@@ -369,6 +397,64 @@ internal sealed class UserRepository : IUserRepository
         }
 
         return IdentityDataMapper.ReadSafeUser(reader);
+    }
+
+    private static async Task<bool> UsernameExistsCoreAsync(
+        MySqlConnection connection,
+        MySqlTransaction? transaction,
+        string username,
+        uint? excludeUserId,
+        CancellationToken cancellationToken)
+    {
+        string normalizedUsername = username.Trim();
+
+        const string sql = """
+            SELECT EXISTS(
+                SELECT 1
+                FROM users
+                WHERE username = @username
+                  AND (@excludeUserId IS NULL OR user_id <> @excludeUserId)
+            );
+            """;
+
+        await using MySqlCommand command = new(sql, connection, transaction);
+        command.Parameters.Add("@username", MySqlDbType.VarChar, 50).Value = normalizedUsername;
+        command.Parameters.Add("@excludeUserId", MySqlDbType.UInt32).Value =
+            excludeUserId.HasValue ? excludeUserId.Value : DBNull.Value;
+
+        object? scalar = await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
+        return Convert.ToInt32(scalar) == 1;
+    }
+
+    private static async Task<bool> EmailExistsCoreAsync(
+        MySqlConnection connection,
+        MySqlTransaction? transaction,
+        string email,
+        uint? excludeUserId,
+        CancellationToken cancellationToken)
+    {
+        string? normalizedEmail = RepositoryExecutionHelper.NormalizeOptionalText(email);
+        if (normalizedEmail is null)
+        {
+            return false;
+        }
+
+        const string sql = """
+            SELECT EXISTS(
+                SELECT 1
+                FROM users
+                WHERE email = @email
+                  AND (@excludeUserId IS NULL OR user_id <> @excludeUserId)
+            );
+            """;
+
+        await using MySqlCommand command = new(sql, connection, transaction);
+        command.Parameters.Add("@email", MySqlDbType.VarChar, 150).Value = normalizedEmail;
+        command.Parameters.Add("@excludeUserId", MySqlDbType.UInt32).Value =
+            excludeUserId.HasValue ? excludeUserId.Value : DBNull.Value;
+
+        object? scalar = await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
+        return Convert.ToInt32(scalar) == 1;
     }
 
     private static async Task<uint> CreateCoreAsync(
@@ -454,6 +540,11 @@ internal sealed class UserRepository : IUserRepository
             throw new ArgumentOutOfRangeException(nameof(request), "Role ID must be greater than zero.");
         }
 
+        if (string.IsNullOrWhiteSpace(request.Username))
+        {
+            throw new ArgumentException("Username cannot be empty.", nameof(request));
+        }
+
         if (string.IsNullOrWhiteSpace(request.FullName))
         {
             throw new ArgumentException("Full name cannot be empty.", nameof(request));
@@ -462,14 +553,17 @@ internal sealed class UserRepository : IUserRepository
         const string sql = """
             UPDATE users
             SET role_id = @roleId,
+                username = @username,
                 full_name = @fullName,
                 email = @email,
-                phone = @phone
+                phone = @phone,
+                is_active = @isActive
             WHERE user_id = @userId;
             """;
 
         await using MySqlCommand command = new(sql, connection, transaction);
         command.Parameters.Add("@roleId", MySqlDbType.UInt32).Value = request.RoleId;
+        command.Parameters.Add("@username", MySqlDbType.VarChar, 50).Value = request.Username.Trim();
         command.Parameters.Add("@fullName", MySqlDbType.VarChar, 120).Value = request.FullName.Trim();
 
         string? normalizedEmail = RepositoryExecutionHelper.NormalizeOptionalText(request.Email);
@@ -480,6 +574,7 @@ internal sealed class UserRepository : IUserRepository
         command.Parameters.Add("@phone", MySqlDbType.VarChar, 25).Value =
             normalizedPhone is null ? DBNull.Value : normalizedPhone;
 
+        command.Parameters.Add("@isActive", MySqlDbType.Bool).Value = request.IsActive;
         command.Parameters.Add("@userId", MySqlDbType.UInt32).Value = request.UserId;
 
         int affectedRows = await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);

@@ -14,6 +14,12 @@ internal interface IRoleRepository
 
     Task<Role?> GetByIdAsync(uint roleId, CancellationToken cancellationToken = default);
 
+    Task<Role?> GetByIdForUpdateAsync(
+        MySqlConnection connection,
+        MySqlTransaction? transaction,
+        uint roleId,
+        CancellationToken cancellationToken = default);
+
     Task<Role?> GetByNameAsync(string roleName, CancellationToken cancellationToken = default);
 
     /// <summary>

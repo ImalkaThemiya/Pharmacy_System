@@ -17,6 +17,12 @@ internal interface IUserRepository
         uint userId,
         CancellationToken cancellationToken = default);
 
+    Task<User?> GetByIdForUpdateAsync(
+        MySqlConnection connection,
+        MySqlTransaction? transaction,
+        uint userId,
+        CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<User>> GetAllAsync(CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<User>> SearchAsync(UserSearchFilter filter, CancellationToken cancellationToken = default);
@@ -26,7 +32,21 @@ internal interface IUserRepository
         uint? excludeUserId = null,
         CancellationToken cancellationToken = default);
 
+    Task<bool> UsernameExistsAsync(
+        MySqlConnection connection,
+        MySqlTransaction? transaction,
+        string username,
+        uint? excludeUserId = null,
+        CancellationToken cancellationToken = default);
+
     Task<bool> EmailExistsAsync(
+        string email,
+        uint? excludeUserId = null,
+        CancellationToken cancellationToken = default);
+
+    Task<bool> EmailExistsAsync(
+        MySqlConnection connection,
+        MySqlTransaction? transaction,
         string email,
         uint? excludeUserId = null,
         CancellationToken cancellationToken = default);
