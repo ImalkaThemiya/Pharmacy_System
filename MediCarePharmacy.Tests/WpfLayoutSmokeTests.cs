@@ -2,19 +2,25 @@ using System.Windows;
 using MediCarePharmacy.Data;
 using MediCarePharmacy.Models;
 using MediCarePharmacy.Models.Inventory;
+using MediCarePharmacy.Models.Purchasing;
 using MediCarePharmacy.Repositories.Inventory;
+using MediCarePharmacy.Repositories.Purchasing;
 using MediCarePharmacy.Services.Auth;
 using MediCarePharmacy.Services.Common;
 using MediCarePharmacy.Services.Inventory;
 using MediCarePharmacy.Services.Inventory.Contracts;
 using MediCarePharmacy.Services.Navigation;
+using MediCarePharmacy.Services.Purchasing;
 using MediCarePharmacy.ViewModels;
 using MediCarePharmacy.ViewModels.Inventory;
+using MediCarePharmacy.ViewModels.Purchasing;
 using MediCarePharmacy.ViewModels.Reports;
 using MediCarePharmacy.Views;
 using MediCarePharmacy.Views.Inventory;
 using MediCarePharmacy.Views.Inventory.Dialogs;
 using MediCarePharmacy.Views.Inventory.SubViews;
+using MediCarePharmacy.Views.Purchasing;
+using MediCarePharmacy.Views.Purchasing.Dialogs;
 using MediCarePharmacy.Views.Reports;
 
 namespace MediCarePharmacy.Tests;
@@ -133,6 +139,83 @@ internal static class WpfLayoutSmokeTests
             new CategoryFormDialog(new CategoryFormViewModel(catSvc, CategoryFormMode.Add)).Measure(new Size(520, 440));
             new BatchDetailsDialog(new BatchDetailsViewModel(batchSvc, sampleDetail, BatchDialogMode.View)).Measure(new Size(660, 630));
             new StockAdjustmentDialog(new StockAdjustmentViewModel(stockSvc, new DialogService(), deny, sampleBatch)).Measure(new Size(560, 560));
+        }, record);
+
+        RunCase("UI-03: Member 03 SuppliersView, NavigationKey.Suppliers, and Supplier dialogs measure cleanly", () =>
+        {
+            ((ISessionInitializer)SessionService.Shared).InitializeSession(new User
+            {
+                UserId = 101,
+                RoleId = 2,
+                RoleName = SystemRoleNames.Pharmacist,
+                IsRoleActive = true,
+                Username = "ui_sup_pharmacist",
+                FullName = "UI Supplier Pharmacist",
+                IsActive = true
+            }, DateTime.UtcNow);
+
+            try
+            {
+                INavigationService nav = NavigationBootstrapper.CreateConfiguredNavigationService(AuthorizationService.Shared);
+                nav.NavigateTo(NavigationKey.Suppliers);
+                TestAssert.True(nav.CurrentViewModel is SuppliersViewModel, "NavigationKey.Suppliers must resolve to SuppliersViewModel.");
+
+                SuppliersView suppliersView = new()
+                {
+                    DataContext = new SuppliersViewModel()
+                };
+                foreach (Size size in new[] { new Size(740, 560), new Size(1160, 760) })
+                {
+                    suppliersView.Measure(size);
+                    suppliersView.Arrange(new Rect(size));
+                }
+
+                DatabaseConnection db = new();
+                SupplierService supplierService = new(new SupplierRepository(db), AuthorizationService.Shared, PendingOperationTracker.Shared);
+
+                Supplier sampleSupplier = new()
+                {
+                    SupplierId = 1,
+                    SupplierCode = "SUP-LONG-001",
+                    SupplierName = "Very Long Pharmaceutical Distributor Name With Unicode (සෙරන්ඩිබ් ඖෂධ) For Layout Wrapping Verification",
+                    ContactPerson = "Procurement & Logistics Desk Lead",
+                    Phone = "+94 11 234 5678",
+                    Email = "procurement.department@verylongpharmacydistributor.example.com",
+                    Address = "No. 450/A, Long Industrial Boulevard,\nColombo 10, Sri Lanka",
+                    IsActive = true,
+                    CreatedAt = DateTime.Now.AddDays(-10),
+                    UpdatedAt = DateTime.Now
+                };
+
+                SupplierFormDialog addDialog = new(new SupplierFormViewModel(supplierService, SupplierFormMode.Add));
+                addDialog.Measure(new Size(620, 590));
+                addDialog.Arrange(new Rect(new Size(620, 590)));
+
+                SupplierFormDialog editDialog = new(new SupplierFormViewModel(supplierService, SupplierFormMode.Edit, sampleSupplier));
+                editDialog.Measure(new Size(620, 590));
+                editDialog.Arrange(new Rect(new Size(620, 590)));
+
+                SupplierPurchaseSummaryDto summary = new(1, sampleSupplier.SupplierCode, sampleSupplier.SupplierName, true, 1, 25000m, DateTime.Today, 2);
+                IReadOnlyList<PurchaseListItem> history =
+                [
+                    new(10, "PO-2026-000010", 1, sampleSupplier.SupplierCode, sampleSupplier.SupplierName, "INV-900", DateTime.Today, 3, 150, 26000m, 1000m, 25000m, PurchaseStatus.Received, "ui_sup_pharmacist"),
+                    new(11, "PO-2026-000011", 1, sampleSupplier.SupplierCode, sampleSupplier.SupplierName, null, DateTime.Today, 1, 20, 3000m, 0m, 3000m, PurchaseStatus.Pending, "ui_sup_pharmacist")
+                ];
+
+                SupplierDetailsDialog detailsDialog = new(new SupplierDetailsViewModel(new SupplierDetailsDto(sampleSupplier, summary), history));
+                detailsDialog.Measure(new Size(780, 630));
+                detailsDialog.Arrange(new Rect(new Size(780, 630)));
+
+                SupplierDetailsDialog emptyDetailsDialog = new(new SupplierDetailsViewModel(
+                    new SupplierDetailsDto(sampleSupplier, summary with { ReceivedPurchaseCount = 0, TotalExpenditureLkr = 0m, LastPurchaseDate = null, TotalPurchaseCount = 0 }),
+                    Array.Empty<PurchaseListItem>()));
+                emptyDetailsDialog.Measure(new Size(780, 630));
+                emptyDetailsDialog.Arrange(new Rect(new Size(780, 630)));
+            }
+            finally
+            {
+                SessionService.Shared.ClearSession(SessionEndReason.UserLogout);
+            }
         }, record);
     }
 

@@ -1,7 +1,9 @@
 using MediCarePharmacy.Data;
+using MediCarePharmacy.Repositories.Purchasing;
 using MediCarePharmacy.Services.Admin;
 using MediCarePharmacy.Services.Auth;
 using MediCarePharmacy.Services.Common;
+using MediCarePharmacy.Services.Purchasing;
 using MediCarePharmacy.ViewModels.Admin;
 using MediCarePharmacy.ViewModels.Dashboard;
 using MediCarePharmacy.ViewModels.Inventory;
@@ -67,7 +69,21 @@ public static class NavigationBootstrapper
         navigationService.Register(NavigationKey.Inventory, () => new InventoryViewModel());
 
         // Member 3 — Suppliers, Purchases, Stock Receiving & Purchase Reports
-        navigationService.Register(NavigationKey.Suppliers, () => new SuppliersViewModel());
+        ISupplierRepository supplierRepository = new SupplierRepository(databaseConnection);
+        ISupplierService supplierService = new SupplierService(
+            supplierRepository,
+            authorizationService,
+            PendingOperationTracker.Shared);
+        ISupplierDialogService supplierDialogService = new SupplierDialogService(dialogService);
+
+        navigationService.Register(
+            NavigationKey.Suppliers,
+            () => new SuppliersViewModel(
+                supplierService,
+                authorizationService,
+                dialogService,
+                supplierDialogService,
+                SettingsService.Shared));
         navigationService.Register(NavigationKey.Purchases, () => new PurchasesViewModel());
 
         // Member 4 — Sales/POS, Billing, Customers, Payments & Financial Reports

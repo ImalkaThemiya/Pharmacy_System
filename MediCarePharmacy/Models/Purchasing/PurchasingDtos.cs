@@ -68,10 +68,19 @@ public sealed record SupplierUpdateRequest(
     string? ContactPerson,
     string Phone,
     string? Email,
-    string? Address);
+    string? Address,
+    DateTime? ExpectedUpdatedAt = null);
 
 /// <summary>
-/// Aggregate purchase statistics for a single supplier (counting <c>RECEIVED</c> purchases only).
+/// Directory-wide supplier status counts across all supplier records.
+/// </summary>
+public sealed record SupplierSummaryStatisticsDto(
+    int TotalSuppliers,
+    int ActiveSuppliers,
+    int InactiveSuppliers);
+
+/// <summary>
+/// Aggregate purchase statistics for a single supplier (received expenditure/count exclude PENDING and CANCELLED).
 /// </summary>
 public sealed record SupplierPurchaseSummaryDto(
     uint SupplierId,
@@ -80,7 +89,8 @@ public sealed record SupplierPurchaseSummaryDto(
     bool IsActive,
     int ReceivedPurchaseCount,
     decimal TotalExpenditureLkr,
-    DateTime? LastPurchaseDate);
+    DateTime? LastPurchaseDate,
+    int TotalPurchaseCount = 0);
 
 /// <summary>
 /// Full supplier detail projection including historical purchase summary metrics.

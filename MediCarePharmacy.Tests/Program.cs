@@ -60,8 +60,19 @@ internal static class Program
             Console.WriteLine($"  [{(passed ? "PASS" : "FAIL")}] {name}{(passed ? string.Empty : $" -> {details}")}");
         }
 
-        Console.WriteLine("\n=== MediCarePharmacy Member 03 (Purchasing Foundation) Automated Test Suite ===");
+        Console.WriteLine("\n=== MediCarePharmacy Member 03 (Purchasing Foundation & Supplier Management) Automated Test Suite ===");
         PurchasingFoundationUnitTests.RunAllAsync(RecordMember3).GetAwaiter().GetResult();
+        SupplierManagementUnitTests.RunAllAsync(RecordMember3).GetAwaiter().GetResult();
+
+        if (runIntegration)
+        {
+            Console.WriteLine("\n-- Member 03 Isolated MySQL Integration Tests (Database: medicare_pharmacy_test) --");
+            SupplierIsolatedMySqlIntegrationTests.RunAllAsync(RecordMember3).GetAwaiter().GetResult();
+        }
+        else
+        {
+            Console.WriteLine("\n-- Member 03 Isolated MySQL Integration Tests: SKIPPED (pass --integration to run against medicare_pharmacy_test) --");
+        }
 
         int member3Passed = member3Results.Count(r => r.Passed);
         int member3Failed = member3Results.Count(r => !r.Passed);

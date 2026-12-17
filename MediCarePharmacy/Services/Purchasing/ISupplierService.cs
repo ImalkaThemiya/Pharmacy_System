@@ -36,4 +36,11 @@ public interface ISupplierService
     Task<SupplierPurchaseSummaryDto?> GetPurchaseSummaryAsync(
         uint supplierId,
         CancellationToken cancellationToken = default);
+
+    Task<SupplierSummaryStatisticsDto> GetSummaryStatisticsAsync(
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<PurchaseListItem>> GetPurchaseHistoryAsync(
+        uint supplierId,
+        CancellationToken cancellationToken = default);
 }

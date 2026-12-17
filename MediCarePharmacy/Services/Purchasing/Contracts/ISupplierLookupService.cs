@@ -27,4 +27,8 @@ public interface ISupplierLookupService
 
     Task<IReadOnlyList<SupplierLookupItem>> GetActiveSuppliersAsync(
         CancellationToken cancellationToken = default);
+
+    Task<SupplierLookupItem?> GetSupplierReferenceByIdAsync(
+        uint supplierId,
+        CancellationToken cancellationToken = default);
 }
