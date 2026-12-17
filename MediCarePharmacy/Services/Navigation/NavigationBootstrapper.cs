@@ -49,7 +49,15 @@ public static class NavigationBootstrapper
         navigationService.Register(
             NavigationKey.Users,
             () => new UsersViewModel(userManagementService, authorizationService, dialogService, userDialogService));
-        navigationService.Register(NavigationKey.Settings, () => new SettingsViewModel());
+        navigationService.Register(
+            NavigationKey.Settings,
+            () => new SettingsViewModel(
+                SettingsService.Shared,
+                SessionService.Shared,
+                authorizationService,
+                userDialogService,
+                dialogService,
+                databaseConnection));
         navigationService.Register(
             NavigationKey.Profile,
             () => new UserProfileViewModel(userProfileService, authorizationService, userDialogService, dialogService));

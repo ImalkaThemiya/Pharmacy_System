@@ -1232,6 +1232,252 @@ internal static class Program
                     "Target user's stored hash must verify with the newly reset password.");
                 AssertTrue(!hasher.VerifyPassword("Old-Pharmacist-Pass!2026", store.GetPasswordHash(3)!),
                     "Old password must no longer verify.");
+            }),
+            ("SettingsService_LoadsDefaultsValidatesPersistsAndHandlesCorruption", async () =>
+            {
+                string tempDir = Path.Combine(Path.GetTempPath(), "MediCarePharmacy_Test_" + Guid.NewGuid().ToString("N"));
+                string settingsPath = Path.Combine(tempDir, "settings.json");
+
+                try
+                {
+                    SessionService session = new();
+                    FakeAccountStatusRevalidator revalidator = new();
+                    AuthorizationService auth = new(session, session, revalidator);
+                    SettingsService settingsService = new(settingsPath, auth);
+
+                    // 1. Missing file loads defaults cleanly
+                    SettingsLoadResult missingLoad = await settingsService.LoadAsync();
+                    AssertTrue(!missingLoad.LoadedFromFile && !missingLoad.RecoveredFromCorruption, "Missing file should load defaults cleanly.");
+                    AssertTrue(missingLoad.Settings.InactivityTimeoutMinutes == 15 && missingLoad.Settings.DateFormat == SupportedDateFormats.IsoDate,
+                        "Default timeout (15 min) and date format should apply.");
+
+                    // 2. Non-admin cannot save settings
+                    User cashier = CreateActiveUser(3, 3, SystemRoleNames.Cashier);
+                    ((ISessionInitializer)session).InitializeSession(cashier, DateTime.UtcNow);
+                    revalidator.NextResult = new AccountRevalidationResult(AccountRevalidationOutcome.Valid, cashier);
+                    SettingsSaveResult deniedSave = await settingsService.SaveSettingsAsync(ApplicationSettings.CreateDefault());
+                    AssertTrue(!deniedSave.IsSuccess, "Cashier must not be allowed to modify application settings.");
+
+                    // 3. Switch to Admin; invalid settings are rejected
+                    User admin = CreateActiveUser(1, 1, SystemRoleNames.Administrator);
+                    ((ISessionInitializer)session).InitializeSession(admin, DateTime.UtcNow);
+                    revalidator.NextResult = new AccountRevalidationResult(AccountRevalidationOutcome.Valid, admin);
+
+                    SettingsSaveResult invalidSave = await settingsService.SaveSettingsAsync(new ApplicationSettings
+                    {
+                        DateFormat = "invalid-format",
+                        DefaultExportDirectory = "relative/path",
+                        PharmacyName = "",
+                        PharmacyEmail = "bad-email",
+                        InactivityTimeoutMinutes = 99
+                    });
+                    AssertTrue(!invalidSave.IsSuccess && invalidSave.FieldErrors.Count >= 4, "Invalid settings must fail validation.");
+
+                    // 4. Valid settings save and persist across a fresh SettingsService instance (simulated restart)
+                    string customExportDir = Path.Combine(tempDir, "ReportsOut");
+                    SettingsSaveResult validSave = await settingsService.SaveSettingsAsync(new ApplicationSettings
+                    {
+                        DateFormat = SupportedDateFormats.DayMonthYearSlash,
+                        DefaultExportDirectory = customExportDir,
+                        ShowDashboardOperationalTips = false,
+                        PharmacyName = "MediCare Central Branch",
+                        PharmacyAddress = "120 Galle Rd, Colombo",
+                        PharmacyPhone = "011-234-5678",
+                        PharmacyEmail = "desk@medicare.example",
+                        InactivityTimeoutMinutes = 20
+                    });
+                    AssertTrue(validSave.IsSuccess, "Valid settings should save.");
+                    string rawJson = await File.ReadAllTextAsync(settingsPath);
+                    AssertTrue(!rawJson.Contains("password", StringComparison.OrdinalIgnoreCase), "Settings file must never store credentials.");
+
+                    SettingsService restartedService = new(settingsPath, auth);
+                    SettingsLoadResult reloaded = await restartedService.LoadAsync();
+                    AssertTrue(reloaded.LoadedFromFile && reloaded.Settings.PharmacyName == "MediCare Central Branch",
+                        "Saved pharmacy name must persist after restart.");
+                    AssertTrue(reloaded.Settings.InactivityTimeoutMinutes == 20 && reloaded.Settings.DateFormat == SupportedDateFormats.DayMonthYearSlash,
+                        "Saved timeout and date format must persist after restart.");
+
+                    // 5. Corrupted JSON recovers defaults safely
+                    await File.WriteAllTextAsync(settingsPath, "{ invalid json !!!");
+                    SettingsLoadResult corruptLoad = await restartedService.LoadAsync();
+                    AssertTrue(corruptLoad.RecoveredFromCorruption && corruptLoad.Settings.InactivityTimeoutMinutes == 15,
+                        "Corrupted JSON must recover safely to defaults.");
+
+                    // 6. Tampered JSON containing password property is rejected safely
+                    await File.WriteAllTextAsync(settingsPath, "{\"password\":\"secret123\"}");
+                    SettingsLoadResult secretTamperLoad = await restartedService.LoadAsync();
+                    AssertTrue(secretTamperLoad.RecoveredFromCorruption, "Settings containing credential keys must be rejected safely.");
+                }
+                finally
+                {
+                    if (Directory.Exists(tempDir))
+                    {
+                        Directory.Delete(tempDir, recursive: true);
+                    }
+                }
+            }),
+            ("SettingsViewModel_ExposesNonSensitiveDiagnosticsAndTracksUnsavedChanges", async () =>
+            {
+                string tempDir = Path.Combine(Path.GetTempPath(), "MediCarePharmacy_VmTest_" + Guid.NewGuid().ToString("N"));
+                string settingsPath = Path.Combine(tempDir, "settings.json");
+
+                try
+                {
+                    SessionService session = new();
+                    User admin = CreateActiveUser(1, 1, SystemRoleNames.Administrator);
+                    ((ISessionInitializer)session).InitializeSession(admin, DateTime.UtcNow);
+                    AuthorizationService auth = new(session, session, new FakeAccountStatusRevalidator
+                    {
+                        NextResult = new AccountRevalidationResult(AccountRevalidationOutcome.Valid, admin)
+                    });
+                    SettingsService settingsService = new(settingsPath, auth);
+                    SettingsViewModel vm = new(
+                        settingsService,
+                        session,
+                        auth,
+                        new FakeUserDialogService(new UserManagementService(new FakeUserManagementStore(), auth, new PasswordHasher(100_000), new PasswordValidator())),
+                        new FakeDialogService(),
+                        new MediCarePharmacy.Data.DatabaseConnection());
+
+                    AssertTrue(vm.FixedCurrencyDisplay.StartsWith("LKR", StringComparison.Ordinal), "Currency must stay fixed to LKR.");
+                    AssertTrue(!string.IsNullOrWhiteSpace(vm.ApplicationVersion), "Version must be populated from assembly metadata.");
+                    AssertTrue(!vm.DatabasePasswordSourceSummary.Contains("Password=", StringComparison.OrdinalIgnoreCase),
+                        "Database diagnostics must not display full connection strings or secrets.");
+                    AssertTrue(!vm.HasUnsavedChanges, "Initial SettingsViewModel should not be dirty.");
+
+                    vm.PharmacyName = "Updated Pharmacy Name";
+                    AssertTrue(vm.HasUnsavedChanges, "Editing PharmacyName must flag HasUnsavedChanges.");
+                    vm.DiscardUnsavedChanges();
+                    AssertTrue(!vm.HasUnsavedChanges, "DiscardUnsavedChanges must restore clean state.");
+
+                    await settingsService.LoadAsync();
+                }
+                finally
+                {
+                    if (Directory.Exists(tempDir))
+                    {
+                        Directory.Delete(tempDir, recursive: true);
+                    }
+                }
+            }),
+            ("SessionInactivityMonitor_TracksActivityShowsWarningDefersTransactionsAndExpires", () =>
+            {
+                FakeTimeProvider time = new(new DateTimeOffset(2026, 12, 17, 15, 0, 0, TimeSpan.Zero));
+                SessionService session = new(time);
+                AuthorizationService auth = new(session, session, new FakeAccountStatusRevalidator());
+                SettingsService settingsService = new(Path.Combine(Path.GetTempPath(), "unused_" + Guid.NewGuid().ToString("N") + ".json"), auth);
+                PendingOperationTracker opTracker = new();
+
+                ((ISessionInitializer)session).InitializeSession(CreateActiveUser(5, 2, SystemRoleNames.Pharmacist), time.GetUtcNow().UtcDateTime);
+
+                // Use a 5-minute timeout + 60s warning window with FakeTimeProvider (no waiting required).
+                using SessionInactivityMonitor monitor = new(
+                    session,
+                    settingsService,
+                    opTracker,
+                    warningWindow: TimeSpan.FromSeconds(60),
+                    timeoutOverride: TimeSpan.FromMinutes(5));
+
+                int warnings = 0;
+                int expirations = 0;
+                monitor.InactivityWarningTriggered += (_, _) => warnings++;
+                monitor.SessionExpiredDueToInactivity += (_, _) => expirations++;
+
+                // Background evaluation without user activity does NOT reset LastActivityAtUtc
+                DateTime initialActivity = session.LastActivityAtUtc!.Value;
+                time.Advance(TimeSpan.FromMinutes(2));
+                monitor.Evaluate();
+                AssertTrue(session.LastActivityAtUtc == initialActivity, "Background monitor tick must not reset LastActivityAtUtc.");
+                AssertTrue(warnings == 0 && expirations == 0, "Should not warn before warning window.");
+
+                // Genuine user activity resets inactivity timer
+                monitor.RecordUserActivity();
+                AssertTrue(session.LastActivityAtUtc > initialActivity, "Genuine activity must update LastActivityAtUtc.");
+
+                // Advance 4m15s -> enters 60s warning window
+                time.Advance(TimeSpan.FromMinutes(4) + TimeSpan.FromSeconds(15));
+                monitor.Evaluate();
+                AssertTrue(warnings == 1 && monitor.IsWarningActive && session.HasValidSession(), "Warning should trigger before expiry.");
+
+                // Advance past 5m while an active DB transaction is running -> expiration must be deferred
+                using (IDisposable txOp = opTracker.BeginOperation("POS Sale"))
+                {
+                    time.Advance(TimeSpan.FromMinutes(1));
+                    monitor.Evaluate();
+                    AssertTrue(session.HasValidSession() && expirations == 0,
+                        "Active database operation must defer automatic session expiration.");
+                }
+
+                // Once transaction completes, next evaluation expires session
+                monitor.Evaluate();
+                AssertTrue(expirations == 1 && session.IsExpired && !session.HasValidSession(),
+                    "Session must expire after timeout once active transaction ends.");
+                AssertTrue(!auth.IsAuthenticated() && !auth.HasPermission(Permission.ProcessSales),
+                    "Expired session must be blocked from protected operations.");
+                return Task.CompletedTask;
+            }),
+            ("LogoutService_ChecksUnsavedChangesClearsSessionAndIsolatesNextUser", async () =>
+            {
+                FakeTimeProvider time = new(new DateTimeOffset(2026, 12, 17, 16, 0, 0, TimeSpan.Zero));
+                SessionService session = new(time);
+                AuthorizationService auth = new(session, session, new FakeAccountStatusRevalidator());
+                FakeDialogService dialogs = new() { ConfirmResult = false };
+                PendingOperationTracker opTracker = new();
+                LogoutService logoutService = new(session, dialogs, opTracker);
+
+                // Sign in as User 1 (Administrator)
+                ((ISessionInitializer)session).InitializeSession(new User
+                {
+                    UserId = 1,
+                    RoleId = 1,
+                    RoleName = SystemRoleNames.Administrator,
+                    IsRoleActive = true,
+                    Username = "admin_first",
+                    FullName = "First Admin",
+                    IsActive = true
+                }, time.GetUtcNow().UtcDateTime);
+
+                INavigationService nav1 = NavigationBootstrapper.CreateConfiguredNavigationService(auth);
+                MainViewModel shell1 = new(nav1, session, auth, dialogs, logoutService);
+                AssertTrue(shell1.CurrentUserDisplayName == "First Admin", "Shell 1 should display First Admin.");
+
+                // Cancelled logout preserves session
+                bool cancelled = await logoutService.LogoutAsync(nav1);
+                AssertTrue(!cancelled && session.HasValidSession() && nav1.CurrentViewModel is not null,
+                    "Cancelled logout must retain active session and view.");
+
+                // Confirmed logout clears session and navigation
+                dialogs.ConfirmResult = true;
+                bool loggedOut = await logoutService.LogoutAsync(nav1);
+                AssertTrue(loggedOut && !session.HasValidSession() && session.LastEndReason == SessionEndReason.UserLogout,
+                    "Confirmed logout must clear session with UserLogout reason.");
+                AssertTrue(nav1.CurrentViewModel is null && shell1.NavigationItems.Count == 0,
+                    "Logout must clear current view and sidebar destinations.");
+                shell1.Detach();
+
+                // Second user signs in -> fresh shell & isolated identity
+                ((ISessionInitializer)session).InitializeSession(new User
+                {
+                    UserId = 22,
+                    RoleId = 3,
+                    RoleName = SystemRoleNames.Cashier,
+                    IsRoleActive = true,
+                    Username = "cashier_second",
+                    FullName = "Second Cashier",
+                    IsActive = true
+                }, time.GetUtcNow().UtcDateTime);
+
+                INavigationService nav2 = NavigationBootstrapper.CreateConfiguredNavigationService(auth);
+                MainViewModel shell2 = new(nav2, session, auth, dialogs, logoutService);
+                AssertTrue(shell2.CurrentUserDisplayName == "Second Cashier" && shell2.CurrentUserRole == "Cashier (@cashier_second)",
+                    "Fresh shell must show second user.");
+                AssertTrue(!nav2.CanNavigateTo(NavigationKey.Users) && !nav2.CanNavigateTo(NavigationKey.Settings),
+                    "Second Cashier must not retain previous Administrator's routes.");
+
+                // Verify multiple login/logout cycles work cleanly without duplicate handlers
+                bool loggedOut2 = await logoutService.LogoutAsync(nav2);
+                AssertTrue(loggedOut2 && !session.HasValidSession(), "Second logout must succeed cleanly.");
+                shell2.Detach();
             })
         ];
 
@@ -1715,6 +1961,8 @@ internal static class Program
 
         public bool IsAuthenticated => true;
 
+        public bool IsExpired => false;
+
         public AuthenticatedSession? CurrentSession => null;
 
         public uint? UserId => _user.UserId;
@@ -1729,13 +1977,27 @@ internal static class Program
 
         public DateTime? AuthenticatedAtUtc => DateTime.UtcNow;
 
+        public DateTime? LastActivityAtUtc => DateTime.UtcNow;
+
+        public SessionEndReason LastEndReason => SessionEndReason.None;
+
         public event EventHandler? SessionChanged { add { } remove { } }
 
         public User? GetCurrentUser() => _user;
 
         public bool HasValidSession() => true;
 
+        public void RecordActivity() { }
+
+        public bool IsSessionExpired(TimeSpan inactivityTimeout) => false;
+
+        public TimeSpan? GetRemainingTime(TimeSpan inactivityTimeout) => inactivityTimeout;
+
+        public void ExpireSession() { }
+
         public void ClearSession() { }
+
+        public void ClearSession(SessionEndReason reason) { }
     }
 
     private sealed class FakeDialogService : IDialogService

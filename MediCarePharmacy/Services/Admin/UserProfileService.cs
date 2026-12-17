@@ -76,7 +76,7 @@ public sealed class UserProfileService : IUserProfileService
             User? liveUser = await _store.GetUserByIdAsync(currentUserId, cancellationToken).ConfigureAwait(false);
             if (liveUser is null || !liveUser.IsActive || !liveUser.IsRoleActive)
             {
-                _sessionService.ClearSession();
+                _sessionService.ClearSession(SessionEndReason.AccountOrRoleInvalidated);
                 return UserOperationResult.Failed(
                     UserOperationFailureReason.Unauthorized,
                     "Your account or assigned role is no longer active.");
@@ -362,7 +362,7 @@ public sealed class UserProfileService : IUserProfileService
 
         if (result.IsSuccess && result.RequiresReauthentication)
         {
-            _sessionService.ClearSession();
+            _sessionService.ClearSession(SessionEndReason.CredentialsChanged);
         }
 
         return result;

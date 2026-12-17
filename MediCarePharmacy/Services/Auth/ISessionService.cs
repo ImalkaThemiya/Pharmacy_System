@@ -3,13 +3,15 @@ using MediCarePharmacy.Models;
 namespace MediCarePharmacy.Services.Auth;
 
 /// <summary>
-/// Public read-only and logout contract for the application's shared runtime session.
+/// Public read-only, activity-tracking, and logout contract for the application's shared runtime session.
 /// Session creation is intentionally excluded from this interface so UI components
 /// cannot create privileged sessions without successful authentication.
 /// </summary>
 public interface ISessionService
 {
     bool IsAuthenticated { get; }
+
+    bool IsExpired { get; }
 
     AuthenticatedSession? CurrentSession { get; }
 
@@ -25,11 +27,25 @@ public interface ISessionService
 
     DateTime? AuthenticatedAtUtc { get; }
 
+    DateTime? LastActivityAtUtc { get; }
+
+    SessionEndReason LastEndReason { get; }
+
     event EventHandler? SessionChanged;
 
     User? GetCurrentUser();
 
     bool HasValidSession();
 
+    void RecordActivity();
+
+    bool IsSessionExpired(TimeSpan inactivityTimeout);
+
+    TimeSpan? GetRemainingTime(TimeSpan inactivityTimeout);
+
+    void ExpireSession();
+
     void ClearSession();
+
+    void ClearSession(SessionEndReason reason);
 }

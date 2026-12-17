@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Windows.Input;
 using MediCarePharmacy.Helpers;
+using MediCarePharmacy.Services.Admin;
 using MediCarePharmacy.Services.Auth;
 using MediCarePharmacy.Services.Common;
 using MediCarePharmacy.Services.Navigation;
@@ -17,9 +18,12 @@ public sealed class MainViewModel : BaseViewModel
     private readonly ISessionService _sessionService;
     private readonly IAuthorizationService _authorizationService;
     private readonly IDialogService? _dialogService;
+    private readonly ILogoutService _logoutService;
+    private readonly ISettingsService _settingsService;
     private readonly IReadOnlyList<NavigationItem> _allNavigationItems;
     private readonly RelayCommand _navigateCommand;
     private readonly RelayCommand _openProfileCommand;
+    private readonly AsyncRelayCommand _logoutCommand;
 
     private BaseViewModel? _currentViewModel;
     private string _currentPageTitle = "Dashboard";
@@ -31,7 +35,9 @@ public sealed class MainViewModel : BaseViewModel
             NavigationBootstrapper.CreateConfiguredNavigationService(AuthorizationService.Shared),
             SessionService.Shared,
             AuthorizationService.Shared,
-            new DialogService())
+            new DialogService(),
+            new LogoutService(),
+            SettingsService.Shared)
     {
     }
 
@@ -40,7 +46,9 @@ public sealed class MainViewModel : BaseViewModel
             navigationService,
             SessionService.Shared,
             AuthorizationService.Shared,
-            new DialogService())
+            new DialogService(),
+            new LogoutService(),
+            SettingsService.Shared)
     {
     }
 
@@ -49,7 +57,9 @@ public sealed class MainViewModel : BaseViewModel
             navigationService,
             sessionService,
             AuthorizationService.Shared,
-            null)
+            null,
+            null,
+            SettingsService.Shared)
     {
     }
 
@@ -57,16 +67,24 @@ public sealed class MainViewModel : BaseViewModel
         INavigationService navigationService,
         ISessionService sessionService,
         IAuthorizationService authorizationService,
-        IDialogService? dialogService = null)
+        IDialogService? dialogService = null,
+        ILogoutService? logoutService = null,
+        ISettingsService? settingsService = null)
     {
         _navigationService = navigationService ?? throw new ArgumentNullException(nameof(navigationService));
         _sessionService = sessionService ?? throw new ArgumentNullException(nameof(sessionService));
         _authorizationService = authorizationService ?? throw new ArgumentNullException(nameof(authorizationService));
         _dialogService = dialogService;
+        _logoutService = logoutService ?? new LogoutService(
+            _sessionService,
+            _dialogService ?? new DialogService(),
+            PendingOperationTracker.Shared);
+        _settingsService = settingsService ?? SettingsService.Shared;
 
         _navigationService.CurrentViewModelChanged += OnCurrentViewModelChanged;
         _sessionService.SessionChanged += OnSessionChanged;
         _authorizationService.AuthorizationChanged += OnAuthorizationChanged;
+        _settingsService.SettingsChanged += OnSettingsChanged;
 
         _allNavigationItems = BuildAllNavigationItems();
         NavigationItems = new ObservableCollection<NavigationItem>();
@@ -74,6 +92,7 @@ public sealed class MainViewModel : BaseViewModel
         _openProfileCommand = new RelayCommand(
             _ => ExecuteNavigate(NavigationKey.Profile),
             _ => CanExecuteNavigate(NavigationKey.Profile));
+        _logoutCommand = new AsyncRelayCommand(ExecuteLogoutAsync, () => _authorizationService.IsAuthenticated() && !IsBusy);
 
         RefreshAuthorizedNavigationItems();
 
@@ -88,6 +107,16 @@ public sealed class MainViewModel : BaseViewModel
     public ICommand NavigateCommand => _navigateCommand;
 
     public ICommand OpenProfileCommand => _openProfileCommand;
+
+    public ICommand LogoutCommand => _logoutCommand;
+
+    public string PharmacyDisplayName =>
+        string.IsNullOrWhiteSpace(_settingsService.CurrentSettings.PharmacyName)
+            ? "MediCarePharmacy"
+            : _settingsService.CurrentSettings.PharmacyName;
+
+    public string SessionTimeoutNotice =>
+        $"Auto-lock: {_settingsService.CurrentSettings.InactivityTimeoutMinutes} min inactivity";
 
     public BaseViewModel? CurrentViewModel
     {
@@ -135,6 +164,25 @@ public sealed class MainViewModel : BaseViewModel
         _navigationService.CurrentViewModelChanged -= OnCurrentViewModelChanged;
         _sessionService.SessionChanged -= OnSessionChanged;
         _authorizationService.AuthorizationChanged -= OnAuthorizationChanged;
+        _settingsService.SettingsChanged -= OnSettingsChanged;
+        _navigationService.ClearCurrentView();
+        CurrentViewModel = null;
+    }
+
+    private async Task ExecuteLogoutAsync()
+    {
+        IsBusy = true;
+        _logoutCommand.RaiseCanExecuteChanged();
+
+        try
+        {
+            await _logoutService.LogoutAsync(_navigationService);
+        }
+        finally
+        {
+            IsBusy = false;
+            _logoutCommand.RaiseCanExecuteChanged();
+        }
     }
 
     private bool CanExecuteNavigate(object? parameter)
@@ -212,6 +260,12 @@ public sealed class MainViewModel : BaseViewModel
         RefreshSessionAndPermissions();
     }
 
+    private void OnSettingsChanged(object? sender, Models.ApplicationSettings e)
+    {
+        OnPropertyChanged(nameof(PharmacyDisplayName));
+        OnPropertyChanged(nameof(SessionTimeoutNotice));
+    }
+
     private void RefreshSessionAndPermissions()
     {
         OnPropertyChanged(nameof(CurrentUserInitials));
@@ -221,6 +275,7 @@ public sealed class MainViewModel : BaseViewModel
         RefreshAuthorizedNavigationItems();
         _navigateCommand.RaiseCanExecuteChanged();
         _openProfileCommand.RaiseCanExecuteChanged();
+        _logoutCommand.RaiseCanExecuteChanged();
 
         NavigationKey? currentKey = _navigationService.CurrentKey;
         if (currentKey.HasValue && !_authorizationService.CanAccessNavigation(currentKey.Value))

@@ -166,7 +166,7 @@ public sealed class AuthorizationService : IAuthorizationService
         if (revalidation.Outcome == AccountRevalidationOutcome.AccountOrRoleInactiveOrMissing
             || revalidation.CurrentUser is null)
         {
-            _sessionService.ClearSession();
+            _sessionService.ClearSession(SessionEndReason.AccountOrRoleInvalidated);
             throw new AuthorizationDeniedException(
                 "Your account or assigned role is no longer active. Please contact an administrator.",
                 permission);
@@ -190,7 +190,7 @@ public sealed class AuthorizationService : IAuthorizationService
             }
             else
             {
-                _sessionService.ClearSession();
+                _sessionService.ClearSession(SessionEndReason.AccountOrRoleInvalidated);
                 throw new AuthorizationDeniedException(AuthorizationDeniedException.DefaultMessage, permission);
             }
         }

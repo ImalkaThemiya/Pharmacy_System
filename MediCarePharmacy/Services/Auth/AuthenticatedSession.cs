@@ -3,11 +3,23 @@ using MediCarePharmacy.Models;
 namespace MediCarePharmacy.Services.Auth;
 
 /// <summary>
+/// Describes why an authenticated session ended.
+/// </summary>
+public enum SessionEndReason
+{
+    None = 0,
+    UserLogout = 1,
+    InactivityTimeout = 2,
+    CredentialsChanged = 3,
+    AccountOrRoleInvalidated = 4
+}
+
+/// <summary>
 /// Immutable, credential-free snapshot of the currently authenticated user session.
 /// </summary>
 public sealed class AuthenticatedSession
 {
-    internal AuthenticatedSession(User user, DateTime authenticatedAtUtc)
+    internal AuthenticatedSession(User user, DateTime authenticatedAtUtc, DateTime? lastActivityAtUtc = null)
     {
         ArgumentNullException.ThrowIfNull(user);
 
@@ -27,6 +39,7 @@ public sealed class AuthenticatedSession
             UpdatedAt = user.UpdatedAt
         };
         AuthenticatedAtUtc = authenticatedAtUtc;
+        LastActivityAtUtc = lastActivityAtUtc ?? authenticatedAtUtc;
     }
 
     public User User { get; }
@@ -42,4 +55,6 @@ public sealed class AuthenticatedSession
     public string RoleName => User.RoleName;
 
     public DateTime AuthenticatedAtUtc { get; }
+
+    public DateTime LastActivityAtUtc { get; internal set; }
 }
