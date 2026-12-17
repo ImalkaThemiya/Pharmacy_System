@@ -15,6 +15,18 @@ public interface IPurchaseService
         PurchaseCreateRequest request,
         CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Verifies after an uncertain commit outcome whether a purchase with the specified
+    /// <paramref name="purchaseNumber"/> was committed and matches <paramref name="expectedRequest"/>.
+    /// Returns the authoritative <see cref="PurchaseReceiptResult"/> if confirmed committed,
+    /// <c>null</c> if confirmed not committed, or throws <see cref="PurchaseCommitOutcomeUncertainException"/>
+    /// if verification cannot reach MySQL or finds conflicting data.
+    /// </summary>
+    Task<PurchaseReceiptResult?> ReconcilePurchaseSubmissionAsync(
+        string purchaseNumber,
+        PurchaseCreateRequest expectedRequest,
+        CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<PurchaseListItem>> SearchPurchasesAsync(
         PurchaseSearchCriteria? criteria = null,
         CancellationToken cancellationToken = default);

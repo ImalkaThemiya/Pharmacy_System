@@ -300,6 +300,25 @@ public sealed record PurchaseDraftValidationInput(
     IReadOnlyList<PurchaseLineRequest> Items);
 
 /// <summary>
+/// Authoritative supplier snapshot acquired via <c>SELECT ... FOR UPDATE</c> inside a purchase transaction.
+/// </summary>
+public sealed record PurchaseSupplierLockInfo(
+    uint SupplierId,
+    string SupplierCode,
+    string SupplierName,
+    bool IsActive);
+
+/// <summary>
+/// Authoritative medicine snapshot acquired via <c>SELECT ... FOR UPDATE</c> inside a purchase transaction.
+/// </summary>
+public sealed record PurchaseMedicineLockInfo(
+    uint MedicineId,
+    string MedicineCode,
+    string BrandName,
+    string GenericName,
+    bool IsActive);
+
+/// <summary>
 /// Result returned after atomically recording a purchase and receiving all batches into stock.
 /// </summary>
 public sealed record PurchaseReceiptResult(
@@ -311,7 +330,12 @@ public sealed record PurchaseReceiptResult(
     decimal SubtotalAmountLkr,
     decimal DiscountAmountLkr,
     decimal TotalAmountLkr,
-    IReadOnlyList<uint> CreatedBatchIds);
+    IReadOnlyList<uint> CreatedBatchIds,
+    uint SupplierId = 0,
+    string SupplierName = "",
+    DateTime PurchaseDate = default,
+    string? SupplierInvoiceNumber = null,
+    string RecordedByDisplayName = "");
 
 /// <summary>
 /// Grouping period options for Purchase Expenditure reports.

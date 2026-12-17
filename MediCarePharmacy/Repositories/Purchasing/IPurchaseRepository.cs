@@ -48,6 +48,15 @@ public interface IPurchaseRepository
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Locks the target supplier row (<c>FOR UPDATE</c>) and returns its authoritative identity and active state.
+    /// </summary>
+    Task<PurchaseSupplierLockInfo?> LockSupplierForUpdateAsync(
+        MySqlConnection connection,
+        MySqlTransaction transaction,
+        uint supplierId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Locks the target medicine row (<c>FOR UPDATE</c>) inside an active transaction
     /// and verifies whether <c>is_active = 1</c>.
     /// </summary>
@@ -57,12 +66,37 @@ public interface IPurchaseRepository
         uint medicineId,
         CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Locks all referenced medicine rows in deterministic ascending <c>medicine_id</c> order
+    /// (<c>ORDER BY medicine_id ASC FOR UPDATE</c>) to minimize deadlock risk.
+    /// </summary>
+    Task<IReadOnlyDictionary<uint, PurchaseMedicineLockInfo>> LockMedicinesForUpdateAsync(
+        MySqlConnection connection,
+        MySqlTransaction transaction,
+        IReadOnlyList<uint> medicineIds,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Checks inside the active transaction whether a <c>medicine_batches</c> row already exists
+    /// for the specified <c>(medicine_id, batch_number)</c>.
+    /// </summary>
+    Task<bool> ExistsMedicineBatchAsync(
+        MySqlConnection connection,
+        MySqlTransaction transaction,
+        uint medicineId,
+        string batchNumber,
+        CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<PurchaseListItem>> SearchPurchasesAsync(
         PurchaseSearchCriteria? criteria = null,
         CancellationToken cancellationToken = default);
 
     Task<PurchaseDetailsDto?> GetPurchaseDetailsByIdAsync(
         uint purchaseId,
+        CancellationToken cancellationToken = default);
+
+    Task<PurchaseDetailsDto?> GetPurchaseDetailsByNumberAsync(
+        string purchaseNumber,
         CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<PurchaseLineDetailsDto>> GetPurchaseItemsByPurchaseIdAsync(

@@ -1,0 +1,149 @@
+<Window x:Class="MediCarePharmacy.Views.Purchasing.Dialogs.PurchaseReceiptDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:components="clr-namespace:MediCarePharmacy.Views.Components"
+        Title="{Binding Title}"
+        Width="540"
+        MinWidth="460"
+        SizeToContent="Height"
+        MaxHeight="640"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        Background="{StaticResource MainBackgroundBrush}"
+        FontFamily="{StaticResource PrimaryFontFamily}">
+
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Success Header Banner -->
+        <Border Grid.Row="0"
+                Background="{StaticResource SuccessSubtleBrush}"
+                BorderBrush="{StaticResource SuccessBorderBrush}"
+                BorderThickness="1"
+                CornerRadius="4"
+                Padding="14,12"
+                Margin="0,0,0,14">
+            <StackPanel>
+                <DockPanel Margin="0,0,0,6">
+                    <components:StatusBadge DockPanel.Dock="Right"
+                                            Text="{Binding StatusDisplay}"
+                                            Status="Success"
+                                            VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding Title}"
+                               Style="{StaticResource SectionHeadingTextStyle}"
+                               Foreground="{StaticResource SuccessTextBrush}"
+                               VerticalAlignment="Center" />
+                </DockPanel>
+                <TextBlock Text="{Binding Message}"
+                           Style="{StaticResource BodyTextStyle}"
+                           Foreground="{StaticResource SuccessTextBrush}" />
+            </StackPanel>
+        </Border>
+
+        <!-- Authoritative Receipt Details -->
+        <Border Grid.Row="1" Style="{StaticResource SurfacePanelStyle}" Margin="0,0,0,16">
+            <StackPanel>
+                <Grid Margin="0,0,0,10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="165" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Purchase Number" Style="{StaticResource SecondaryTextStyle}" Margin="0,0,0,7" />
+                    <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding PurchaseNumber}" Style="{StaticResource BodyTextStyle}" FontWeight="SemiBold" Margin="0,0,0,7" />
+
+                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Supplier" Style="{StaticResource SecondaryTextStyle}" Margin="0,0,0,7" />
+                    <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding SupplierName}" Style="{StaticResource BodyTextStyle}" FontWeight="SemiBold" Margin="0,0,0,7" />
+
+                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Supplier Invoice No." Style="{StaticResource SecondaryTextStyle}" Margin="0,0,0,7" />
+                    <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding SupplierInvoiceNumberDisplay}" Style="{StaticResource BodyTextStyle}" Margin="0,0,0,7" />
+
+                    <TextBlock Grid.Row="3" Grid.Column="0" Text="Purchase Date" Style="{StaticResource SecondaryTextStyle}" Margin="0,0,0,7" />
+                    <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding PurchaseDateDisplay}" Style="{StaticResource BodyTextStyle}" Margin="0,0,0,7" />
+
+                    <TextBlock Grid.Row="4" Grid.Column="0" Text="Recorded By" Style="{StaticResource SecondaryTextStyle}" Margin="0,0,0,7" />
+                    <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding RecordedByDisplay}" Style="{StaticResource BodyTextStyle}" Margin="0,0,0,7" />
+
+                    <TextBlock Grid.Row="5" Grid.Column="0" Text="Purchase Items" Style="{StaticResource SecondaryTextStyle}" Margin="0,0,0,7" />
+                    <TextBlock Grid.Row="5" Grid.Column="1" Style="{StaticResource BodyTextStyle}" Margin="0,0,0,7">
+                        <Run Text="{Binding ItemCount, Mode=OneWay}" FontWeight="SemiBold" />
+                        <Run Text=" lines (" />
+                        <Run Text="{Binding CreatedBatchCount, Mode=OneWay}" FontWeight="SemiBold" />
+                        <Run Text=" medicine batches created)" />
+                    </TextBlock>
+
+                    <TextBlock Grid.Row="6" Grid.Column="0" Text="Total Purchased Qty" Style="{StaticResource SecondaryTextStyle}" />
+                    <TextBlock Grid.Row="6" Grid.Column="1" Text="{Binding TotalQuantity}" Style="{StaticResource BodyTextStyle}" FontWeight="SemiBold" />
+                </Grid>
+
+                <!-- Financial Summary -->
+                <Border BorderBrush="{StaticResource BorderBrushDefault}"
+                        BorderThickness="0,1,0,0"
+                        Padding="0,10,0,0">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,5">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="Subtotal" Style="{StaticResource SecondaryTextStyle}" />
+                            <TextBlock Grid.Column="1" Text="{Binding SubtotalDisplay}" Style="{StaticResource BodyTextStyle}" FontWeight="SemiBold" />
+                        </Grid>
+
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="Discount" Style="{StaticResource SecondaryTextStyle}" />
+                            <TextBlock Grid.Column="1" Text="{Binding DiscountDisplay}" Style="{StaticResource BodyTextStyle}" FontWeight="SemiBold" />
+                        </Grid>
+
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0"
+                                       Text="Grand Total"
+                                       Style="{StaticResource SectionHeadingTextStyle}"
+                                       VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1"
+                                       Text="{Binding GrandTotalDisplay}"
+                                       Style="{StaticResource MetricValueTextStyle}"
+                                       FontSize="19"
+                                       Foreground="{StaticResource PrimaryTealBrush}"
+                                       VerticalAlignment="Center" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </Border>
+
+        <!-- Actions -->
+        <WrapPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button Content="Close"
+                    Command="{Binding CloseCommand}"
+                    Style="{StaticResource SecondaryButtonStyle}"
+                    IsCancel="True"
+                    Margin="0,0,8,0" />
+            <Button Content="Create Another Purchase"
+                    Command="{Binding CreateAnotherPurchaseCommand}"
+                    Style="{StaticResource PrimaryButtonStyle}"
+                    IsDefault="True" />
+        </WrapPanel>
+    </Grid>
+</Window>

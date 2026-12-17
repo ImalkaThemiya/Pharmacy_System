@@ -1,0 +1,686 @@
+using System.Data;
+using System.IO;
+using System.Security.Cryptography;
+using MediCarePharmacy.Data;
+using MediCarePharmacy.Models;
+using MediCarePharmacy.Models.Inventory;
+using MediCarePharmacy.Models.Purchasing;
+using MediCarePharmacy.Repositories.Inventory;
+using MediCarePharmacy.Repositories.Purchasing;
+using MediCarePharmacy.Services.Auth;
+using MediCarePharmacy.Services.Common;
+using MediCarePharmacy.Services.Inventory;
+using MediCarePharmacy.Services.Inventory.Contracts;
+using MediCarePharmacy.Services.Purchasing;
+using MediCarePharmacy.Services.Purchasing.Auth;
+using MySqlConnector;
+
+namespace MediCarePharmacy.Tests;
+
+/// <summary>
+/// Isolated MySQL transactional integration tests for Member 03 Prompt 04 (Tests A through I).
+/// Provisions and drops the dedicated <c>medicare_pharmacy_test</c> schema cleanly and
+/// strictly refuses to run against the shared <c>medicare_pharmacy</c> database.
+/// </summary>
+internal static class PurchaseIsolatedMySqlIntegrationTests
+{
+    private const string IsolatedDatabaseName = "medicare_pharmacy_test";
+
+    public static async Task RunAllAsync(Action<string, bool, string> record)
+    {
+        if (string.Equals(IsolatedDatabaseName, DatabaseConfiguration.DefaultDatabase, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException("Refusing to execute integration tests against the shared database.");
+        }
+
+        string? password = DatabaseConfiguration.ResolveEnvironmentVariable(DatabaseConfiguration.DefaultPasswordEnvironmentVariable);
+        if (string.IsNullOrEmpty(password))
+        {
+            record("PUR-INT-00: Isolated MySQL setup", false, "MEDICARE_DB_PASSWORD environment variable is not set.");
+            return;
+        }
+
+        DatabaseConfiguration baseConfig = DatabaseConfiguration.CreateDefault();
+        DatabaseConfiguration isolatedConfig = new()
+        {
+            Server = baseConfig.Server,
+            Port = baseConfig.Port,
+            Database = IsolatedDatabaseName,
+            Username = baseConfig.Username,
+            PasswordEnvironmentVariable = baseConfig.PasswordEnvironmentVariable,
+            ConnectionTimeoutSeconds = 10
+        };
+
+        string rootDir = LocateRepositoryRoot();
+        string schemaSqlPath = Path.Combine(rootDir, "MediCarePharmacy", "Database", "01_create_schema.sql");
+        string seedSqlPath = Path.Combine(rootDir, "MediCarePharmacy", "Database", "02_seed_data.sql");
+
+        await ProvisionIsolatedDatabaseAsync(baseConfig, password, schemaSqlPath, seedSqlPath);
+
+        try
+        {
+            DatabaseConnection db = new(isolatedConfig);
+            uint operatorUserId = await SeedIsolatedOperatorAsync(db);
+
+            SessionService session = new();
+            ((ISessionInitializer)session).InitializeSession(new User
+            {
+                UserId = operatorUserId,
+                RoleId = 2,
+                RoleName = SystemRoleNames.Pharmacist,
+                IsRoleActive = true,
+                Username = "pur_int_pharm",
+                FullName = "Purchase Integration Pharmacist",
+                IsActive = true
+            }, DateTime.UtcNow);
+
+            AuthorizationService auth = new(session, session, new DatabaseAccountStatusRevalidator(db));
+            PurchasingSessionAuthorizationAdapter invAuth = new(auth, session);
+
+            PurchaseRepository purchaseRepo = new(db);
+            MedicineBatchRepository batchRepo = new(db);
+            StockMovementRepository movementRepo = new(db);
+            InventoryStockService inventoryStockService = new(db, batchRepo, movementRepo, invAuth);
+            PurchaseService purchaseService = new(db, purchaseRepo, inventoryStockService, auth, session, new PendingOperationTracker());
+
+            // Test A — Successful single-item purchase
+            await RunCaseAsync("PUR-INT-01 (Test A): Successful single-item purchase creates header, item, batch & PURCHASE_IN movement", async () =>
+            {
+                DateOnly expiry = DateOnly.FromDateTime(DateTime.Today.AddMonths(12));
+                DateOnly mfg = DateOnly.FromDateTime(DateTime.Today.AddMonths(-1));
+
+                PurchaseCreateRequest req = new(
+                    SupplierId: 1,
+                    SupplierInvoiceNumber: "SINV-A-001",
+                    PurchaseDate: DateTime.Today,
+                    DiscountAmount: 50.00m,
+                    Notes: "Single item integration test",
+                    Items: [new PurchaseLineRequest(1, "INT-A-BATCH-01", mfg, expiry, 20, 25.00m, 40.00m)]);
+
+                PurchaseReceiptResult receipt = await purchaseService.RecordAndReceivePurchaseAsync(req);
+                TestAssert.True(receipt.PurchaseId > 0, "PurchaseId assigned.");
+                TestAssert.Equal(PurchaseStatus.Received, receipt.Status, "Status RECEIVED.");
+                TestAssert.Equal(1, receipt.LineCount, "1 line.");
+                TestAssert.Equal(20, receipt.TotalUnitsReceived, "20 units.");
+                TestAssert.Equal(500.00m, receipt.SubtotalAmountLkr, "Subtotal 500.00.");
+                TestAssert.Equal(50.00m, receipt.DiscountAmountLkr, "Discount 50.00.");
+                TestAssert.Equal(450.00m, receipt.TotalAmountLkr, "Grand total 450.00.");
+                TestAssert.Equal(1, receipt.CreatedBatchIds.Count, "1 batch created.");
+
+                PurchaseDetailsDto? details = await purchaseRepo.GetPurchaseDetailsByIdAsync(receipt.PurchaseId);
+                TestAssert.True(details is not null, "Purchase persisted.");
+                TestAssert.Equal(operatorUserId, details!.RecordedByUserId, "Recorded by authenticated user.");
+                TestAssert.Equal(1, details.Items.Count, "1 purchase_item.");
+                TestAssert.Equal(20, details.Items[0].BatchAvailableQuantity ?? -1, "Batch available_quantity == 20.");
+
+                int movementCount = await CountPurchaseMovementsAsync(db, receipt.PurchaseId, operatorUserId);
+                TestAssert.Equal(1, movementCount, "Exactly 1 PURCHASE_IN stock_movement for purchase.");
+            }, record);
+
+            // Test B — Exact Section 40 multi-item end-to-end verification example
+            await RunCaseAsync("PUR-INT-02 (Test B): Multi-item purchase (10x100 + 5x250 - 250 = 2000) creates 2 items, 2 batches & 2 movements", async () =>
+            {
+                DateOnly expA = DateOnly.FromDateTime(DateTime.Today.AddMonths(10));
+                DateOnly expB = DateOnly.FromDateTime(DateTime.Today.AddMonths(14));
+
+                PurchaseCreateRequest req = new(
+                    SupplierId: 1,
+                    SupplierInvoiceNumber: "SINV-B-002",
+                    PurchaseDate: DateTime.Today,
+                    DiscountAmount: 250.00m,
+                    Notes: "Section 40 multi-item verification",
+                    Items:
+                    [
+                        new PurchaseLineRequest(1, "INT-B-LOT-A", null, expA, 10, 100.00m, 150.00m),
+                        new PurchaseLineRequest(2, "INT-B-LOT-B", null, expB, 5, 250.00m, 350.00m)
+                    ]);
+
+                PurchaseReceiptResult receipt = await purchaseService.RecordAndReceivePurchaseAsync(req);
+                TestAssert.Equal(2, receipt.LineCount, "2 lines.");
+                TestAssert.Equal(15, receipt.TotalUnitsReceived, "Total qty 15.");
+                TestAssert.Equal(2250.00m, receipt.SubtotalAmountLkr, "Subtotal 2250.00.");
+                TestAssert.Equal(250.00m, receipt.DiscountAmountLkr, "Discount 250.00.");
+                TestAssert.Equal(2000.00m, receipt.TotalAmountLkr, "Grand total 2000.00.");
+                TestAssert.Equal(2, receipt.CreatedBatchIds.Count, "2 new batches.");
+
+                PurchaseDetailsDto details = (await purchaseRepo.GetPurchaseDetailsByIdAsync(receipt.PurchaseId))!;
+                TestAssert.Equal(2, details.Items.Count, "2 purchase_items persisted.");
+                TestAssert.Equal(10, details.Items[0].BatchAvailableQuantity ?? -1, "First batch available == 10.");
+                TestAssert.Equal(1000.00m, details.Items[0].LineTotalLkr, "Line A total == 1000.00.");
+                TestAssert.Equal(5, details.Items[1].BatchAvailableQuantity ?? -1, "Second batch available == 5.");
+                TestAssert.Equal(1250.00m, details.Items[1].LineTotalLkr, "Line B total == 1250.00.");
+
+                int movementCount = await CountPurchaseMovementsAsync(db, receipt.PurchaseId, operatorUserId);
+                TestAssert.Equal(2, movementCount, "Exactly 2 PURCHASE_IN movements persisted.");
+            }, record);
+
+            // Test C — Real MySQL transaction rollback after line-1 write
+            await RunCaseAsync("PUR-INT-03 (Test C): Controlled failure on line 2 rolls back header, items, batches & stock movements atomically", async () =>
+            {
+                (int pBefore, int piBefore, int bBefore, int smBefore) = await GetTableCountsAsync(db);
+
+                FailingOnSecondLineInventoryStockService failingInv = new(inventoryStockService);
+                PurchaseService rollbackSvc = new(db, purchaseRepo, failingInv, auth, session, new PendingOperationTracker());
+
+                PurchaseCreateRequest req = new(
+                    SupplierId: 1,
+                    SupplierInvoiceNumber: "SINV-ROLLBACK",
+                    PurchaseDate: DateTime.Today,
+                    DiscountAmount: 0m,
+                    Notes: null,
+                    Items:
+                    [
+                        new PurchaseLineRequest(1, "INT-RB-LOT-1", null, DateOnly.FromDateTime(DateTime.Today.AddMonths(8)), 10, 50m, 80m),
+                        new PurchaseLineRequest(2, "INT-RB-LOT-2", null, DateOnly.FromDateTime(DateTime.Today.AddMonths(8)), 5, 60m, 90m)
+                    ],
+                    PurchaseNumber: "PO-TEST-ROLLBACK-001");
+
+                await TestAssert.ThrowsAsync<InvalidOperationException>(
+                    () => rollbackSvc.RecordAndReceivePurchaseAsync(req),
+                    "Controlled line-2 failure must throw.");
+
+                TestAssert.Equal(2, failingInv.CallCount, "Line 1 actually wrote before line 2 threw.");
+                (int pAfter, int piAfter, int bAfter, int smAfter) = await GetTableCountsAsync(db);
+                TestAssert.Equal(pBefore, pAfter, "No purchase header committed on rollback.");
+                TestAssert.Equal(piBefore, piAfter, "No purchase items committed on rollback.");
+                TestAssert.Equal(bBefore, bAfter, "No medicine batches committed on rollback.");
+                TestAssert.Equal(smBefore, smAfter, "No stock movements committed on rollback.");
+            }, record);
+
+            // Test D — Duplicate existing medicine batch rejected cleanly
+            await RunCaseAsync("PUR-INT-04 (Test D): Duplicate existing (medicine_id, batch_number) rejects entire purchase with zero partial rows", async () =>
+            {
+                (int pBefore, int piBefore, int bBefore, int smBefore) = await GetTableCountsAsync(db);
+
+                PurchaseCreateRequest dupBatchReq = new(
+                    SupplierId: 1,
+                    SupplierInvoiceNumber: null,
+                    PurchaseDate: DateTime.Today,
+                    DiscountAmount: 0m,
+                    Notes: null,
+                    Items:
+                    [
+                        new PurchaseLineRequest(3, "INT-D-UNIQUE-OK", null, DateOnly.FromDateTime(DateTime.Today.AddMonths(8)), 4, 20m, 35m),
+                        new PurchaseLineRequest(1, "INT-A-BATCH-01", null, DateOnly.FromDateTime(DateTime.Today.AddMonths(8)), 5, 25m, 40m) // already exists from Test A!
+                    ]);
+
+                InvalidOperationException ex = await CatchAsync<InvalidOperationException>(
+                    () => purchaseService.RecordAndReceivePurchaseAsync(dupBatchReq),
+                    "Existing medicine batch must reject purchase.");
+                TestAssert.True(ex.Message.Contains("already exists", StringComparison.OrdinalIgnoreCase), $"Clear duplicate batch message expected, got: {ex.Message}");
+
+                (int pAfter, int piAfter, int bAfter, int smAfter) = await GetTableCountsAsync(db);
+                TestAssert.Equal(pBefore, pAfter, "Zero purchase headers committed.");
+                TestAssert.Equal(piBefore, piAfter, "Zero purchase items committed.");
+                TestAssert.Equal(bBefore, bAfter, "Existing batches unchanged.");
+                TestAssert.Equal(smBefore, smAfter, "Zero stock movements committed.");
+            }, record);
+
+            // Test E — Inactive supplier rejected
+            await RunCaseAsync("PUR-INT-05 (Test E): Inactive supplier rejects entire purchase with zero partial rows", async () =>
+            {
+                await SetRowActiveAsync(db, "suppliers", "supplier_id", 3, false);
+                try
+                {
+                    (int pBefore, int piBefore, int bBefore, int smBefore) = await GetTableCountsAsync(db);
+                    PurchaseCreateRequest req = new(3, null, DateTime.Today, 0m, null,
+                        [new PurchaseLineRequest(1, "INT-INACT-SUP-1", null, DateOnly.FromDateTime(DateTime.Today.AddMonths(6)), 5, 10m, 15m)]);
+
+                    InvalidOperationException ex = await CatchAsync<InvalidOperationException>(
+                        () => purchaseService.RecordAndReceivePurchaseAsync(req),
+                        "Inactive supplier must be rejected.");
+                    TestAssert.True(ex.Message.Contains("inactive", StringComparison.OrdinalIgnoreCase), "Inactive supplier message.");
+
+                    (int pAfter, int piAfter, int bAfter, int smAfter) = await GetTableCountsAsync(db);
+                    TestAssert.Equal(pBefore, pAfter, "No header written.");
+                    TestAssert.Equal(piBefore, piAfter, "No items written.");
+                    TestAssert.Equal(bBefore, bAfter, "No batches written.");
+                    TestAssert.Equal(smBefore, smAfter, "No movements written.");
+                }
+                finally
+                {
+                    await SetRowActiveAsync(db, "suppliers", "supplier_id", 3, true);
+                }
+            }, record);
+
+            // Test F — Inactive medicine rejected
+            await RunCaseAsync("PUR-INT-06 (Test F): Inactive medicine rejects entire purchase with zero partial rows", async () =>
+            {
+                await SetRowActiveAsync(db, "medicines", "medicine_id", 4, false);
+                try
+                {
+                    (int pBefore, int piBefore, int bBefore, int smBefore) = await GetTableCountsAsync(db);
+                    PurchaseCreateRequest req = new(1, null, DateTime.Today, 0m, null,
+                        [new PurchaseLineRequest(4, "INT-INACT-MED-1", null, DateOnly.FromDateTime(DateTime.Today.AddMonths(6)), 5, 10m, 15m)]);
+
+                    InvalidOperationException ex = await CatchAsync<InvalidOperationException>(
+                        () => purchaseService.RecordAndReceivePurchaseAsync(req),
+                        "Inactive medicine must be rejected.");
+                    TestAssert.True(ex.Message.Contains("inactive", StringComparison.OrdinalIgnoreCase), "Inactive medicine message.");
+
+                    (int pAfter, int piAfter, int bAfter, int smAfter) = await GetTableCountsAsync(db);
+                    TestAssert.Equal(pBefore, pAfter, "No header written.");
+                    TestAssert.Equal(piBefore, piAfter, "No items written.");
+                    TestAssert.Equal(bBefore, bAfter, "No batches written.");
+                    TestAssert.Equal(smBefore, smAfter, "No movements written.");
+                }
+                finally
+                {
+                    await SetRowActiveAsync(db, "medicines", "medicine_id", 4, true);
+                }
+            }, record);
+
+            // Test G — Concurrent receiving with conflicting (medicine_id, batch_number)
+            await RunCaseAsync("PUR-INT-07 (Test G): Concurrent receiving on same (medicine, batch) allows only one commit & zero partial rows", async () =>
+            {
+                (int pBefore, int piBefore, int bBefore, int smBefore) = await GetTableCountsAsync(db);
+
+                PurchaseCreateRequest req1 = new(1, "CONC-1", DateTime.Today, 0m, null,
+                    [new PurchaseLineRequest(2, "INT-CONC-BATCH-99", null, DateOnly.FromDateTime(DateTime.Today.AddMonths(9)), 12, 30m, 45m)]);
+                PurchaseCreateRequest req2 = new(1, "CONC-2", DateTime.Today, 0m, null,
+                    [new PurchaseLineRequest(2, "INT-CONC-BATCH-99", null, DateOnly.FromDateTime(DateTime.Today.AddMonths(9)), 12, 30m, 45m)]);
+
+                Task<PurchaseReceiptResult>[] race =
+                [
+                    Task.Run(() => purchaseService.RecordAndReceivePurchaseAsync(req1)),
+                    Task.Run(() => purchaseService.RecordAndReceivePurchaseAsync(req2))
+                ];
+
+                int successes = 0;
+                int failures = 0;
+                foreach (Task<PurchaseReceiptResult> t in race)
+                {
+                    try
+                    {
+                        await t;
+                        successes++;
+                    }
+                    catch (InvalidOperationException)
+                    {
+                        failures++;
+                    }
+                }
+
+                TestAssert.Equal(1, successes, "Exactly 1 concurrent submission must succeed.");
+                TestAssert.Equal(1, failures, "Conflicting concurrent submission must fail cleanly.");
+
+                (int pAfter, int piAfter, int bAfter, int smAfter) = await GetTableCountsAsync(db);
+                TestAssert.Equal(pBefore + 1, pAfter, "Exactly 1 purchase header added.");
+                TestAssert.Equal(piBefore + 1, piAfter, "Exactly 1 purchase item added.");
+                TestAssert.Equal(bBefore + 1, bAfter, "Exactly 1 batch added.");
+                TestAssert.Equal(smBefore + 1, smAfter, "Exactly 1 PURCHASE_IN movement added.");
+            }, record);
+
+            // Test H — Duplicate submission replay protection
+            await RunCaseAsync("PUR-INT-08 (Test H): Repeated submission with same PurchaseNumber returns existing receipt & rejects mismatched reuse", async () =>
+            {
+                (int pBefore, int piBefore, int bBefore, int smBefore) = await GetTableCountsAsync(db);
+                string stablePo = "PO-20261218-REPLAY0001";
+
+                PurchaseCreateRequest req = new(
+                    SupplierId: 2,
+                    SupplierInvoiceNumber: "SINV-REPLAY",
+                    PurchaseDate: DateTime.Today,
+                    DiscountAmount: 10.00m,
+                    Notes: "Replay test",
+                    Items: [new PurchaseLineRequest(3, "INT-REPLAY-B1", null, DateOnly.FromDateTime(DateTime.Today.AddMonths(11)), 6, 50.00m, 75.00m)],
+                    PurchaseNumber: stablePo);
+
+                PurchaseReceiptResult first = await purchaseService.RecordAndReceivePurchaseAsync(req);
+                PurchaseReceiptResult replay = await purchaseService.RecordAndReceivePurchaseAsync(req);
+
+                TestAssert.Equal(first.PurchaseId, replay.PurchaseId, "Replay must return original PurchaseId.");
+                TestAssert.Equal(first.PurchaseNumber, replay.PurchaseNumber, "Replay PO matches.");
+                TestAssert.Equal(first.TotalAmountLkr, replay.TotalAmountLkr, "Replay total matches.");
+
+                (int pAfter, int piAfter, int bAfter, int smAfter) = await GetTableCountsAsync(db);
+                TestAssert.Equal(pBefore + 1, pAfter, "Only 1 purchase header created.");
+                TestAssert.Equal(piBefore + 1, piAfter, "Only 1 purchase item created.");
+                TestAssert.Equal(bBefore + 1, bAfter, "Only 1 batch created.");
+                TestAssert.Equal(smBefore + 1, smAfter, "Only 1 movement created.");
+
+                // Different payload reusing same PO must NOT be treated as the same submission!
+                PurchaseCreateRequest mismatchedReq = req with { DiscountAmount = 20.00m };
+                await TestAssert.ThrowsAsync<InvalidOperationException>(
+                    () => purchaseService.RecordAndReceivePurchaseAsync(mismatchedReq),
+                    "Mismatched request reusing existing PurchaseNumber must be rejected.");
+            }, record);
+
+            // Test I — Commit outcome reconciliation (known committed, known failed, unresolved)
+            await RunCaseAsync("PUR-INT-09 (Test I): Commit outcome reconciliation handles known committed, known failed & unresolved states", async () =>
+            {
+                // 1. Known committed (commit succeeds on MySQL, then network error thrown) -> reconciles & returns receipt
+                SimulatedCommitOutcomeTransactionFactory committedDropFactory = new(db, SimulatedCommitMode.CommitThenThrow);
+                PurchaseService committedDropSvc = new(committedDropFactory, purchaseRepo, inventoryStockService, auth, session, new PendingOperationTracker());
+
+                PurchaseCreateRequest committedReq = new(
+                    1, "SINV-REC-1", DateTime.Today, 0m, null,
+                    [new PurchaseLineRequest(1, "INT-REC-COMMIT-1", null, DateOnly.FromDateTime(DateTime.Today.AddMonths(10)), 4, 40m, 60m)],
+                    PurchaseNumber: "PO-20261218-RECONOK001");
+
+                PurchaseReceiptResult reconciled = await committedDropSvc.RecordAndReceivePurchaseAsync(committedReq);
+                TestAssert.Equal("PO-20261218-RECONOK001", reconciled.PurchaseNumber, "Known committed purchase reconciled.");
+                TestAssert.Equal(160.00m, reconciled.TotalAmountLkr, "Reconciled total matches.");
+
+                // 2. Known failed (rolled back on commit error) -> fresh verification sees no row -> surfaces failure
+                SimulatedCommitOutcomeTransactionFactory failedDropFactory = new(db, SimulatedCommitMode.RollbackThenThrow);
+                PurchaseService failedDropSvc = new(failedDropFactory, purchaseRepo, inventoryStockService, auth, session, new PendingOperationTracker());
+
+                PurchaseCreateRequest failedReq = new(
+                    1, "SINV-REC-2", DateTime.Today, 0m, null,
+                    [new PurchaseLineRequest(1, "INT-REC-FAIL-1", null, DateOnly.FromDateTime(DateTime.Today.AddMonths(10)), 4, 40m, 60m)],
+                    PurchaseNumber: "PO-20261218-RECONFAIL1");
+
+                Exception failedEx = await CatchAsync<Exception>(
+                    () => failedDropSvc.RecordAndReceivePurchaseAsync(failedReq),
+                    "Known failed commit must throw.");
+                TestAssert.True(failedEx is not PurchaseCommitOutcomeUncertainException, "Verified non-commit should report failure rather than uncertain.");
+                TestAssert.True(await purchaseRepo.GetPurchaseDetailsByNumberAsync("PO-20261218-RECONFAIL1") is null, "No row committed.");
+
+                // 3. Unresolved outcome (commit throws AND verification lookup throws) -> PurchaseCommitOutcomeUncertainException
+                UnreachableLookupPurchaseRepository unreachableVerifyRepo = new(purchaseRepo);
+                PurchaseService unresolvedSvc = new(
+                    new SimulatedCommitOutcomeTransactionFactory(db, SimulatedCommitMode.RollbackThenThrow),
+                    unreachableVerifyRepo,
+                    inventoryStockService,
+                    auth,
+                    session,
+                    new PendingOperationTracker());
+
+                PurchaseCreateRequest unresolvedReq = new(
+                    1, "SINV-REC-3", DateTime.Today, 0m, null,
+                    [new PurchaseLineRequest(1, "INT-REC-UNRES-1", null, DateOnly.FromDateTime(DateTime.Today.AddMonths(10)), 4, 40m, 60m)],
+                    PurchaseNumber: "PO-20261218-RECONUNR01");
+
+                PurchaseCommitOutcomeUncertainException uncertainEx = await CatchAsync<PurchaseCommitOutcomeUncertainException>(
+                    () => unresolvedSvc.RecordAndReceivePurchaseAsync(unresolvedReq),
+                    "Unverifiable commit failure must throw PurchaseCommitOutcomeUncertainException.");
+                TestAssert.Equal("PO-20261218-RECONUNR01", uncertainEx.PurchaseNumber, "Uncertain exception preserves PurchaseNumber.");
+            }, record);
+        }
+        finally
+        {
+            await DropIsolatedDatabaseAsync(baseConfig, password);
+        }
+    }
+
+    private static async Task<(int Purchases, int PurchaseItems, int Batches, int StockMovements)> GetTableCountsAsync(DatabaseConnection db)
+    {
+        await using MySqlConnection conn = await db.OpenConnectionAsync();
+        await using MySqlCommand cmd = new("""
+            SELECT
+                (SELECT COUNT(*) FROM purchases) AS p_cnt,
+                (SELECT COUNT(*) FROM purchase_items) AS pi_cnt,
+                (SELECT COUNT(*) FROM medicine_batches) AS b_cnt,
+                (SELECT COUNT(*) FROM stock_movements) AS sm_cnt;
+            """, conn);
+        await using MySqlDataReader reader = await cmd.ExecuteReaderAsync();
+        await reader.ReadAsync();
+        return (reader.GetInt32("p_cnt"), reader.GetInt32("pi_cnt"), reader.GetInt32("b_cnt"), reader.GetInt32("sm_cnt"));
+    }
+
+    private static async Task<int> CountPurchaseMovementsAsync(DatabaseConnection db, uint purchaseId, uint userId)
+    {
+        await using MySqlConnection conn = await db.OpenConnectionAsync();
+        await using MySqlCommand cmd = new("""
+            SELECT COUNT(*)
+            FROM stock_movements
+            WHERE movement_type = 'PURCHASE_IN'
+              AND reference_type = 'PURCHASE'
+              AND reference_id = @purchaseId
+              AND performed_by_user_id = @userId;
+            """, conn);
+        cmd.Parameters.AddWithValue("@purchaseId", purchaseId);
+        cmd.Parameters.AddWithValue("@userId", userId);
+        return Convert.ToInt32(await cmd.ExecuteScalarAsync());
+    }
+
+    private static async Task SetRowActiveAsync(DatabaseConnection db, string table, string idCol, uint id, bool active)
+    {
+        await using MySqlConnection conn = await db.OpenConnectionAsync();
+        await using MySqlCommand cmd = new($"UPDATE {table} SET is_active = @active WHERE {idCol} = @id;", conn);
+        cmd.Parameters.AddWithValue("@active", active ? 1 : 0);
+        cmd.Parameters.AddWithValue("@id", id);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    private static async Task<uint> SeedIsolatedOperatorAsync(DatabaseConnection db)
+    {
+        await using MySqlConnection conn = await db.OpenConnectionAsync();
+        string dummyHash = "TEST_ONLY_" + Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
+        await using MySqlCommand cmd = new("""
+            INSERT INTO users (role_id, username, password_hash, full_name, email, phone, is_active)
+            VALUES (2, 'pur_int_pharm', @hash, 'Purchase Integration Pharmacist', 'pur.int@example.local', '0770000001', 1);
+            """, conn);
+        cmd.Parameters.AddWithValue("@hash", dummyHash);
+        await cmd.ExecuteNonQueryAsync();
+        return checked((uint)cmd.LastInsertedId);
+    }
+
+    private static async Task ProvisionIsolatedDatabaseAsync(
+        DatabaseConfiguration baseConfig,
+        string password,
+        string schemaSqlPath,
+        string seedSqlPath)
+    {
+        string serverConnStr = new MySqlConnectionStringBuilder
+        {
+            Server = baseConfig.Server,
+            Port = baseConfig.Port,
+            UserID = baseConfig.Username,
+            Password = password,
+            AllowUserVariables = true,
+            ConnectionTimeout = 10
+        }.ConnectionString;
+
+        await using MySqlConnection conn = new(serverConnStr);
+        await conn.OpenAsync();
+
+        await ExecuteNonQueryAsync(conn, $"DROP DATABASE IF EXISTS `{IsolatedDatabaseName}`;");
+        await ExecuteNonQueryAsync(conn, $"CREATE DATABASE `{IsolatedDatabaseName}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;");
+
+        string schemaSql = RewriteDatabaseName(await File.ReadAllTextAsync(schemaSqlPath));
+        string seedSql = RewriteDatabaseName(await File.ReadAllTextAsync(seedSqlPath));
+
+        await ExecuteScriptAsync(conn, schemaSql);
+        await ExecuteScriptAsync(conn, seedSql);
+    }
+
+    private static async Task DropIsolatedDatabaseAsync(DatabaseConfiguration baseConfig, string password)
+    {
+        string serverConnStr = new MySqlConnectionStringBuilder
+        {
+            Server = baseConfig.Server,
+            Port = baseConfig.Port,
+            UserID = baseConfig.Username,
+            Password = password,
+            ConnectionTimeout = 10
+        }.ConnectionString;
+
+        await using MySqlConnection conn = new(serverConnStr);
+        await conn.OpenAsync();
+        await ExecuteNonQueryAsync(conn, $"DROP DATABASE IF EXISTS `{IsolatedDatabaseName}`;");
+    }
+
+    private static string RewriteDatabaseName(string sql) =>
+        sql.Replace("USE medicare_pharmacy;", $"USE `{IsolatedDatabaseName}`;", StringComparison.OrdinalIgnoreCase)
+           .Replace("CREATE DATABASE IF NOT EXISTS medicare_pharmacy", $"CREATE DATABASE IF NOT EXISTS `{IsolatedDatabaseName}`", StringComparison.OrdinalIgnoreCase);
+
+    private static async Task ExecuteScriptAsync(MySqlConnection conn, string sql)
+    {
+        IEnumerable<string> cleanedLines = sql
+            .Split('\n')
+            .Where(line => !line.TrimStart().StartsWith("--", StringComparison.Ordinal));
+
+        string cleaned = string.Join("\n", cleanedLines);
+        foreach (string rawStatement in cleaned.Split(';'))
+        {
+            string statement = rawStatement.Trim();
+            if (statement.Length == 0)
+            {
+                continue;
+            }
+
+            await using MySqlCommand cmd = new(statement, conn);
+            await cmd.ExecuteNonQueryAsync();
+        }
+    }
+
+    private static async Task<TException> CatchAsync<TException>(Func<Task> action, string message) where TException : Exception
+    {
+        try
+        {
+            await action();
+        }
+        catch (TException ex)
+        {
+            return ex;
+        }
+
+        throw new InvalidOperationException($"Expected {typeof(TException).Name}: {message}");
+    }
+
+    private static async Task ExecuteNonQueryAsync(MySqlConnection conn, string sql)
+    {
+        await using MySqlCommand cmd = new(sql, conn);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    private static string LocateRepositoryRoot()
+    {
+        DirectoryInfo? dir = new(AppContext.BaseDirectory);
+        while (dir is not null)
+        {
+            if (File.Exists(Path.Combine(dir.FullName, "MediCarePharmacy.slnx")))
+            {
+                return dir.FullName;
+            }
+
+            dir = dir.Parent;
+        }
+
+        throw new DirectoryNotFoundException("Could not locate repository root containing MediCarePharmacy.slnx.");
+    }
+
+    private static async Task RunCaseAsync(string name, Func<Task> test, Action<string, bool, string> record)
+    {
+        try
+        {
+            await test();
+            record(name, true, "Passed");
+        }
+        catch (Exception ex)
+        {
+            record(name, false, ex.Message);
+        }
+    }
+
+    private sealed class FailingOnSecondLineInventoryStockService : IInventoryStockService
+    {
+        private readonly IInventoryStockService _inner;
+        public int CallCount { get; private set; }
+
+        public FailingOnSecondLineInventoryStockService(IInventoryStockService inner) => _inner = inner;
+
+        public Task<uint> ReceivePurchaseBatchAsync(MySqlConnection c, MySqlTransaction t, BatchIntakeRequest r, CancellationToken ct = default)
+        {
+            CallCount++;
+            if (CallCount == 2)
+            {
+                throw new InvalidOperationException("Simulated controlled failure on second purchase item.");
+            }
+
+            return _inner.ReceivePurchaseBatchAsync(c, t, r, ct);
+        }
+
+        public Task<int> GetSellableStockAsync(uint m, CancellationToken ct = default) => _inner.GetSellableStockAsync(m, ct);
+        public Task<IReadOnlyList<BatchInventoryItem>> GetSellableBatchesFefoAsync(uint m, CancellationToken ct = default) => _inner.GetSellableBatchesFefoAsync(m, ct);
+        public Task<IReadOnlyList<FefoBatchAllocation>> PlanFefoAllocationAsync(uint m, int q, CancellationToken ct = default) => _inner.PlanFefoAllocationAsync(m, q, ct);
+        public Task<IReadOnlyList<FefoBatchAllocation>> DeductStockFefoAsync(MySqlConnection c, MySqlTransaction t, uint m, int q, uint s, uint u, CancellationToken ct = default) => _inner.DeductStockFefoAsync(c, t, m, q, s, u, ct);
+        public Task RestoreStockForVoidedSaleAsync(MySqlConnection c, MySqlTransaction t, uint b, int q, uint s, uint u, string r, CancellationToken ct = default) => _inner.RestoreStockForVoidedSaleAsync(c, t, b, q, s, u, r, ct);
+        public Task AdjustStockAsync(StockAdjustmentRequest r, CancellationToken ct = default) => _inner.AdjustStockAsync(r, ct);
+        public Task WriteOffExpiredBatchAsync(uint b, uint? u, string r, bool d = true, CancellationToken ct = default) => _inner.WriteOffExpiredBatchAsync(b, u, r, d, ct);
+    }
+
+    private enum SimulatedCommitMode { CommitThenThrow, RollbackThenThrow }
+
+    private sealed class SimulatedCommitOutcomeTransactionFactory : IPurchaseTransactionFactory
+    {
+        private readonly DatabaseConnection _db;
+        private readonly SimulatedCommitMode _mode;
+
+        public SimulatedCommitOutcomeTransactionFactory(DatabaseConnection db, SimulatedCommitMode mode)
+        {
+            _db = db;
+            _mode = mode;
+        }
+
+        public async Task<IPurchaseTransactionScope> BeginTransactionAsync(CancellationToken cancellationToken = default)
+        {
+            MySqlConnection conn = await _db.OpenConnectionAsync(cancellationToken);
+            MySqlTransaction tx = await conn.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+            return new Scope(conn, tx, _mode);
+        }
+
+        private sealed class Scope : IPurchaseTransactionScope
+        {
+            private readonly SimulatedCommitMode _mode;
+
+            public Scope(MySqlConnection conn, MySqlTransaction tx, SimulatedCommitMode mode)
+            {
+                Connection = conn;
+                Transaction = tx;
+                _mode = mode;
+            }
+
+            public MySqlConnection Connection { get; }
+            public MySqlTransaction Transaction { get; }
+
+            public async Task CommitAsync(CancellationToken cancellationToken = default)
+            {
+                if (_mode == SimulatedCommitMode.CommitThenThrow)
+                {
+                    await Transaction.CommitAsync(cancellationToken);
+                }
+                else
+                {
+                    await Transaction.RollbackAsync(cancellationToken);
+                }
+
+                throw new TimeoutException("Simulated connection drop during transaction commit.");
+            }
+
+            public Task RollbackAsync(CancellationToken cancellationToken = default) => Transaction.RollbackAsync(cancellationToken);
+
+            public async ValueTask DisposeAsync()
+            {
+                await Transaction.DisposeAsync();
+                await Connection.DisposeAsync();
+            }
+        }
+    }
+
+    private sealed class UnreachableLookupPurchaseRepository : IPurchaseRepository
+    {
+        private readonly IPurchaseRepository _inner;
+        public UnreachableLookupPurchaseRepository(IPurchaseRepository inner) => _inner = inner;
+
+        public Task<PurchaseDetailsDto?> GetPurchaseDetailsByNumberAsync(string purchaseNumber, CancellationToken cancellationToken = default) =>
+            throw new TimeoutException("Simulated verification query timeout (DB still unreachable).");
+
+        public Task<uint> CreatePurchaseHeaderAsync(MySqlConnection c, MySqlTransaction t, Purchase p, CancellationToken ct = default) => _inner.CreatePurchaseHeaderAsync(c, t, p, ct);
+        public Task<uint> CreatePurchaseItemAsync(MySqlConnection c, MySqlTransaction t, PurchaseItem i, CancellationToken ct = default) => _inner.CreatePurchaseItemAsync(c, t, i, ct);
+        public Task<bool> ExistsByPurchaseNumberAsync(string n, CancellationToken ct = default) => _inner.ExistsByPurchaseNumberAsync(n, ct);
+        public Task<bool> ExistsByPurchaseNumberAsync(MySqlConnection c, MySqlTransaction t, string n, CancellationToken ct = default) => _inner.ExistsByPurchaseNumberAsync(c, t, n, ct);
+        public Task<bool> ExistsBySupplierInvoiceNumberAsync(uint s, string inv, CancellationToken ct = default) => _inner.ExistsBySupplierInvoiceNumberAsync(s, inv, ct);
+        public Task<bool> IsSupplierActiveForUpdateAsync(MySqlConnection c, MySqlTransaction t, uint s, CancellationToken ct = default) => _inner.IsSupplierActiveForUpdateAsync(c, t, s, ct);
+        public Task<PurchaseSupplierLockInfo?> LockSupplierForUpdateAsync(MySqlConnection c, MySqlTransaction t, uint s, CancellationToken ct = default) => _inner.LockSupplierForUpdateAsync(c, t, s, ct);
+        public Task<bool> IsMedicineActiveForUpdateAsync(MySqlConnection c, MySqlTransaction t, uint m, CancellationToken ct = default) => _inner.IsMedicineActiveForUpdateAsync(c, t, m, ct);
+        public Task<IReadOnlyDictionary<uint, PurchaseMedicineLockInfo>> LockMedicinesForUpdateAsync(MySqlConnection c, MySqlTransaction t, IReadOnlyList<uint> m, CancellationToken ct = default) => _inner.LockMedicinesForUpdateAsync(c, t, m, ct);
+        public Task<bool> ExistsMedicineBatchAsync(MySqlConnection c, MySqlTransaction t, uint m, string b, CancellationToken ct = default) => _inner.ExistsMedicineBatchAsync(c, t, m, b, ct);
+        public Task<IReadOnlyList<PurchaseListItem>> SearchPurchasesAsync(PurchaseSearchCriteria? cr = null, CancellationToken ct = default) => _inner.SearchPurchasesAsync(cr, ct);
+        public Task<PurchaseDetailsDto?> GetPurchaseDetailsByIdAsync(uint id, CancellationToken ct = default) => _inner.GetPurchaseDetailsByIdAsync(id, ct);
+        public Task<IReadOnlyList<PurchaseLineDetailsDto>> GetPurchaseItemsByPurchaseIdAsync(uint id, CancellationToken ct = default) => _inner.GetPurchaseItemsByPurchaseIdAsync(id, ct);
+        public Task<IReadOnlyList<PurchaseListItem>> GetPurchasesBySupplierAsync(uint id, CancellationToken ct = default) => _inner.GetPurchasesBySupplierAsync(id, ct);
+    }
+}

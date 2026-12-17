@@ -291,6 +291,26 @@ internal static class WpfLayoutSmokeTests
                 standaloneEntry.Measure(new Size(740, 560));
                 standaloneEntry.Arrange(new Rect(new Size(740, 560)));
 
+                // Verify PurchaseReceiptDialog instantiates and measures cleanly
+                PurchaseReceiptResult sampleReceipt = new(
+                    PurchaseId: 10,
+                    PurchaseNumber: "PO-20261218-AABBCCDDEE",
+                    Status: PurchaseStatus.Received,
+                    LineCount: 2,
+                    TotalUnitsReceived: 15,
+                    SubtotalAmountLkr: 2250.00m,
+                    DiscountAmountLkr: 250.00m,
+                    TotalAmountLkr: 2000.00m,
+                    CreatedBatchIds: [101u, 102u],
+                    SupplierId: 1,
+                    SupplierName: "Lanka Pharma Distributors (Pvt) Ltd",
+                    PurchaseDate: DateTime.Today,
+                    SupplierInvoiceNumber: "SINV-2026-01",
+                    RecordedByDisplayName: "UI Purchase Pharmacist");
+                PurchaseReceiptDialog receiptDialog = new(new PurchaseReceiptViewModel(sampleReceipt, SupportedDateFormats.IsoDate));
+                receiptDialog.Measure(new Size(540, 580));
+                receiptDialog.Arrange(new Rect(new Size(540, 580)));
+
                 // Verify unsaved-change confirmation dialog on Cancel
                 dialog.ConfirmResult = true;
                 TestAssert.True(entryVm.CancelPurchase(), "Cancel with confirmed discard should return to overview.");

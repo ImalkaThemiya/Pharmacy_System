@@ -31,9 +31,29 @@
                 <Border Style="{StaticResource ValidationBannerStyle}"
                         Margin="0,0,0,12"
                         Visibility="{Binding HasError, Converter={StaticResource BoolToVis}}">
-                    <TextBlock Text="{Binding ErrorMessage}"
-                               Style="{StaticResource ValidationMessageStyle}"
-                               Margin="0" />
+                    <DockPanel LastChildFill="True">
+                        <Button DockPanel.Dock="Right"
+                                Content="Verify Purchase Status"
+                                Command="{Binding VerifyPendingPurchaseCommand}"
+                                Style="{StaticResource SecondaryButtonStyle}"
+                                MinHeight="30"
+                                Padding="10,4"
+                                Margin="12,0,0,0"
+                                VerticalAlignment="Center"
+                                Visibility="{Binding HasUncertainCommitOutcome, Converter={StaticResource BoolToVis}}" />
+                        <TextBlock Text="{Binding ErrorMessage}"
+                                   Style="{StaticResource ValidationMessageStyle}"
+                                   VerticalAlignment="Center"
+                                   Margin="0" />
+                    </DockPanel>
+                </Border>
+
+                <!-- Informational / Verification Recovery Banner -->
+                <Border Style="{StaticResource InfoBannerStyle}"
+                        Margin="0,0,0,12"
+                        Visibility="{Binding HasInfoMessage, Converter={StaticResource BoolToVis}}">
+                    <TextBlock Text="{Binding InfoMessage}"
+                               Style="{StaticResource BodyTextStyle}" />
                 </Border>
 
                 <!-- SECTION A — Purchase Information -->
@@ -142,7 +162,7 @@
                                           SelectedItem="{Binding SelectedSupplier}"
                                           DisplayMemberPath="DisplayName"
                                           Style="{StaticResource StandardComboBoxStyle}"
-                                          IsEnabled="{Binding CanManagePurchases}" />
+                                          IsEnabled="{Binding IsFormEditable}" />
 
                                 <TextBlock Text="{Binding SupplierError}"
                                            Style="{StaticResource ValidationMessageStyle}"
@@ -163,7 +183,7 @@
                                                FontWeight="SemiBold"
                                                VerticalAlignment="Center" />
                                 </Border>
-                                <TextBlock Text="Generated safely by the server transaction during Prompt 04 stock receiving."
+                                <TextBlock Text="Assigned automatically using a concurrency-safe unique purchase number upon confirmation."
                                            Style="{StaticResource FormHintStyle}" />
                             </StackPanel>
 
@@ -270,7 +290,7 @@
                             <ComboBox ItemsSource="{Binding MedicineSearchResults}"
                                       SelectedItem="{Binding SelectedMedicine}"
                                       Style="{StaticResource StandardComboBoxStyle}"
-                                      IsEnabled="{Binding CanManagePurchases}">
+                                      IsEnabled="{Binding IsFormEditable}">
                                 <ComboBox.ItemTemplate>
                                     <DataTemplate>
                                         <StackPanel Orientation="Vertical" Margin="0,2">
@@ -595,7 +615,8 @@
                             <StackPanel Margin="0,0,0,10">
                                 <TextBlock Text="Purchase Discount (LKR)" Style="{StaticResource FormLabelStyle}" />
                                 <TextBox Text="{Binding DiscountAmount, UpdateSourceTrigger=PropertyChanged}"
-                                         Style="{StaticResource StandardTextBoxStyle}" />
+                                         Style="{StaticResource StandardTextBoxStyle}"
+                                         IsEnabled="{Binding IsFormEditable}" />
                                 <TextBlock Text="{Binding DiscountError}"
                                            Style="{StaticResource ValidationMessageStyle}"
                                            Visibility="{Binding DiscountError, Converter={StaticResource BoolToVis}}" />
@@ -628,8 +649,10 @@
                                 </Grid>
                             </Border>
 
-                            <!-- Prompt 04 Availability Notice -->
-                            <Border Style="{StaticResource InfoBannerStyle}" Margin="0,0,0,12">
+                            <!-- Availability Notice (shown only when IPurchaseService is unavailable) -->
+                            <Border Style="{StaticResource InfoBannerStyle}"
+                                    Margin="0,0,0,12"
+                                    Visibility="{Binding ShowReceivingUnavailableNotice, Converter={StaticResource BoolToVis}}">
                                 <TextBlock Text="{Binding ReceivingUnavailableNotice}"
                                            Style="{StaticResource SecondaryTextStyle}"
                                            FontSize="11.5" />
@@ -644,8 +667,6 @@
                                 <Button Content="Record &amp; Receive Purchase"
                                         Command="{Binding RecordAndReceivePurchaseCommand}"
                                         Style="{StaticResource PrimaryButtonStyle}"
-                                        ToolTip="{Binding ReceivingUnavailableNotice}"
-                                        ToolTipService.ShowOnDisabled="True"
                                         Margin="0,0,0,4" />
                             </WrapPanel>
                         </StackPanel>
@@ -656,6 +677,6 @@
         </ScrollViewer>
 
         <components:LoadingOverlay IsLoading="{Binding IsBusy}"
-                                   Message="Loading supplier and medicine lookup data..." />
+                                   Message="{Binding LoadingMessage}" />
     </Grid>
 </UserControl>

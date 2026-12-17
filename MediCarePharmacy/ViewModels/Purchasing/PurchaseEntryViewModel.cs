@@ -26,6 +26,8 @@ public sealed class PurchaseEntryViewModel : BaseViewModel, IUnsavedChangesAware
     public const string DefaultPurchaseNumberDisplay = "Assigned when saved.";
     public const string ReceivingUnavailableMessage =
         "Purchase recording and stock intake will be enabled in Prompt 04. This form validates and prepares draft entries without saving to MySQL.";
+    public const string DefaultLookupLoadingMessage = "Loading supplier and medicine lookup data...";
+    public const string SubmittingLoadingMessage = "Recording purchase and receiving medicine batches...";
 
     private readonly ISupplierLookupService _supplierLookupService;
     private readonly IMedicineLookupService _medicineLookupService;
@@ -36,6 +38,10 @@ public sealed class PurchaseEntryViewModel : BaseViewModel, IUnsavedChangesAware
     private readonly PurchaseValidationService _validationService;
     private readonly Func<DateOnly> _todayProvider;
     private readonly TimeSpan _searchDebounceDelay;
+    private readonly IPurchaseService? _purchaseService;
+    private readonly IPurchaseDialogService _purchaseDialogService;
+    private readonly IPendingOperationTracker _pendingOperationTracker;
+    private readonly PurchaseNumberGenerator _purchaseNumberGenerator;
 
     private readonly AsyncRelayCommand _loadSuppliersCommand;
     private readonly AsyncRelayCommand _searchMedicinesCommand;
@@ -47,6 +53,7 @@ public sealed class PurchaseEntryViewModel : BaseViewModel, IUnsavedChangesAware
     private readonly RelayCommand _cancelPurchaseCommand;
     private readonly AsyncRelayCommand _refreshLookupCommand;
     private readonly AsyncRelayCommand _recordAndReceivePurchaseCommand;
+    private readonly AsyncRelayCommand _verifyPendingPurchaseCommand;
 
     private CancellationTokenSource? _supplierLoadCts;
     private CancellationTokenSource? _medicineDebounceCts;
@@ -58,6 +65,8 @@ public sealed class PurchaseEntryViewModel : BaseViewModel, IUnsavedChangesAware
     private bool _suppressUnsavedTracking;
     private bool _suppressMedicineAutoSearch;
     private Guid? _editingLineKey;
+    private string? _pendingSubmissionPurchaseNumber;
+    private PurchaseCreateRequest? _pendingUncertainRequest;
 
     private string _supplierSearchText = string.Empty;
     private SupplierLookupItem? _selectedSupplier;
@@ -86,11 +95,16 @@ public sealed class PurchaseEntryViewModel : BaseViewModel, IUnsavedChangesAware
 
     private bool _isLoadingSuppliers;
     private bool _isSearchingMedicines;
+    private bool _isSubmitting;
     private bool _hasUnsavedChanges;
+    private bool _hasUncertainCommitOutcome;
+    private string _loadingMessage = DefaultLookupLoadingMessage;
     private string _supplierLookupError = string.Empty;
     private string _medicineLookupError = string.Empty;
     private string _errorMessage = string.Empty;
+    private string _infoMessage = string.Empty;
     private string _pricingWarningMessage = string.Empty;
+    private PurchaseReceiptResult? _lastReceipt;
 
     private Dictionary<string, string> _validationErrors = new(StringComparer.Ordinal);
 
@@ -103,7 +117,11 @@ public sealed class PurchaseEntryViewModel : BaseViewModel, IUnsavedChangesAware
         PurchaseCalculationService? calculationService = null,
         PurchaseValidationService? validationService = null,
         Func<DateOnly>? todayProvider = null,
-        TimeSpan? searchDebounceDelay = null)
+        TimeSpan? searchDebounceDelay = null,
+        IPurchaseService? purchaseService = null,
+        IPurchaseDialogService? purchaseDialogService = null,
+        IPendingOperationTracker? pendingOperationTracker = null,
+        PurchaseNumberGenerator? purchaseNumberGenerator = null)
     {
         _supplierLookupService = supplierLookupService ?? throw new ArgumentNullException(nameof(supplierLookupService));
         _medicineLookupService = medicineLookupService ?? throw new ArgumentNullException(nameof(medicineLookupService));
@@ -114,9 +132,13 @@ public sealed class PurchaseEntryViewModel : BaseViewModel, IUnsavedChangesAware
         _validationService = validationService ?? new PurchaseValidationService(_calculationService);
         _todayProvider = todayProvider ?? (() => DateOnly.FromDateTime(DateTime.Today));
         _searchDebounceDelay = searchDebounceDelay ?? TimeSpan.FromMilliseconds(250);
+        _purchaseService = purchaseService;
+        _purchaseDialogService = purchaseDialogService ?? new PurchaseDialogService();
+        _pendingOperationTracker = pendingOperationTracker ?? PendingOperationTracker.Shared;
+        _purchaseNumberGenerator = purchaseNumberGenerator ?? new PurchaseNumberGenerator();
 
         PageTitle = "New Purchase";
-        PageSubtitle = "Record supplier invoice details and medicine batches to prepare stock intake.";
+        PageSubtitle = "Record supplier invoice details and medicine batches to receive stock into inventory.";
 
         AvailableSuppliers = new ObservableCollection<SupplierLookupItem>();
         MedicineSearchResults = new ObservableCollection<MedicineLookupItem>();
@@ -126,36 +148,37 @@ public sealed class PurchaseEntryViewModel : BaseViewModel, IUnsavedChangesAware
 
         _loadSuppliersCommand = new AsyncRelayCommand(
             LoadSuppliersAsync,
-            () => CanManagePurchases && !IsLoadingSuppliers);
+            () => CanManagePurchases && !IsLoadingSuppliers && !IsSubmitting);
         _searchMedicinesCommand = new AsyncRelayCommand(
             ExecuteImmediateMedicineSearchAsync,
-            () => CanManagePurchases && !IsSearchingMedicines);
+            () => CanManagePurchases && !IsSearchingMedicines && !IsSubmitting);
         _addPurchaseItemCommand = new RelayCommand(
             _ => AddPurchaseItem(),
-            _ => CanManagePurchases && !IsBusy && !IsEditingLine);
+            _ => CanManagePurchases && IsFormEditable && !IsEditingLine);
         _editPurchaseItemCommand = new RelayCommand(
             param => BeginEditPurchaseItem(ResolveTargetLine(param)),
-            param => CanManagePurchases && !IsBusy && ResolveTargetLine(param) is not null);
+            param => CanManagePurchases && IsFormEditable && ResolveTargetLine(param) is not null);
         _updatePurchaseItemCommand = new RelayCommand(
             _ => UpdatePurchaseItem(),
-            _ => CanManagePurchases && !IsBusy && IsEditingLine);
+            _ => CanManagePurchases && IsFormEditable && IsEditingLine);
         _removePurchaseItemCommand = new RelayCommand(
             param => RemovePurchaseItem(ResolveTargetLine(param)),
-            param => CanManagePurchases && !IsBusy && ResolveTargetLine(param) is not null);
+            param => CanManagePurchases && IsFormEditable && ResolveTargetLine(param) is not null);
         _clearItemCommand = new RelayCommand(
             _ => ClearItemEntry(),
-            _ => CanManagePurchases && !IsBusy);
+            _ => CanManagePurchases && IsFormEditable);
         _cancelPurchaseCommand = new RelayCommand(
             _ => CancelPurchase(),
-            _ => !IsBusy);
+            _ => !IsBusy && !IsSubmitting);
         _refreshLookupCommand = new AsyncRelayCommand(
             RefreshLookupsAsync,
-            () => CanManagePurchases && !IsBusy);
-
-        // Intentionally disabled during Prompt 03: persistence & stock receiving are implemented in Prompt 04.
+            () => CanManagePurchases && !IsBusy && !IsSubmitting);
         _recordAndReceivePurchaseCommand = new AsyncRelayCommand(
-            () => Task.CompletedTask,
-            () => false);
+            RecordAndReceivePurchaseAsync,
+            CanExecuteRecordAndReceive);
+        _verifyPendingPurchaseCommand = new AsyncRelayCommand(
+            VerifyPendingPurchaseAsync,
+            () => HasUncertainCommitOutcome && IsReceivingAvailable && CanManagePurchases && !IsBusy && !IsSubmitting);
     }
 
     public event EventHandler? CloseRequested;
@@ -174,7 +197,71 @@ public sealed class PurchaseEntryViewModel : BaseViewModel, IUnsavedChangesAware
         CanManagePurchases
         && _authorizationService.HasPermission(Permission.ReceiveStock);
 
+    public bool IsReceivingAvailable => _purchaseService is not null;
+
+    public bool ShowReceivingUnavailableNotice => !IsReceivingAvailable;
+
     public string ReceivingUnavailableNotice => ReceivingUnavailableMessage;
+
+    public bool IsSubmitting
+    {
+        get => _isSubmitting;
+        private set
+        {
+            if (SetProperty(ref _isSubmitting, value))
+            {
+                OnPropertyChanged(nameof(IsFormEditable));
+                UpdateAggregateBusy();
+            }
+        }
+    }
+
+    public bool IsFormEditable => !IsBusy && !IsSubmitting && !HasUncertainCommitOutcome;
+
+    public string LoadingMessage
+    {
+        get => _loadingMessage;
+        private set => SetProperty(ref _loadingMessage, value);
+    }
+
+    public bool HasUncertainCommitOutcome
+    {
+        get => _hasUncertainCommitOutcome;
+        private set
+        {
+            if (SetProperty(ref _hasUncertainCommitOutcome, value))
+            {
+                OnPropertyChanged(nameof(IsFormEditable));
+                OnPropertyChanged(nameof(UncertainCommitPurchaseNumber));
+                RaiseCommandStates();
+            }
+        }
+    }
+
+    public string? UncertainCommitPurchaseNumber =>
+        HasUncertainCommitOutcome ? _pendingSubmissionPurchaseNumber : null;
+
+    public string? PendingSubmissionPurchaseNumber => _pendingSubmissionPurchaseNumber;
+
+    public PurchaseReceiptResult? LastReceipt
+    {
+        get => _lastReceipt;
+        private set => SetProperty(ref _lastReceipt, value);
+    }
+
+    public string InfoMessage
+    {
+        get => _infoMessage;
+        private set
+        {
+            if (SetProperty(ref _infoMessage, value))
+            {
+                OnPropertyChanged(nameof(HasInfoMessage));
+            }
+        }
+    }
+
+    public bool HasInfoMessage => !string.IsNullOrWhiteSpace(InfoMessage);
 
     public string SupplierSearchText
     {
@@ -606,6 +693,7 @@ public sealed class PurchaseEntryViewModel : BaseViewModel, IUnsavedChangesAware
     public ICommand CancelPurchaseCommand => _cancelPurchaseCommand;
     public ICommand RefreshLookupCommand => _refreshLookupCommand;
     public ICommand RecordAndReceivePurchaseCommand => _recordAndReceivePurchaseCommand;
+    public ICommand VerifyPendingPurchaseCommand => _verifyPendingPurchaseCommand;
 
     public async Task InitializeAsync()
     {
@@ -1069,6 +1157,222 @@ public sealed class PurchaseEntryViewModel : BaseViewModel, IUnsavedChangesAware
             isDestructive: true);
     }
 
+    public async Task<bool> RecordAndReceivePurchaseAsync()
+    {
+        if (!IsReceivingAvailable || _purchaseService is null || IsSubmitting || HasUncertainCommitOutcome)
+        {
+            return false;
+        }
+
+        if (!CanReceiveStock)
+        {
+            _dialogService.ShowAccessDenied(AuthorizationDeniedException.DefaultMessage);
+            ErrorMessage = AuthorizationDeniedException.DefaultMessage;
+            return false;
+        }
+
+        ErrorMessage = string.Empty;
+        InfoMessage = string.Empty;
+
+        if (!TryBuildValidatedRequest(out PurchaseCreateRequest? validatedRequest, out PurchaseValidationResult validation)
+            || validatedRequest is null)
+        {
+            ErrorMessage = string.IsNullOrWhiteSpace(validation.ErrorSummary)
+                ? "Please correct the highlighted purchase fields before receiving stock."
+                : validation.ErrorSummary;
+            return false;
+        }
+
+        string dateFormat = _settingsService.CurrentSettings.DateFormat;
+        string supplierDisplay = SelectedSupplier?.DisplayName ?? $"Supplier #{validatedRequest.SupplierId}";
+        string purchaseDateDisplay = validatedRequest.PurchaseDate!.Value.ToString(dateFormat);
+        string invoiceLine = string.IsNullOrWhiteSpace(validatedRequest.SupplierInvoiceNumber)
+            ? string.Empty
+            : $"Supplier Invoice: {validatedRequest.SupplierInvoiceNumber}\n";
+
+        string confirmMessage =
+            $"Supplier: {supplierDisplay}\n" +
+            $"Purchase Date: {purchaseDateDisplay}\n" +
+            invoiceLine +
+            $"Items: {TotalItemCount} line(s) ({TotalQuantity} total units)\n" +
+            $"Subtotal: {SubtotalDisplay}\n" +
+            $"Discount: {DiscountDisplay}\n" +
+            $"Grand Total: {GrandTotalDisplay}\n\n" +
+            "Confirming this purchase will record the supplier invoice and receive the medicine batches into inventory.";
+
+        bool confirmed = _dialogService.Confirm(
+            title: "Confirm Purchase Receiving",
+            message: confirmMessage,
+            confirmText: "Confirm & Receive",
+            cancelText: "Continue Editing",
+            isDestructive: false);
+
+        if (!confirmed)
+        {
+            return false;
+        }
+
+        // Assign a stable submission purchase number for this attempt and retain it across retries
+        _pendingSubmissionPurchaseNumber ??= _purchaseNumberGenerator.Generate();
+        PurchaseNumberDisplay = _pendingSubmissionPurchaseNumber;
+
+        PurchaseCreateRequest submissionSnapshot = validatedRequest with
+        {
+            PurchaseNumber = _pendingSubmissionPurchaseNumber
+        };
+
+        PurchaseReceiptResult? committedReceipt = null;
+
+        using (IDisposable pendingOp = _pendingOperationTracker.BeginOperation($"Receiving purchase {_pendingSubmissionPurchaseNumber}"))
+        {
+            LoadingMessage = SubmittingLoadingMessage;
+            IsSubmitting = true;
+
+            try
+            {
+                committedReceipt = await _purchaseService.RecordAndReceivePurchaseAsync(submissionSnapshot);
+            }
+            catch (PurchaseCommitOutcomeUncertainException ex)
+            {
+                _pendingSubmissionPurchaseNumber = ex.PurchaseNumber;
+                _pendingUncertainRequest = submissionSnapshot;
+                PurchaseNumberDisplay = ex.PurchaseNumber;
+                HasUncertainCommitOutcome = true;
+                ErrorMessage = ex.Message;
+                return false;
+            }
+            catch (PurchaseValidationException ex)
+            {
+                // Failed before any database write — safe to release pending number and preserve edits
+                _pendingSubmissionPurchaseNumber = null;
+                PurchaseNumberDisplay = DefaultPurchaseNumberDisplay;
+                ApplyFullValidationResult(ex.ValidationResult);
+                ErrorMessage = ex.Message;
+                return false;
+            }
+            catch (AuthorizationDeniedException ex)
+            {
+                _pendingSubmissionPurchaseNumber = null;
+                PurchaseNumberDisplay = DefaultPurchaseNumberDisplay;
+                _dialogService.ShowAccessDenied(ex.Message);
+                ErrorMessage = ex.Message;
+                return false;
+            }
+            catch (Exception ex)
+            {
+                // Preserve entered form fields and submission purchase number for safe retry
+                ErrorMessage = ex.Message;
+                return false;
+            }
+            finally
+            {
+                IsSubmitting = false;
+                LoadingMessage = DefaultLookupLoadingMessage;
+            }
+        }
+
+        if (committedReceipt is null)
+        {
+            return false;
+        }
+
+        await HandleConfirmedReceiptAsync(committedReceipt);
+        return true;
+    }
+
+    public async Task<bool> VerifyPendingPurchaseAsync()
+    {
+        if (!HasUncertainCommitOutcome
+            || _purchaseService is null
+            || string.IsNullOrWhiteSpace(_pendingSubmissionPurchaseNumber)
+            || _pendingUncertainRequest is null
+            || IsSubmitting)
+        {
+            return false;
+        }
+
+        ErrorMessage = string.Empty;
+        InfoMessage = string.Empty;
+        PurchaseReceiptResult? verifiedReceipt = null;
+
+        using (IDisposable pendingOp = _pendingOperationTracker.BeginOperation($"Verifying purchase {_pendingSubmissionPurchaseNumber}"))
+        {
+            LoadingMessage = $"Verifying purchase status ({_pendingSubmissionPurchaseNumber})...";
+            IsSubmitting = true;
+
+            try
+            {
+                verifiedReceipt = await _purchaseService.ReconcilePurchaseSubmissionAsync(
+                    _pendingSubmissionPurchaseNumber,
+                    _pendingUncertainRequest);
+            }
+            catch (PurchaseCommitOutcomeUncertainException ex)
+            {
+                ErrorMessage = ex.Message;
+                return false;
+            }
+            catch (AuthorizationDeniedException ex)
+            {
+                _dialogService.ShowAccessDenied(ex.Message);
+                ErrorMessage = ex.Message;
+                return false;
+            }
+            catch (Exception ex)
+            {
+                ErrorMessage = ex.Message;
+                return false;
+            }
+            finally
+            {
+                IsSubmitting = false;
+                LoadingMessage = DefaultLookupLoadingMessage;
+            }
+        }
+
+        if (verifiedReceipt is not null)
+        {
+            await HandleConfirmedReceiptAsync(verifiedReceipt);
+            return true;
+        }
+
+        // Verified cleanly that no committed purchase exists for this number — safe to unlock form for retry
+        string verifiedNumber = _pendingSubmissionPurchaseNumber;
+        _pendingUncertainRequest = null;
+        HasUncertainCommitOutcome = false;
+        InfoMessage = $"Verification confirmed purchase '{verifiedNumber}' was not saved. Review the form and click Record & Receive Purchase to retry safely.";
+        return false;
+    }
+
+    private async Task HandleConfirmedReceiptAsync(PurchaseReceiptResult receipt)
+    {
+        LastReceipt = receipt;
+        _pendingSubmissionPurchaseNumber = null;
+        _pendingUncertainRequest = null;
+        HasUncertainCommitOutcome = false;
+        ErrorMessage = string.Empty;
+        InfoMessage = string.Empty;
+
+        string dateFormat = _settingsService.CurrentSettings.DateFormat;
+        PurchaseReceiptAction action = _purchaseDialogService.ShowPurchaseReceiptDialog(receipt, dateFormat);
+
+        DiscardUnsavedChanges();
+        await RefreshLookupsAsync();
+
+        if (action == PurchaseReceiptAction.Close)
+        {
+            CloseRequested?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    private bool CanExecuteRecordAndReceive() =>
+        IsReceivingAvailable
+        && CanReceiveStock
+        && !IsBusy
+        && !IsSubmitting
+        && !HasUncertainCommitOutcome
+        && HasPurchaseItems
+        && !IsEditingLine;
+
     public bool CancelPurchase()
     {
         if (!ConfirmDiscardIfDirty())
@@ -1084,6 +1388,10 @@ public sealed class PurchaseEntryViewModel : BaseViewModel, IUnsavedChangesAware
     public void DiscardUnsavedChanges()
     {
         CancelPendingLookups();
+
+        _pendingSubmissionPurchaseNumber = null;
+        _pendingUncertainRequest = null;
+        HasUncertainCommitOutcome = false;
 
         _suppressUnsavedTracking = true;
         _suppressMedicineAutoSearch = true;
@@ -1109,6 +1417,7 @@ public sealed class PurchaseEntryViewModel : BaseViewModel, IUnsavedChangesAware
 
         _validationErrors.Clear();
         ErrorMessage = string.Empty;
+        InfoMessage = string.Empty;
         PricingWarningMessage = string.Empty;
         HasUnsavedChanges = false;
         RecalculateTotals();
@@ -1444,7 +1753,8 @@ public sealed class PurchaseEntryViewModel : BaseViewModel, IUnsavedChangesAware
 
     private void UpdateAggregateBusy()
     {
-        IsBusy = IsLoadingSuppliers || IsSearchingMedicines;
+        IsBusy = IsLoadingSuppliers || IsSearchingMedicines || IsSubmitting;
+        OnPropertyChanged(nameof(IsFormEditable));
         RaiseCommandStates();
     }
 
@@ -1460,5 +1770,6 @@ public sealed class PurchaseEntryViewModel : BaseViewModel, IUnsavedChangesAware
         _cancelPurchaseCommand.RaiseCanExecuteChanged();
         _refreshLookupCommand.RaiseCanExecuteChanged();
         _recordAndReceivePurchaseCommand.RaiseCanExecuteChanged();
+        _verifyPendingPurchaseCommand.RaiseCanExecuteChanged();
     }
 }

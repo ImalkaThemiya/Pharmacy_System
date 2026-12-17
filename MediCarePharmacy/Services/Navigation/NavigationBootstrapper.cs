@@ -90,6 +90,20 @@ public static class NavigationBootstrapper
             new MedicineRepository(databaseConnection),
             new MedicineCategoryRepository(databaseConnection),
             purchasingInventoryAuth);
+        IPurchaseRepository purchaseRepository = new PurchaseRepository(databaseConnection);
+        IInventoryStockService purchasingInventoryStockService = new InventoryStockService(
+            databaseConnection,
+            new MedicineBatchRepository(databaseConnection),
+            new StockMovementRepository(databaseConnection),
+            purchasingInventoryAuth);
+        IPurchaseService purchaseService = new PurchaseService(
+            databaseConnection,
+            purchaseRepository,
+            purchasingInventoryStockService,
+            authorizationService,
+            SessionService.Shared,
+            PendingOperationTracker.Shared);
+        IPurchaseDialogService purchaseDialogService = new PurchaseDialogService();
 
         navigationService.Register(
             NavigationKey.Suppliers,
@@ -106,7 +120,10 @@ public static class NavigationBootstrapper
                 medicineLookupService,
                 authorizationService,
                 dialogService,
-                SettingsService.Shared));
+                SettingsService.Shared,
+                purchaseService: purchaseService,
+                purchaseDialogService: purchaseDialogService,
+                pendingOperationTracker: PendingOperationTracker.Shared));
 
         // Member 4 — Sales/POS, Billing, Customers, Payments & Financial Reports
         navigationService.Register(NavigationKey.SalesPos, () => new SalesPosViewModel());

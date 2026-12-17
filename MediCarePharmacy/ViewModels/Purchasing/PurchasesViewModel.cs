@@ -42,8 +42,17 @@ public sealed class PurchasesViewModel : BaseViewModel, IUnsavedChangesAware
          IMedicineLookupService MedicineLookup,
          IAuthorizationService Authorization,
          IDialogService Dialog,
-         ISettingsService Settings) deps)
-        : this(deps.SupplierLookup, deps.MedicineLookup, deps.Authorization, deps.Dialog, deps.Settings)
+         ISettingsService Settings,
+         IPurchaseService PurchaseService,
+         IPurchaseDialogService PurchaseDialogService) deps)
+        : this(
+            deps.SupplierLookup,
+            deps.MedicineLookup,
+            deps.Authorization,
+            deps.Dialog,
+            deps.Settings,
+            purchaseService: deps.PurchaseService,
+            purchaseDialogService: deps.PurchaseDialogService)
     {
     }
 
@@ -56,7 +65,10 @@ public sealed class PurchasesViewModel : BaseViewModel, IUnsavedChangesAware
         PurchaseCalculationService? calculationService = null,
         PurchaseValidationService? validationService = null,
         Func<DateOnly>? todayProvider = null,
-        TimeSpan? searchDebounceDelay = null)
+        TimeSpan? searchDebounceDelay = null,
+        IPurchaseService? purchaseService = null,
+        IPurchaseDialogService? purchaseDialogService = null,
+        IPendingOperationTracker? pendingOperationTracker = null)
     {
         ArgumentNullException.ThrowIfNull(supplierLookupService);
         ArgumentNullException.ThrowIfNull(medicineLookupService);
@@ -76,7 +88,10 @@ public sealed class PurchasesViewModel : BaseViewModel, IUnsavedChangesAware
             calculationService: calculationService,
             validationService: validationService,
             todayProvider: todayProvider,
-            searchDebounceDelay: searchDebounceDelay);
+            searchDebounceDelay: searchDebounceDelay,
+            purchaseService: purchaseService,
+            purchaseDialogService: purchaseDialogService,
+            pendingOperationTracker: pendingOperationTracker);
 
         PurchaseEntry.CloseRequested += OnPurchaseEntryCloseRequested;
 
@@ -85,7 +100,7 @@ public sealed class PurchasesViewModel : BaseViewModel, IUnsavedChangesAware
             () => CanManagePurchases && !IsCreatingPurchase);
         _backToOverviewCommand = new RelayCommand(
             _ => ReturnToOverview(),
-            _ => IsCreatingPurchase);
+            _ => IsCreatingPurchase && !PurchaseEntry.IsSubmitting);
 
         if (!CanManagePurchases)
         {
@@ -130,7 +145,7 @@ public sealed class PurchasesViewModel : BaseViewModel, IUnsavedChangesAware
     public string PurchaseHistoryStatusTitle => "Purchase History Unavailable (Scheduled for Prompt 05)";
 
     public string PurchaseHistoryStatusDescription =>
-        "Purchase history search, filtering, purchase detail inspection, and persisted expenditure summaries will be implemented after transactional receiving is completed in Prompt 04. Use New Purchase to prepare and validate supplier purchase entries.";
+        "Purchase history listing, search, filtering, and Purchase Details inspection will be added in Prompt 05. Use New Purchase above to record supplier invoices and receive medicine batches into inventory.";
 
     public bool HasUnsavedChanges => IsCreatingPurchase && PurchaseEntry.HasUnsavedChanges;
 
@@ -161,6 +176,11 @@ public sealed class PurchasesViewModel : BaseViewModel, IUnsavedChangesAware
             return true;
         }
 
+        if (PurchaseEntry.IsSubmitting)
+        {
+            return false;
+        }
+
         if (!PurchaseEntry.ConfirmDiscardIfDirty())
         {
             return false;
@@ -187,16 +207,33 @@ public sealed class PurchasesViewModel : BaseViewModel, IUnsavedChangesAware
         IMedicineLookupService MedicineLookup,
         IAuthorizationService Authorization,
         IDialogService Dialog,
-        ISettingsService Settings) CreateDefaultDependencies()
+        ISettingsService Settings,
+        IPurchaseService PurchaseService,
+        IPurchaseDialogService PurchaseDialogService) CreateDefaultDependencies()
     {
         DatabaseConnection db = new();
         IAuthorizationService auth = AuthorizationService.Shared;
+        ISessionService session = SessionService.Shared;
         ISupplierLookupService supplierLookup = new SupplierLookupService(new SupplierRepository(db), auth);
-        PurchasingSessionAuthorizationAdapter inventoryAuth = new(auth, SessionService.Shared);
+        PurchasingSessionAuthorizationAdapter inventoryAuth = new(auth, session);
         IMedicineLookupService medicineLookup = new MedicineService(
             new MedicineRepository(db),
             new MedicineCategoryRepository(db),
             inventoryAuth);
-        return (supplierLookup, medicineLookup, auth, new DialogService(), SettingsService.Shared);
+        InventoryStockService inventoryStockService = new(
+            db,
+            new MedicineBatchRepository(db),
+            new StockMovementRepository(db),
+            inventoryAuth);
+        PurchaseRepository purchaseRepository = new(db);
+        IPurchaseService purchaseService = new PurchaseService(
+            db,
+            purchaseRepository,
+            inventoryStockService,
+            auth,
+            session,
+            PendingOperationTracker.Shared);
+
+        return (supplierLookup, medicineLookup, auth, new DialogService(), SettingsService.Shared, purchaseService, new PurchaseDialogService());
     }
 }

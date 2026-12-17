@@ -212,6 +212,12 @@ public sealed class MainViewModel : BaseViewModel
             return;
         }
 
+        if (_navigationService.CurrentKey != key && PendingOperationTracker.Shared.HasActiveOperations)
+        {
+            AccessDeniedFeedback = "A database transaction is currently in progress. Please wait for it to finish before navigating away.";
+            return;
+        }
+
         if (_navigationService.CurrentKey != key
             && CurrentViewModel is IUnsavedChangesAware { HasUnsavedChanges: true } unsaved
             && _dialogService is not null)

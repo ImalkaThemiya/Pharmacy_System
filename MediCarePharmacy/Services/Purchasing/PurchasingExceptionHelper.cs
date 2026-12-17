@@ -144,7 +144,7 @@ internal static class PurchasingExceptionHelper
 
         if (rawMessage.Contains("uq_medicine_batches_med_batch", StringComparison.OrdinalIgnoreCase))
         {
-            return "This medicine and batch combination already exists.";
+            return "A batch with this medicine and batch number already exists. Review the batch information before recording this purchase.";
         }
 
         if (rawMessage.Contains("uq_medicine_batches_purchase_item", StringComparison.OrdinalIgnoreCase))
