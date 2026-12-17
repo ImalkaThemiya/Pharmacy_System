@@ -11,6 +11,7 @@ using MediCarePharmacy.Services.Inventory;
 using MediCarePharmacy.Services.Inventory.Contracts;
 using MediCarePharmacy.Services.Navigation;
 using MediCarePharmacy.Services.Purchasing;
+using MediCarePharmacy.Services.Purchasing.Contracts;
 using MediCarePharmacy.ViewModels;
 using MediCarePharmacy.ViewModels.Inventory;
 using MediCarePharmacy.ViewModels.Purchasing;
@@ -21,6 +22,7 @@ using MediCarePharmacy.Views.Inventory.Dialogs;
 using MediCarePharmacy.Views.Inventory.SubViews;
 using MediCarePharmacy.Views.Purchasing;
 using MediCarePharmacy.Views.Purchasing.Dialogs;
+using MediCarePharmacy.Views.Purchasing.SubViews;
 using MediCarePharmacy.Views.Reports;
 
 namespace MediCarePharmacy.Tests;
@@ -217,6 +219,122 @@ internal static class WpfLayoutSmokeTests
                 SessionService.Shared.ClearSession(SessionEndReason.UserLogout);
             }
         }, record);
+
+        RunCase("UI-04: Member 03 PurchasesView, NavigationKey.Purchases, and PurchaseEntryView measure cleanly", () =>
+        {
+            ((ISessionInitializer)SessionService.Shared).InitializeSession(new User
+            {
+                UserId = 102,
+                RoleId = 2,
+                RoleName = SystemRoleNames.Pharmacist,
+                IsRoleActive = true,
+                Username = "ui_pur_pharmacist",
+                FullName = "UI Purchase Pharmacist",
+                IsActive = true
+            }, DateTime.UtcNow);
+
+            try
+            {
+                INavigationService nav = NavigationBootstrapper.CreateConfiguredNavigationService(AuthorizationService.Shared);
+                nav.NavigateTo(NavigationKey.Purchases);
+                TestAssert.True(nav.CurrentViewModel is PurchasesViewModel, "NavigationKey.Purchases must resolve to PurchasesViewModel.");
+
+                AuthorizationService auth = new(SessionService.Shared, SessionService.Shared, new SmokeAccountRevalidator(SessionService.Shared));
+                SmokeDialogService dialog = new();
+                SmokeSupplierLookup supplierLookup = new();
+                SmokeMedicineLookup medicineLookup = new();
+
+                PurchasesViewModel purchasesVm = new(
+                    supplierLookup,
+                    medicineLookup,
+                    auth,
+                    dialog,
+                    searchDebounceDelay: TimeSpan.Zero);
+
+                PurchasesView purchasesView = new() { DataContext = purchasesVm };
+                foreach (Size size in new[] { new Size(740, 560), new Size(1160, 760) })
+                {
+                    purchasesView.Measure(size);
+                    purchasesView.Arrange(new Rect(size));
+                }
+
+                // Open Purchase Entry, load lookups, add/edit/remove items, verify totals & disabled receive button
+                purchasesVm.OpenNewPurchaseAsync().GetAwaiter().GetResult();
+                TestAssert.True(purchasesVm.IsCreatingPurchase, "Purchase entry sub-view should open.");
+                TestAssert.True(!purchasesVm.PurchaseEntry.RecordAndReceivePurchaseCommand.CanExecute(null),
+                    "Record & Receive Purchase button must remain disabled in Prompt 03.");
+
+                PurchaseEntryViewModel entryVm = purchasesVm.PurchaseEntry;
+                entryVm.SelectedSupplier = entryVm.AvailableSuppliers[0];
+                entryVm.SelectedMedicine = entryVm.MedicineSearchResults[0];
+                entryVm.BatchNumber = "UI-BATCH-01";
+                entryVm.ExpiryDate = DateTime.Today.AddMonths(6);
+                entryVm.Quantity = "10";
+                entryVm.UnitPurchasePrice = "100.00";
+                entryVm.UnitSellingPrice = "140.00";
+                TestAssert.True(entryVm.AddPurchaseItem(), "Adding purchase item in UI smoke test should succeed.");
+                TestAssert.Equal("LKR 1,000.00", entryVm.GrandTotalDisplay, "LKR grand total formatted cleanly.");
+
+                // Edit line and verify layout with populated DataGrid at minimum 740px and standard 1160px widths
+                entryVm.BeginEditPurchaseItem(entryVm.PurchaseItems[0]);
+                entryVm.Quantity = "12";
+                TestAssert.True(entryVm.UpdatePurchaseItem(), "Editing purchase item in UI smoke test should succeed.");
+                TestAssert.Equal("LKR 1,200.00", entryVm.GrandTotalDisplay, "Updated LKR total reflected.");
+
+                foreach (Size size in new[] { new Size(740, 560), new Size(1160, 760) })
+                {
+                    purchasesView.Measure(size);
+                    purchasesView.Arrange(new Rect(size));
+                }
+
+                PurchaseEntryView standaloneEntry = new() { DataContext = entryVm };
+                standaloneEntry.Measure(new Size(740, 560));
+                standaloneEntry.Arrange(new Rect(new Size(740, 560)));
+
+                // Verify unsaved-change confirmation dialog on Cancel
+                dialog.ConfirmResult = true;
+                TestAssert.True(entryVm.CancelPurchase(), "Cancel with confirmed discard should return to overview.");
+                TestAssert.True(!purchasesVm.IsCreatingPurchase, "Overview should be restored after cancel.");
+            }
+            finally
+            {
+                SessionService.Shared.ClearSession(SessionEndReason.UserLogout);
+            }
+        }, record);
+    }
+
+    private sealed class SmokeAccountRevalidator : IAccountStatusRevalidator
+    {
+        public SmokeAccountRevalidator(SessionService _) { }
+
+        public Task<AccountRevalidationResult> RevalidateAsync(uint userId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new AccountRevalidationResult(AccountRevalidationOutcome.Valid));
+    }
+
+    private sealed class SmokeDialogService : IDialogService
+    {
+        public bool ConfirmResult { get; set; } = true;
+        public bool Confirm(string title, string message, string confirmText = "Confirm", string cancelText = "Cancel", bool isDestructive = false) => ConfirmResult;
+        public void ShowAccessDenied(string? message = null) { }
+    }
+
+    private sealed class SmokeSupplierLookup : ISupplierLookupService
+    {
+        private static readonly IReadOnlyList<SupplierLookupItem> Items = [new(1, "SUP-01", "Lanka Pharma Distributors (Pvt) Ltd")];
+        public Task<IReadOnlyList<SupplierLookupItem>> SearchActiveSuppliersAsync(string? searchTerm = null, CancellationToken cancellationToken = default) => Task.FromResult(Items);
+        public Task<SupplierLookupItem?> GetActiveSupplierByIdAsync(uint supplierId, CancellationToken cancellationToken = default) => Task.FromResult<SupplierLookupItem?>(Items[0]);
+        public Task<IReadOnlyList<SupplierLookupItem>> GetActiveSuppliersAsync(CancellationToken cancellationToken = default) => Task.FromResult(Items);
+        public Task<SupplierLookupItem?> GetSupplierReferenceByIdAsync(uint supplierId, CancellationToken cancellationToken = default) => Task.FromResult<SupplierLookupItem?>(Items[0]);
+    }
+
+    private sealed class SmokeMedicineLookup : IMedicineLookupService
+    {
+        private static readonly IReadOnlyList<MedicineLookupItem> Items =
+            [new(1, "MED-01", "Paracetamol", "Panadol Extra Long Brand Name", 1, "Analgesics", "500mg", "Tablet", "Tablet", 50, false, "4790001001", 100, true)];
+        public Task<IReadOnlyList<MedicineLookupItem>> SearchActiveMedicinesAsync(string? searchTerm = null, uint? categoryId = null, CancellationToken cancellationToken = default) => Task.FromResult(Items);
+        public Task<MedicineLookupItem?> GetByIdAsync(uint medicineId, CancellationToken cancellationToken = default) => Task.FromResult<MedicineLookupItem?>(Items[0]);
+        public Task<MedicineLookupItem?> GetByBarcodeAsync(string barcode, CancellationToken cancellationToken = default) => Task.FromResult<MedicineLookupItem?>(null);
+        public Task<MedicineLookupItem?> GetByCodeAsync(string medicineCode, CancellationToken cancellationToken = default) => Task.FromResult<MedicineLookupItem?>(Items[0]);
     }
 
     private static void RunCase(string name, Action test, Action<string, bool, string> record)

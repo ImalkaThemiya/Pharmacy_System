@@ -212,6 +212,94 @@ public sealed record PurchaseTotalsDto(
     decimal TotalAmountLkr);
 
 /// <summary>
+/// Normalized unit prices and exact LKR line total produced by <c>PurchaseCalculationService</c>.
+/// </summary>
+public sealed record PurchaseLineCalculationResult(
+    decimal NormalizedUnitPurchasePriceLkr,
+    decimal NormalizedUnitSellingPriceLkr,
+    decimal LineTotalLkr);
+
+/// <summary>
+/// Aggregate purchase summary totals produced by <c>PurchaseCalculationService</c>.
+/// </summary>
+public sealed record PurchaseSummaryCalculationResult(
+    int TotalLineItems,
+    int TotalQuantity,
+    decimal SubtotalAmountLkr,
+    decimal NormalizedDiscountAmountLkr,
+    decimal GrandTotalAmountLkr);
+
+/// <summary>
+/// Structured field-level validation outcome reusable by UI ViewModels and future transactional services.
+/// </summary>
+public sealed class PurchaseValidationResult
+{
+    private static readonly IReadOnlyDictionary<string, string> EmptyErrors =
+        new Dictionary<string, string>(StringComparer.Ordinal);
+
+    private static readonly IReadOnlyList<string> EmptyWarnings = Array.Empty<string>();
+
+    public PurchaseValidationResult(
+        IReadOnlyDictionary<string, string>? fieldErrors = null,
+        IReadOnlyList<string>? warnings = null)
+    {
+        FieldErrors = fieldErrors is null || fieldErrors.Count == 0
+            ? EmptyErrors
+            : new Dictionary<string, string>(fieldErrors, StringComparer.Ordinal);
+        Warnings = warnings is null || warnings.Count == 0
+            ? EmptyWarnings
+            : warnings.ToArray();
+    }
+
+    public bool IsValid => FieldErrors.Count == 0;
+
+    public IReadOnlyDictionary<string, string> FieldErrors { get; }
+
+    public IReadOnlyList<string> Warnings { get; }
+
+    public string GetFieldError(string fieldName) =>
+        FieldErrors.TryGetValue(fieldName, out string? error) ? error : string.Empty;
+
+    public string ErrorSummary => FieldErrors.Count == 0
+        ? string.Empty
+        : string.Join(" ", FieldErrors.Values.Distinct(StringComparer.Ordinal));
+
+    public static PurchaseValidationResult Valid(IReadOnlyList<string>? warnings = null) =>
+        new(EmptyErrors, warnings);
+}
+
+/// <summary>
+/// Input payload used to validate an unsaved purchase line item before adding or updating it.
+/// </summary>
+public sealed record PurchaseLineValidationInput(
+    uint? MedicineId,
+    string? BatchNumber,
+    DateOnly? ManufactureDate,
+    DateOnly? ExpiryDate,
+    string? QuantityText,
+    string? UnitPurchasePriceText,
+    string? UnitSellingPriceText);
+
+/// <summary>
+/// Existing line identity used to detect duplicate <c>(MedicineId, BatchNumber)</c> entries in a draft purchase.
+/// </summary>
+public sealed record PurchaseLineDuplicateKey(
+    Guid LineKey,
+    uint MedicineId,
+    string BatchNumber);
+
+/// <summary>
+/// Input payload used to validate a complete draft purchase before request snapshot construction.
+/// </summary>
+public sealed record PurchaseDraftValidationInput(
+    uint? SupplierId,
+    DateTime? PurchaseDate,
+    string? SupplierInvoiceNumber,
+    string? Notes,
+    string? DiscountAmountText,
+    IReadOnlyList<PurchaseLineRequest> Items);
+
+/// <summary>
 /// Result returned after atomically recording a purchase and receiving all batches into stock.
 /// </summary>
 public sealed record PurchaseReceiptResult(

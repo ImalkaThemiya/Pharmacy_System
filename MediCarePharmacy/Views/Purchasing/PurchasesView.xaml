@@ -1,9 +1,107 @@
 <UserControl x:Class="MediCarePharmacy.Views.Purchasing.PurchasesView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:components="clr-namespace:MediCarePharmacy.Views.Components">
-    <components:ModulePlaceholderView ModuleTitle="Purchases &amp; Stock Receiving"
-                                      OwnerLabel="Member 3"
-                                      ScopeSummary="Supplier purchase entry, batch creation, atomic stock intake into medicine_batches and stock_movements, and purchase summaries."
-                                      PlaceholderNote="This view is a development placeholder for Member 3. Implement UI controls inside Views/Purchasing/ and bind to ViewModels/Purchasing/PurchasesViewModel.cs." />
+             xmlns:components="clr-namespace:MediCarePharmacy.Views.Components"
+             xmlns:helpers="clr-namespace:MediCarePharmacy.Helpers"
+             xmlns:subViews="clr-namespace:MediCarePharmacy.Views.Purchasing.SubViews">
+
+    <UserControl.Resources>
+        <helpers:BoolToVisibilityConverter x:Key="BoolToVis" />
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Authorization Denied State -->
+        <Border Grid.Row="0"
+                Grid.RowSpan="2"
+                Style="{StaticResource SurfacePanelStyle}"
+                VerticalAlignment="Top"
+                Visibility="{Binding IsAccessDenied, Converter={StaticResource BoolToVis}}">
+            <StackPanel>
+                <components:StatusBadge Text="Access Restricted" Status="Error" HorizontalAlignment="Left" Margin="0,0,0,10" />
+                <TextBlock Text="Purchase Management Access Denied" Style="{StaticResource SectionHeadingTextStyle}" Margin="0,0,0,6" />
+                <TextBlock Text="{Binding AccessDeniedMessage}" Style="{StaticResource BodyTextStyle}" />
+            </StackPanel>
+        </Border>
+
+        <!-- Top Action Bar -->
+        <Border Grid.Row="0"
+                Style="{StaticResource SurfacePanelStyle}"
+                Padding="14,12"
+                Margin="0,0,0,14"
+                Visibility="{Binding CanManagePurchases, Converter={StaticResource BoolToVis}}">
+            <DockPanel LastChildFill="True">
+                <WrapPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Content="← Back to Purchase Management"
+                            Command="{Binding BackToOverviewCommand}"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Visibility="{Binding IsCreatingPurchase, Converter={StaticResource BoolToVis}}" />
+
+                    <Button Content="+ New Purchase"
+                            Command="{Binding OpenNewPurchaseCommand}"
+                            Style="{StaticResource PrimaryButtonStyle}"
+                            Visibility="{Binding IsOverviewVisible, Converter={StaticResource BoolToVis}}" />
+                </WrapPanel>
+
+                <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                    <TextBlock Text="Purchase Management"
+                               Style="{StaticResource SectionHeadingTextStyle}"
+                               Visibility="{Binding IsOverviewVisible, Converter={StaticResource BoolToVis}}" />
+                    <TextBlock Text="Create New Supplier Purchase"
+                               Style="{StaticResource SectionHeadingTextStyle}"
+                               Visibility="{Binding IsCreatingPurchase, Converter={StaticResource BoolToVis}}" />
+                    <TextBlock Text="Manage supplier purchases and incoming medicine stock."
+                               Style="{StaticResource SecondaryTextStyle}"
+                               FontSize="12"
+                               Margin="0,2,0,0" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- Overview Mode (Reserved Purchase History for Prompt 05 — No Fake Records or Fabricated Metrics) -->
+        <ScrollViewer Grid.Row="1"
+                      VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled"
+                      Visibility="{Binding IsOverviewVisible, Converter={StaticResource BoolToVis}}">
+            <StackPanel>
+                <Border Style="{StaticResource SurfacePanelStyle}" Margin="0,0,0,14">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,8">
+                            <components:StatusBadge DockPanel.Dock="Right" Text="Available Now" Status="Success" />
+                            <TextBlock Text="Purchase Entry Workspace" Style="{StaticResource SectionHeadingTextStyle}" />
+                        </DockPanel>
+                        <TextBlock Text="Start a new supplier purchase to select an active supplier, search active medicines, capture batch numbers, manufacture and expiry dates, quantities, and LKR purchase/selling prices with automatic total calculations and validation."
+                                   Style="{StaticResource BodyTextStyle}"
+                                   Margin="0,0,0,12" />
+                        <WrapPanel Orientation="Horizontal">
+                            <Button Content="+ New Purchase"
+                                    Command="{Binding OpenNewPurchaseCommand}"
+                                    Style="{StaticResource PrimaryButtonStyle}" />
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- Reserved Purchase History Section (Prompt 05) -->
+                <Border Style="{StaticResource SurfacePanelStyle}">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,8">
+                            <components:StatusBadge DockPanel.Dock="Right" Text="Prompt 05" Status="Neutral" />
+                            <TextBlock Text="Purchase History" Style="{StaticResource SectionHeadingTextStyle}" />
+                        </DockPanel>
+                        <components:EmptyStateView Title="{Binding PurchaseHistoryStatusTitle}"
+                                                   Description="{Binding PurchaseHistoryStatusDescription}" />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- Purchase Creation Form Sub-View -->
+        <subViews:PurchaseEntryView Grid.Row="1"
+                                    DataContext="{Binding PurchaseEntry}"
+                                    Visibility="{Binding IsCreatingPurchase, Converter={StaticResource BoolToVis}}" />
+    </Grid>
 </UserControl>

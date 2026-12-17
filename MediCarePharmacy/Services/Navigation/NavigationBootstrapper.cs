@@ -1,9 +1,14 @@
 using MediCarePharmacy.Data;
+using MediCarePharmacy.Repositories.Inventory;
 using MediCarePharmacy.Repositories.Purchasing;
 using MediCarePharmacy.Services.Admin;
 using MediCarePharmacy.Services.Auth;
 using MediCarePharmacy.Services.Common;
+using MediCarePharmacy.Services.Inventory;
+using MediCarePharmacy.Services.Inventory.Contracts;
 using MediCarePharmacy.Services.Purchasing;
+using MediCarePharmacy.Services.Purchasing.Auth;
+using MediCarePharmacy.Services.Purchasing.Contracts;
 using MediCarePharmacy.ViewModels.Admin;
 using MediCarePharmacy.ViewModels.Dashboard;
 using MediCarePharmacy.ViewModels.Inventory;
@@ -74,7 +79,17 @@ public static class NavigationBootstrapper
             supplierRepository,
             authorizationService,
             PendingOperationTracker.Shared);
+        ISupplierLookupService supplierLookupService = new SupplierLookupService(
+            supplierRepository,
+            authorizationService);
         ISupplierDialogService supplierDialogService = new SupplierDialogService(dialogService);
+        PurchasingSessionAuthorizationAdapter purchasingInventoryAuth = new(
+            authorizationService,
+            SessionService.Shared);
+        IMedicineLookupService medicineLookupService = new MedicineService(
+            new MedicineRepository(databaseConnection),
+            new MedicineCategoryRepository(databaseConnection),
+            purchasingInventoryAuth);
 
         navigationService.Register(
             NavigationKey.Suppliers,
@@ -84,7 +99,14 @@ public static class NavigationBootstrapper
                 dialogService,
                 supplierDialogService,
                 SettingsService.Shared));
-        navigationService.Register(NavigationKey.Purchases, () => new PurchasesViewModel());
+        navigationService.Register(
+            NavigationKey.Purchases,
+            () => new PurchasesViewModel(
+                supplierLookupService,
+                medicineLookupService,
+                authorizationService,
+                dialogService,
+                SettingsService.Shared));
 
         // Member 4 — Sales/POS, Billing, Customers, Payments & Financial Reports
         navigationService.Register(NavigationKey.SalesPos, () => new SalesPosViewModel());
