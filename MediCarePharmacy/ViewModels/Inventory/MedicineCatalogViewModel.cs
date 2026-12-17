@@ -215,6 +215,27 @@ public sealed class MedicineCatalogViewModel : BaseViewModel
         await RefreshAllAsync();
     }
 
+    /// <summary>
+    /// Refreshes the category filter dropdown and medicine rows after changes in Category Management.
+    /// </summary>
+    public async Task RefreshCategoriesAsync()
+    {
+        if (!_isInitialized)
+        {
+            return;
+        }
+
+        try
+        {
+            await LoadCategoriesCoreAsync();
+            await LoadMedicinesCoreAsync();
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+        }
+    }
+
     public async Task RefreshAllAsync()
     {
         ClearMessages();

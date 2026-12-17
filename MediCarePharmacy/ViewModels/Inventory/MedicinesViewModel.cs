@@ -10,7 +10,7 @@ namespace MediCarePharmacy.ViewModels.Inventory;
 
 /// <summary>
 /// Workspace host ViewModel for Member 02 — Medicines navigation destination.
-/// Coordinates Medicine Catalog and Category Management sub-views.
+/// Coordinates Medicine Catalog and Category Management sub-views and keeps category dropdowns synchronized.
 /// </summary>
 public sealed class MedicinesViewModel : BaseViewModel
 {
@@ -18,7 +18,7 @@ public sealed class MedicinesViewModel : BaseViewModel
     private string _activeSectionKey = "Catalog";
 
     public MedicinesViewModel()
-        : this(CreateDefaultCatalogViewModel(), new CategoryManagementViewModel())
+        : this(CreateDefaultSubViewModels())
     {
     }
 
@@ -31,9 +31,15 @@ public sealed class MedicinesViewModel : BaseViewModel
 
         CatalogViewModel = catalogViewModel ?? throw new ArgumentNullException(nameof(catalogViewModel));
         CategoriesViewModel = categoriesViewModel ?? throw new ArgumentNullException(nameof(categoriesViewModel));
-        _activeSubViewModel = CatalogViewModel;
+        CategoriesViewModel.CategoriesChanged += OnCategoriesChanged;
 
+        _activeSubViewModel = CatalogViewModel;
         SelectSectionCommand = new RelayCommand(SelectSection);
+    }
+
+    private MedicinesViewModel((MedicineCatalogViewModel Catalog, CategoryManagementViewModel Categories) pair)
+        : this(pair.Catalog, pair.Categories)
+    {
     }
 
     public MedicineCatalogViewModel CatalogViewModel { get; }
@@ -69,7 +75,12 @@ public sealed class MedicinesViewModel : BaseViewModel
         };
     }
 
-    private static MedicineCatalogViewModel CreateDefaultCatalogViewModel()
+    private async void OnCategoriesChanged(object? sender, EventArgs e)
+    {
+        await CatalogViewModel.RefreshCategoriesAsync();
+    }
+
+    private static (MedicineCatalogViewModel Catalog, CategoryManagementViewModel Categories) CreateDefaultSubViewModels()
     {
         DatabaseConnection databaseConnection = new();
         IInventoryAuthorizationProvider authorizationProvider = new DefaultDenyInventoryAuthorizationProvider();
@@ -78,13 +89,22 @@ public sealed class MedicinesViewModel : BaseViewModel
         IMedicineCategoryService categoryService = new MedicineCategoryService(categoryRepository, authorizationProvider);
         IMedicineService medicineService = new MedicineService(medicineRepository, categoryRepository, authorizationProvider);
         IMedicineDialogService medicineDialogService = new MedicineDialogService();
+        ICategoryDialogService categoryDialogService = new CategoryDialogService();
         IDialogService dialogService = new DialogService();
 
-        return new MedicineCatalogViewModel(
+        MedicineCatalogViewModel catalogViewModel = new(
             medicineService,
             categoryService,
             medicineDialogService,
             dialogService,
             authorizationProvider);
+
+        CategoryManagementViewModel categoriesViewModel = new(
+            categoryService,
+            categoryDialogService,
+            dialogService,
+            authorizationProvider);
+
+        return (catalogViewModel, categoriesViewModel);
     }
 }

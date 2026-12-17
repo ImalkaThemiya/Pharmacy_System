@@ -176,6 +176,19 @@ public sealed record InventoryValuationItem(
     decimal PotentialGrossMarginLkr);
 
 /// <summary>
+/// Read-only category projection including assigned medicine counts for Category Management.
+/// </summary>
+public sealed record MedicineCategorySummaryItem(
+    uint CategoryId,
+    string CategoryName,
+    string? Description,
+    bool IsActive,
+    int AssignedMedicineCount,
+    int ActiveMedicineCount,
+    DateTime CreatedAt,
+    DateTime UpdatedAt);
+
+/// <summary>
 /// Minimal read-only supplier reference for batch display/selection.
 /// Full supplier management and entity models belong to Member 3 (Purchasing).
 /// </summary>

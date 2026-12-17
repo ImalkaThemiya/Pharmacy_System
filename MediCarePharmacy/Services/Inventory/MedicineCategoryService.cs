@@ -7,6 +7,8 @@ namespace MediCarePharmacy.Services.Inventory;
 
 /// <summary>
 /// Business-logic service for managing <c>medicine_categories</c>.
+/// Enforces validation, duplicate name prevention, RBAC authorization, soft deactivation,
+/// and referential protection against deleting categories assigned to medicines.
 /// </summary>
 public sealed class MedicineCategoryService : IMedicineCategoryService
 {
@@ -40,19 +42,57 @@ public sealed class MedicineCategoryService : IMedicineCategoryService
         }
     }
 
+    public async Task<IReadOnlyList<MedicineCategorySummaryItem>> SearchSummariesAsync(
+        string? searchTerm = null,
+        bool? isActiveFilter = true,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return await _categoryRepository
+                .SearchSummariesAsync(searchTerm, isActiveFilter, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (MySqlException ex)
+        {
+            throw InventoryExceptionHelper.TranslateMySqlException(ex, "medicine categories");
+        }
+    }
+
+    public async Task<MedicineCategory?> GetByIdAsync(uint categoryId, CancellationToken cancellationToken = default)
+    {
+        if (categoryId == 0)
+        {
+            return null;
+        }
+
+        try
+        {
+            return await _categoryRepository
+                .GetByIdAsync(categoryId, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (MySqlException ex)
+        {
+            throw InventoryExceptionHelper.TranslateMySqlException(ex, "medicine category");
+        }
+    }
+
     public async Task<uint> CreateAsync(MedicineCategory category, CancellationToken cancellationToken = default)
     {
         EnsureAuthorized();
         ArgumentNullException.ThrowIfNull(category);
+        NormalizeCategory(category);
         ValidateCategory(category);
 
         try
         {
             if (await _categoryRepository.ExistsByNameAsync(category.CategoryName, null, cancellationToken).ConfigureAwait(false))
             {
-                throw new InvalidOperationException($"Category '{category.CategoryName.Trim()}' already exists.");
+                throw new InvalidOperationException($"Category '{category.CategoryName}' already exists. Enter a unique category name.");
             }
 
+            category.IsActive = true;
             return await _categoryRepository.CreateAsync(category, cancellationToken).ConfigureAwait(false);
         }
         catch (MySqlException ex)
@@ -71,15 +111,25 @@ public sealed class MedicineCategoryService : IMedicineCategoryService
             throw new InvalidOperationException("A valid Category ID is required for updates.");
         }
 
+        NormalizeCategory(category);
         ValidateCategory(category);
 
         try
         {
-            if (await _categoryRepository.ExistsByNameAsync(category.CategoryName, category.CategoryId, cancellationToken).ConfigureAwait(false))
+            MedicineCategory? existing = await _categoryRepository
+                .GetByIdAsync(category.CategoryId, cancellationToken)
+                .ConfigureAwait(false);
+            if (existing is null)
             {
-                throw new InvalidOperationException($"Category '{category.CategoryName.Trim()}' already exists.");
+                throw new InvalidOperationException($"Medicine category (ID {category.CategoryId}) was not found.");
             }
 
+            if (await _categoryRepository.ExistsByNameAsync(category.CategoryName, category.CategoryId, cancellationToken).ConfigureAwait(false))
+            {
+                throw new InvalidOperationException($"Category '{category.CategoryName}' already exists. Enter a unique category name.");
+            }
+
+            category.IsActive = existing.IsActive;
             await _categoryRepository.UpdateAsync(category, cancellationToken).ConfigureAwait(false);
         }
         catch (MySqlException ex)
@@ -107,6 +157,43 @@ public sealed class MedicineCategoryService : IMedicineCategoryService
         }
     }
 
+    public async Task DeleteAsync(uint categoryId, CancellationToken cancellationToken = default)
+    {
+        EnsureAuthorized();
+
+        if (categoryId == 0)
+        {
+            throw new InvalidOperationException("A valid Category ID is required.");
+        }
+
+        try
+        {
+            MedicineCategory? existing = await _categoryRepository
+                .GetByIdAsync(categoryId, cancellationToken)
+                .ConfigureAwait(false);
+            if (existing is null)
+            {
+                throw new InvalidOperationException($"Medicine category (ID {categoryId}) was not found.");
+            }
+
+            int assignedMedicines = await _categoryRepository
+                .GetAssignedMedicineCountAsync(categoryId, cancellationToken)
+                .ConfigureAwait(false);
+            if (assignedMedicines > 0)
+            {
+                throw new InvalidOperationException(
+                    $"Category '{existing.CategoryName}' cannot be deleted because it is currently assigned to " +
+                    $"{assignedMedicines} medicine(s). Deactivate the category instead to preserve existing records.");
+            }
+
+            await _categoryRepository.DeleteAsync(categoryId, cancellationToken).ConfigureAwait(false);
+        }
+        catch (MySqlException ex)
+        {
+            throw InventoryExceptionHelper.TranslateMySqlException(ex, "medicine category");
+        }
+    }
+
     private void EnsureAuthorized()
     {
         if (!_authorizationProvider.CanManageMedicines)
@@ -115,23 +202,27 @@ public sealed class MedicineCategoryService : IMedicineCategoryService
         }
     }
 
+    private static void NormalizeCategory(MedicineCategory category)
+    {
+        category.CategoryName = category.CategoryName?.Trim() ?? string.Empty;
+        category.Description = string.IsNullOrWhiteSpace(category.Description) ? null : category.Description.Trim();
+    }
+
     private static void ValidateCategory(MedicineCategory category)
     {
-        string name = category.CategoryName?.Trim() ?? string.Empty;
-        if (name.Length == 0)
+        if (category.CategoryName.Length == 0)
         {
             throw new InvalidOperationException("Category Name is required.");
         }
 
-        if (name.Length > MaxCategoryNameLength)
+        if (category.CategoryName.Length > MaxCategoryNameLength)
         {
             throw new InvalidOperationException($"Category Name cannot exceed {MaxCategoryNameLength} characters.");
         }
 
-        string? description = category.Description?.Trim();
-        if (!string.IsNullOrEmpty(description) && description.Length > MaxDescriptionLength)
+        if (category.Description is not null && category.Description.Length > MaxDescriptionLength)
         {
-            throw new InvalidOperationException($"Category Description cannot exceed {MaxDescriptionLength} characters.");
+            throw new InvalidOperationException($"Description cannot exceed {MaxDescriptionLength} characters.");
         }
     }
 }
