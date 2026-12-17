@@ -57,6 +57,7 @@ public interface IInventoryReportService
         StockMovementType? movementType = null,
         DateTime? fromDate = null,
         DateTime? toDate = null,
+        int limit = 500,
         CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<StockReconciliationItem>> GetLedgerReconciliationAsync(CancellationToken cancellationToken = default);

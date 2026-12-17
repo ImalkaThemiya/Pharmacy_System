@@ -10,7 +10,7 @@ namespace MediCarePharmacy.ViewModels.Inventory;
 
 /// <summary>
 /// Workspace host ViewModel for Member 02 — Inventory navigation destination.
-/// Coordinates Inventory Overview, Batches &amp; Stock, Expiry &amp; Stock Alerts, Stock Movements, and Reports.
+/// Coordinates Inventory Overview, Batches &amp; Stock, Expiry &amp; Stock Alerts, Stock Movements, and Inventory Reports.
 /// </summary>
 public sealed class InventoryViewModel : BaseViewModel
 {
@@ -30,7 +30,7 @@ public sealed class InventoryViewModel : BaseViewModel
         InventoryReportsViewModel inventoryReportsViewModel)
     {
         PageTitle = "Inventory";
-        PageSubtitle = "Aggregate medicine stock, batch levels, authorized stock adjustments, alerts, and audit movements";
+        PageSubtitle = "Aggregate medicine stock, batch levels, authorized stock adjustments, alerts, audit movements, and reports";
 
         OverviewViewModel = overviewViewModel ?? throw new ArgumentNullException(nameof(overviewViewModel));
         BatchStockViewModel = batchStockViewModel ?? throw new ArgumentNullException(nameof(batchStockViewModel));
@@ -46,13 +46,13 @@ public sealed class InventoryViewModel : BaseViewModel
         SelectSectionCommand = new RelayCommand(SelectSection);
     }
 
-    private InventoryViewModel((InventoryOverviewViewModel Overview, BatchStockViewModel Batches, InventoryAlertsViewModel Alerts) group)
-        : this(
-            group.Overview,
-            group.Batches,
-            group.Alerts,
-            new StockMovementsViewModel(),
-            new InventoryReportsViewModel())
+    private InventoryViewModel(
+        (InventoryOverviewViewModel Overview,
+         BatchStockViewModel Batches,
+         InventoryAlertsViewModel Alerts,
+         StockMovementsViewModel Movements,
+         InventoryReportsViewModel Reports) group)
+        : this(group.Overview, group.Batches, group.Alerts, group.Movements, group.Reports)
     {
     }
 
@@ -114,9 +114,36 @@ public sealed class InventoryViewModel : BaseViewModel
         {
             await AlertsViewModel.LoadActiveAlertsAsync();
         }
+
+        await StockMovementsViewModel.LoadMovementsAsync();
+        await InventoryReportsViewModel.GenerateSelectedReportAsync();
     }
 
-    private static (InventoryOverviewViewModel Overview, BatchStockViewModel Batches, InventoryAlertsViewModel Alerts) CreateDefaultSubViewModels()
+    public static InventoryReportsViewModel CreateDefaultReportsViewModel()
+    {
+        DatabaseConnection databaseConnection = new();
+        IInventoryAuthorizationProvider authorizationProvider = new DefaultDenyInventoryAuthorizationProvider();
+        IMedicineCategoryRepository categoryRepository = new MedicineCategoryRepository(databaseConnection);
+        IMedicineRepository medicineRepository = new MedicineRepository(databaseConnection);
+        IStockMovementRepository stockMovementRepository = new StockMovementRepository(databaseConnection);
+        IInventoryReportRepository reportRepository = new InventoryReportRepository(databaseConnection);
+
+        IMedicineCategoryService categoryService = new MedicineCategoryService(categoryRepository, authorizationProvider);
+        IMedicineService medicineService = new MedicineService(medicineRepository, categoryRepository, authorizationProvider);
+        IInventoryReportService reportService = new InventoryReportService(reportRepository, stockMovementRepository);
+        ICsvExportService csvExportService = new CsvExportService();
+        IReportExportDialogService exportDialogService = new ReportExportDialogService();
+
+        return new InventoryReportsViewModel(
+            reportService,
+            categoryService,
+            medicineService,
+            csvExportService,
+            exportDialogService);
+    }
+
+    private static (InventoryOverviewViewModel Overview, BatchStockViewModel Batches, InventoryAlertsViewModel Alerts, StockMovementsViewModel Movements, InventoryReportsViewModel Reports)
+        CreateDefaultSubViewModels()
     {
         DatabaseConnection databaseConnection = new();
         IInventoryAuthorizationProvider authorizationProvider = new DefaultDenyInventoryAuthorizationProvider();
@@ -135,6 +162,8 @@ public sealed class InventoryViewModel : BaseViewModel
         IBatchDialogService batchDialogService = new BatchDialogService();
         IStockAdjustmentDialogService adjustmentDialogService = new StockAdjustmentDialogService();
         IDialogService dialogService = new DialogService();
+        ICsvExportService csvExportService = new CsvExportService();
+        IReportExportDialogService exportDialogService = new ReportExportDialogService();
 
         InventoryOverviewViewModel overviewViewModel = new(
             reportService,
@@ -163,6 +192,18 @@ public sealed class InventoryViewModel : BaseViewModel
             dialogService,
             authorizationProvider);
 
-        return (overviewViewModel, batchStockViewModel, alertsViewModel);
+        StockMovementsViewModel stockMovementsViewModel = new(
+            reportService,
+            medicineService,
+            batchService);
+
+        InventoryReportsViewModel inventoryReportsViewModel = new(
+            reportService,
+            categoryService,
+            medicineService,
+            csvExportService,
+            exportDialogService);
+
+        return (overviewViewModel, batchStockViewModel, alertsViewModel, stockMovementsViewModel, inventoryReportsViewModel);
     }
 }

@@ -101,10 +101,13 @@ public sealed class StockMovementRepository : IStockMovementRepository
               AND (@medicineId IS NULL OR b.medicine_id = @medicineId)
               AND (@movementType IS NULL OR sm.movement_type = @movementType)
               AND (@fromDate IS NULL OR sm.movement_date >= @fromDate)
-              AND (@toDate IS NULL OR sm.movement_date <= @toDate)
+              AND (@toDateExclusive IS NULL OR sm.movement_date < @toDateExclusive)
             ORDER BY sm.movement_date DESC, sm.movement_id DESC
             LIMIT @limit;
             """;
+
+        DateTime? fromStart = fromDate?.Date;
+        DateTime? toExclusive = toDate?.Date.AddDays(1);
 
         List<StockMovementHistoryItem> history = new();
 
@@ -115,8 +118,8 @@ public sealed class StockMovementRepository : IStockMovementRepository
         command.Parameters.AddWithValue("@batchId", batchId.HasValue ? batchId.Value : DBNull.Value);
         command.Parameters.AddWithValue("@medicineId", medicineId.HasValue ? medicineId.Value : DBNull.Value);
         command.Parameters.AddWithValue("@movementType", movementType.HasValue ? movementType.Value.ToDbValue() : DBNull.Value);
-        command.Parameters.AddWithValue("@fromDate", fromDate.HasValue ? fromDate.Value : DBNull.Value);
-        command.Parameters.AddWithValue("@toDate", toDate.HasValue ? toDate.Value : DBNull.Value);
+        command.Parameters.AddWithValue("@fromDate", fromStart.HasValue ? fromStart.Value : DBNull.Value);
+        command.Parameters.AddWithValue("@toDateExclusive", toExclusive.HasValue ? toExclusive.Value : DBNull.Value);
         command.Parameters.AddWithValue("@limit", clampedLimit);
 
         await using MySqlDataReader reader = await command

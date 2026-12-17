@@ -1,9 +1,232 @@
 <UserControl x:Class="MediCarePharmacy.Views.Inventory.SubViews.StockMovementsView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:components="clr-namespace:MediCarePharmacy.Views.Components">
-    <Border Style="{StaticResource SurfacePanelStyle}">
-        <components:EmptyStateView Title="Stock Movements Audit Ledger Architecture Ready"
-                                   Description="Planned: filterable audit history across OPENING_STOCK, PURCHASE_IN, SALE_OUT, RETURN_IN, ADJUSTMENT_IN, ADJUSTMENT_OUT, and EXPIRED_WRITE_OFF movements." />
-    </Border>
+             xmlns:components="clr-namespace:MediCarePharmacy.Views.Components"
+             xmlns:helpers="clr-namespace:MediCarePharmacy.Helpers"
+             Loaded="StockMovementsView_Loaded">
+
+    <UserControl.Resources>
+        <helpers:BoolToVisibilityConverter x:Key="BoolToVis" />
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!-- Header -->
+            <Border Grid.Row="0" Style="{StaticResource SurfacePanelStyle}" Padding="16,14" Margin="0,0,0,12">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="Stock Movement History"
+                                       Style="{StaticResource SectionHeadingTextStyle}"
+                                       FontSize="16"
+                                       VerticalAlignment="Center" />
+                            <components:StatusBadge Text="Read-Only Audit Ledger"
+                                                    Status="Neutral"
+                                                    Margin="10,0,0,0" />
+                            <TextBlock Text="{Binding RecordsSummary}"
+                                       Style="{StaticResource SecondaryTextStyle}"
+                                       VerticalAlignment="Center"
+                                       Margin="10,1,0,0" />
+                        </StackPanel>
+                        <TextBlock Text="Historical stock movements are append-only and cannot be edited or deleted."
+                                   Style="{StaticResource SecondaryTextStyle}"
+                                   Margin="0,3,0,0" />
+                    </StackPanel>
+
+                    <Button Grid.Column="1"
+                            Content="Refresh"
+                            Command="{Binding RefreshCommand}"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            VerticalAlignment="Center" />
+                </Grid>
+            </Border>
+
+            <!-- Movement Summary Strip -->
+            <UniformGrid Grid.Row="1" Columns="3" Margin="0,0,0,12">
+                <Border Style="{StaticResource SurfacePanelStyle}" Padding="14,10" Margin="0,0,6,0">
+                    <StackPanel>
+                        <TextBlock Text="Total Units In (+)" Style="{StaticResource MetricLabelTextStyle}" />
+                        <TextBlock Text="{Binding TotalUnitsIn, StringFormat=+{0:N0}}"
+                                   Style="{StaticResource MetricValueTextStyle}"
+                                   FontSize="20"
+                                   Foreground="{StaticResource SuccessTextBrush}"
+                                   Margin="0,4,0,0" />
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource SurfacePanelStyle}" Padding="14,10" Margin="3,0,3,0">
+                    <StackPanel>
+                        <TextBlock Text="Total Units Out (-)" Style="{StaticResource MetricLabelTextStyle}" />
+                        <TextBlock Text="{Binding TotalUnitsOut, StringFormat=-{0:N0}}"
+                                   Style="{StaticResource MetricValueTextStyle}"
+                                   FontSize="20"
+                                   Foreground="{StaticResource WarningTextBrush}"
+                                   Margin="0,4,0,0" />
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource SurfacePanelStyle}" Padding="14,10" Margin="6,0,0,0">
+                    <StackPanel>
+                        <TextBlock Text="Net Movement Change" Style="{StaticResource MetricLabelTextStyle}" />
+                        <TextBlock Text="{Binding NetUnitsChangeDisplay}"
+                                   Style="{StaticResource MetricValueTextStyle}"
+                                   FontSize="20"
+                                   Margin="0,4,0,0" />
+                    </StackPanel>
+                </Border>
+            </UniformGrid>
+
+            <!-- Error Banner -->
+            <Border Grid.Row="2"
+                    Style="{StaticResource ValidationBannerStyle}"
+                    Margin="0,0,0,12"
+                    Visibility="{Binding HasError, Converter={StaticResource BoolToVis}}">
+                <TextBlock Text="{Binding ErrorMessage}"
+                           Style="{StaticResource ValidationMessageStyle}"
+                           Margin="0" />
+            </Border>
+
+            <!-- Filters Bar -->
+            <Border Grid.Row="3" Style="{StaticResource SurfacePanelStyle}" Padding="14,12" Margin="0,0,0,12">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1.2*" MinWidth="140" />
+                        <ColumnDefinition Width="8" />
+                        <ColumnDefinition Width="1.1*" MinWidth="135" />
+                        <ColumnDefinition Width="8" />
+                        <ColumnDefinition Width="150" />
+                        <ColumnDefinition Width="8" />
+                        <ColumnDefinition Width="130" />
+                        <ColumnDefinition Width="8" />
+                        <ColumnDefinition Width="130" />
+                        <ColumnDefinition Width="8" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="Medicine" Style="{StaticResource FormHintStyle}" Margin="0,0,0,3" />
+                        <ComboBox ItemsSource="{Binding MedicineFilters}"
+                                  SelectedItem="{Binding SelectedMedicineFilter}"
+                                  DisplayMemberPath="DisplayName"
+                                  Style="{StaticResource StandardComboBoxStyle}" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="Batch" Style="{StaticResource FormHintStyle}" Margin="0,0,0,3" />
+                        <ComboBox ItemsSource="{Binding BatchFilters}"
+                                  SelectedItem="{Binding SelectedBatchFilter}"
+                                  DisplayMemberPath="DisplayName"
+                                  Style="{StaticResource StandardComboBoxStyle}" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="4">
+                        <TextBlock Text="Movement Type" Style="{StaticResource FormHintStyle}" Margin="0,0,0,3" />
+                        <ComboBox ItemsSource="{Binding MovementTypeFilters}"
+                                  SelectedItem="{Binding SelectedMovementTypeFilter}"
+                                  DisplayMemberPath="DisplayName"
+                                  Style="{StaticResource StandardComboBoxStyle}" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="6">
+                        <TextBlock Text="From Date" Style="{StaticResource FormHintStyle}" Margin="0,0,0,3" />
+                        <DatePicker SelectedDate="{Binding FromDate}"
+                                    Style="{StaticResource StandardDatePickerStyle}" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="8">
+                        <TextBlock Text="To Date" Style="{StaticResource FormHintStyle}" Margin="0,0,0,3" />
+                        <DatePicker SelectedDate="{Binding ToDate}"
+                                    Style="{StaticResource StandardDatePickerStyle}" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="10" Orientation="Horizontal" VerticalAlignment="Bottom">
+                        <Button Content="Apply"
+                                Command="{Binding ApplyFiltersCommand}"
+                                Style="{StaticResource PrimaryButtonStyle}"
+                                Padding="12,7"
+                                Margin="0,0,6,0" />
+                        <Button Content="Clear"
+                                Command="{Binding ClearFiltersCommand}"
+                                Style="{StaticResource SecondaryButtonStyle}"
+                                Padding="10,7" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- Read-Only Audit DataGrid -->
+            <Border Grid.Row="4" Style="{StaticResource SurfacePanelStyle}" Padding="0">
+                <Grid>
+                    <DataGrid ItemsSource="{Binding Movements}"
+                              Style="{StaticResource StandardDataGridStyle}"
+                              BorderThickness="0"
+                              IsReadOnly="True"
+                              CanUserSortColumns="True"
+                              Visibility="{Binding HasItems, Converter={StaticResource BoolToVis}}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Date &amp; Time" Binding="{Binding MovementDateDisplay}" Width="145" SortMemberPath="MovementDate" />
+                            <DataGridTextColumn Header="Medicine" Binding="{Binding MedicineDisplayName}" Width="1.5*" MinWidth="170" SortMemberPath="MedicineCode" />
+                            <DataGridTextColumn Header="Batch No" Binding="{Binding BatchNumber}" Width="115" SortMemberPath="BatchNumber" />
+                            <DataGridTemplateColumn Header="Movement Type" Width="138" SortMemberPath="MovementType">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <components:StatusBadge Text="{Binding MovementTypeLabel}" Status="{Binding MovementBadgeState}" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="Before" Binding="{Binding QuantityBefore}" Width="68" SortMemberPath="QuantityBefore">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="HorizontalAlignment" Value="Right" />
+                                        <Setter Property="VerticalAlignment" Value="Center" />
+                                    </Style>
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Header="Change" Binding="{Binding QuantityChangeDisplay}" Width="74" SortMemberPath="QuantityChange">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="HorizontalAlignment" Value="Right" />
+                                        <Setter Property="FontWeight" Value="SemiBold" />
+                                        <Setter Property="VerticalAlignment" Value="Center" />
+                                    </Style>
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Header="After" Binding="{Binding QuantityAfter}" Width="68" SortMemberPath="QuantityAfter">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="HorizontalAlignment" Value="Right" />
+                                        <Setter Property="FontWeight" Value="SemiBold" />
+                                        <Setter Property="VerticalAlignment" Value="Center" />
+                                    </Style>
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Header="Reference / Reason" Binding="{Binding ReferenceAndReasonDisplay}" Width="1.6*" MinWidth="170" SortMemberPath="Reason" />
+                            <DataGridTextColumn Header="Operator" Binding="{Binding ResponsibleUserDisplay}" Width="125" SortMemberPath="PerformedByUsername" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+
+                    <Border Padding="24" Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}">
+                        <components:EmptyStateView Title="{Binding EmptyStateTitle}"
+                                                   Description="{Binding EmptyStateDescription}"
+                                                   ActionText="{Binding EmptyStateActionText}"
+                                                   ActionCommand="{Binding ClearFiltersCommand}" />
+                    </Border>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <components:LoadingOverlay IsLoading="{Binding IsBusy}" Message="{Binding LoadingMessage}" />
+    </Grid>
 </UserControl>

@@ -423,7 +423,7 @@ public sealed record ExpiryAlertItem(
     string ExpiryStatus);
 
 /// <summary>
-/// Audit ledger row projection for displaying stock movement history.
+/// Audit ledger row projection for displaying read-only stock movement history.
 /// </summary>
 public sealed record StockMovementHistoryItem(
     ulong MovementId,
@@ -439,7 +439,54 @@ public sealed record StockMovementHistoryItem(
     uint? ReferenceId,
     string? PerformedByUsername,
     string? Reason,
-    DateTime MovementDate);
+    DateTime MovementDate)
+{
+    public string MovementDateDisplay => MovementDate.ToString("yyyy-MM-dd HH:mm:ss");
+
+    public string MedicineDisplayName => $"{MedicineCode} · {MedicineName}";
+
+    public string MovementTypeLabel => MovementType switch
+    {
+        StockMovementType.OpeningStock => "Opening Stock",
+        StockMovementType.PurchaseIn => "Purchase In",
+        StockMovementType.SaleOut => "Sale Out",
+        StockMovementType.ReturnIn => "Return In",
+        StockMovementType.AdjustmentIn => "Adjustment In",
+        StockMovementType.AdjustmentOut => "Adjustment Out",
+        StockMovementType.ExpiredWriteOff => "Expired Write-Off",
+        _ => MovementType.ToDbValue()
+    };
+
+    public string MovementBadgeState => MovementType switch
+    {
+        StockMovementType.PurchaseIn or StockMovementType.ReturnIn or StockMovementType.AdjustmentIn => "Success",
+        StockMovementType.SaleOut or StockMovementType.AdjustmentOut => "Warning",
+        StockMovementType.ExpiredWriteOff => "Error",
+        _ => "Neutral"
+    };
+
+    public string QuantityChangeDisplay => QuantityChange > 0
+        ? $"+{QuantityChange}"
+        : QuantityChange.ToString();
+
+    public string ReferenceAndReasonDisplay
+    {
+        get
+        {
+            string refTag = ReferenceId.HasValue
+                ? $"[{ReferenceType.ToDbValue()} #{ReferenceId.Value}]"
+                : $"[{ReferenceType.ToDbValue()}]";
+
+            return string.IsNullOrWhiteSpace(Reason)
+                ? refTag
+                : $"{refTag} {Reason}";
+        }
+    }
+
+    public string ResponsibleUserDisplay => string.IsNullOrWhiteSpace(PerformedByUsername)
+        ? "System / Unassigned"
+        : PerformedByUsername;
+}
 
 /// <summary>
 /// Reconciliation check comparing <c>medicine_batches.available_quantity</c> against
@@ -451,20 +498,33 @@ public sealed record StockReconciliationItem(
     string BatchNumber,
     int BatchAvailableQuantity,
     int LedgerNetQuantity,
-    int Variance);
+    int Variance)
+{
+    public bool IsReconciled => Variance == 0;
+
+    public string StatusLabel => IsReconciled ? "Reconciled" : "Discrepancy";
+
+    public string StatusBadgeState => IsReconciled ? "Success" : "Error";
+}
 
 /// <summary>
-/// Category-level sellable inventory valuation report projection (LKR).
+/// Category-level inventory valuation report projection (LKR).
+/// Explicitly separates physical acquisition cost (all batches) from sellable valuation
+/// (strictly active medicines, active batches, unexpired) to prevent misleading calculations on expired/inactive stock.
 /// </summary>
 public sealed record InventoryValuationItem(
     uint CategoryId,
     string CategoryName,
     int ActiveMedicines,
     int SellableBatches,
-    int TotalUnits,
-    decimal TotalCostValueLkr,
-    decimal TotalRetailValueLkr,
-    decimal PotentialGrossMarginLkr);
+    int PhysicalUnits,
+    decimal PhysicalAcquisitionCostLkr,
+    int SellableUnits,
+    decimal SellableAcquisitionCostLkr,
+    int NonSellableUnits,
+    decimal NonSellableAcquisitionCostLkr,
+    decimal SellableRetailValueLkr,
+    decimal PotentialSellableMarginLkr);
 
 /// <summary>
 /// Read-only category projection including assigned medicine counts for Category Management.

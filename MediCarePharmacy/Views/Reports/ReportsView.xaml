@@ -1,9 +1,98 @@
 <UserControl x:Class="MediCarePharmacy.Views.Reports.ReportsView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:components="clr-namespace:MediCarePharmacy.Views.Components">
-    <components:ModulePlaceholderView ModuleTitle="Reports &amp; Operational Analytics"
-                                      OwnerLabel="Shared (M2 / M3 / M4)"
-                                      ScopeSummary="Inventory valuation and expiry reports (Member 2), purchase reports (Member 3), and daily sales, payment, and profit reports in LKR (Member 4)."
-                                      PlaceholderNote="This view is a shared reporting shell. Each member will attach their module-specific report tabs or views without altering unrelated modules." />
+             xmlns:components="clr-namespace:MediCarePharmacy.Views.Components"
+             xmlns:helpers="clr-namespace:MediCarePharmacy.Helpers"
+             xmlns:inventorySubViews="clr-namespace:MediCarePharmacy.Views.Inventory.SubViews"
+             x:Name="ReportsRoot">
+
+    <UserControl.Resources>
+        <helpers:BoolToVisibilityConverter x:Key="BoolToVis" />
+
+        <Style x:Key="ReportModuleTabStyle" TargetType="Button" BasedOn="{StaticResource SecondaryButtonStyle}">
+            <Setter Property="Margin" Value="0,0,8,0" />
+            <Setter Property="Padding" Value="14,7" />
+        </Style>
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Cross-Module Reports Switcher (Preserves Member 3 & Member 4 Slots) -->
+        <Border Grid.Row="0" Style="{StaticResource SurfacePanelStyle}" Padding="12" Margin="0,0,0,16">
+            <WrapPanel Orientation="Horizontal">
+                <Button Content="Inventory Reports (Member 2)"
+                        Command="{Binding SelectReportSectionCommand}"
+                        CommandParameter="Inventory">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource ReportModuleTabStyle}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding ActiveReportSection}" Value="Inventory">
+                                    <Setter Property="Background" Value="{StaticResource PrimaryTealBrush}" />
+                                    <Setter Property="BorderBrush" Value="{StaticResource PrimaryTealBrush}" />
+                                    <Setter Property="Foreground" Value="White" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
+
+                <Button Content="Purchase Reports (Member 3)"
+                        Command="{Binding SelectReportSectionCommand}"
+                        CommandParameter="Purchasing">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource ReportModuleTabStyle}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding ActiveReportSection}" Value="Purchasing">
+                                    <Setter Property="Background" Value="{StaticResource PrimaryTealBrush}" />
+                                    <Setter Property="BorderBrush" Value="{StaticResource PrimaryTealBrush}" />
+                                    <Setter Property="Foreground" Value="White" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
+
+                <Button Content="Sales &amp; Financial Reports (Member 4)"
+                        Command="{Binding SelectReportSectionCommand}"
+                        CommandParameter="Financial">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource ReportModuleTabStyle}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding ActiveReportSection}" Value="Financial">
+                                    <Setter Property="Background" Value="{StaticResource PrimaryTealBrush}" />
+                                    <Setter Property="BorderBrush" Value="{StaticResource PrimaryTealBrush}" />
+                                    <Setter Property="Foreground" Value="White" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
+            </WrapPanel>
+        </Border>
+
+        <!-- Active Report Module Host -->
+        <Grid Grid.Row="1">
+            <!-- Member 2: Live Inventory Reports -->
+            <inventorySubViews:InventoryReportsView DataContext="{Binding InventoryReportsViewModel}"
+                                                    Visibility="{Binding DataContext.IsInventorySection, ElementName=ReportsRoot, Converter={StaticResource BoolToVis}}" />
+
+            <!-- Member 3: Preserved Purchase Reports Placeholder -->
+            <components:ModulePlaceholderView ModuleTitle="Purchase &amp; Supplier Reports"
+                                              OwnerLabel="Member 3"
+                                              ScopeSummary="Supplier purchase summaries, stock intake totals in LKR, and vendor spend analytics."
+                                              PlaceholderNote="Reserved for Member 3. Attach PurchaseReportsView here without modifying Member 2 or Member 4 reports."
+                                              Visibility="{Binding IsPurchaseSection, Converter={StaticResource BoolToVis}}" />
+
+            <!-- Member 4: Preserved Financial Reports Placeholder -->
+            <components:ModulePlaceholderView ModuleTitle="Sales, Payment &amp; Gross Profit Reports (LKR)"
+                                              OwnerLabel="Member 4"
+                                              ScopeSummary="Daily/period sales totals, payment method breakdown, historical COGS, and LKR gross profit reports."
+                                              PlaceholderNote="Reserved for Member 4. Attach FinancialReportsView here without modifying Member 2 or Member 3 reports."
+                                              Visibility="{Binding IsFinancialSection, Converter={StaticResource BoolToVis}}" />
+        </Grid>
+    </Grid>
 </UserControl>

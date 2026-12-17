@@ -710,21 +710,44 @@ public sealed class InventoryReportRepository : IInventoryReportRepository
             SELECT
                 c.category_id,
                 c.category_name,
-                COUNT(DISTINCT m.medicine_id) AS active_medicines,
-                COUNT(b.batch_id) AS sellable_batches,
-                COALESCE(SUM(b.available_quantity), 0) AS total_units,
-                ROUND(COALESCE(SUM(b.available_quantity * b.purchase_price), 0.00), 2) AS total_cost_value_lkr,
-                ROUND(COALESCE(SUM(b.available_quantity * b.selling_price), 0.00), 2) AS total_retail_value_lkr,
-                ROUND(COALESCE(SUM(b.available_quantity * (b.selling_price - b.purchase_price)), 0.00), 2) AS potential_gross_margin_lkr
+                COUNT(DISTINCT CASE WHEN m.is_active = 1 THEN m.medicine_id END) AS active_medicines,
+                COUNT(DISTINCT CASE
+                    WHEN m.is_active = 1 AND b.is_active = 1 AND b.available_quantity > 0 AND b.expiry_date > CURDATE()
+                    THEN b.batch_id
+                END) AS sellable_batches,
+                COALESCE(SUM(b.available_quantity), 0) AS physical_units,
+                ROUND(COALESCE(SUM(b.available_quantity * b.purchase_price), 0.00), 2) AS physical_acquisition_cost_lkr,
+                COALESCE(SUM(CASE
+                    WHEN m.is_active = 1 AND b.is_active = 1 AND b.expiry_date > CURDATE()
+                    THEN b.available_quantity ELSE 0
+                END), 0) AS sellable_units,
+                ROUND(COALESCE(SUM(CASE
+                    WHEN m.is_active = 1 AND b.is_active = 1 AND b.expiry_date > CURDATE()
+                    THEN b.available_quantity * b.purchase_price ELSE 0.00
+                END), 0.00), 2) AS sellable_acquisition_cost_lkr,
+                COALESCE(SUM(CASE
+                    WHEN b.batch_id IS NOT NULL AND NOT (m.is_active = 1 AND b.is_active = 1 AND b.expiry_date > CURDATE())
+                    THEN b.available_quantity ELSE 0
+                END), 0) AS non_sellable_units,
+                ROUND(COALESCE(SUM(CASE
+                    WHEN b.batch_id IS NOT NULL AND NOT (m.is_active = 1 AND b.is_active = 1 AND b.expiry_date > CURDATE())
+                    THEN b.available_quantity * b.purchase_price ELSE 0.00
+                END), 0.00), 2) AS non_sellable_acquisition_cost_lkr,
+                ROUND(COALESCE(SUM(CASE
+                    WHEN m.is_active = 1 AND b.is_active = 1 AND b.expiry_date > CURDATE()
+                    THEN b.available_quantity * b.selling_price ELSE 0.00
+                END), 0.00), 2) AS sellable_retail_value_lkr,
+                ROUND(COALESCE(SUM(CASE
+                    WHEN m.is_active = 1 AND b.is_active = 1 AND b.expiry_date > CURDATE()
+                    THEN b.available_quantity * (b.selling_price - b.purchase_price) ELSE 0.00
+                END), 0.00), 2) AS potential_sellable_margin_lkr
             FROM medicine_categories c
-            INNER JOIN medicines m ON m.category_id = c.category_id AND m.is_active = 1
-            LEFT JOIN medicine_batches b
-                ON b.medicine_id = m.medicine_id
-               AND b.is_active = 1
-               AND b.available_quantity > 0
-               AND b.expiry_date > CURDATE()
+            LEFT JOIN medicines m ON m.category_id = c.category_id
+            LEFT JOIN medicine_batches b ON b.medicine_id = m.medicine_id
+            WHERE c.is_active = 1
+               OR b.available_quantity > 0
             GROUP BY c.category_id, c.category_name
-            ORDER BY total_retail_value_lkr DESC, c.category_name ASC;
+            ORDER BY physical_acquisition_cost_lkr DESC, c.category_name ASC;
             """;
 
         List<InventoryValuationItem> items = new();
@@ -745,10 +768,14 @@ public sealed class InventoryReportRepository : IInventoryReportRepository
                 CategoryName: reader.GetString("category_name"),
                 ActiveMedicines: Convert.ToInt32(reader.GetValue(reader.GetOrdinal("active_medicines"))),
                 SellableBatches: Convert.ToInt32(reader.GetValue(reader.GetOrdinal("sellable_batches"))),
-                TotalUnits: Convert.ToInt32(reader.GetValue(reader.GetOrdinal("total_units"))),
-                TotalCostValueLkr: reader.GetDecimal("total_cost_value_lkr"),
-                TotalRetailValueLkr: reader.GetDecimal("total_retail_value_lkr"),
-                PotentialGrossMarginLkr: reader.GetDecimal("potential_gross_margin_lkr")));
+                PhysicalUnits: Convert.ToInt32(reader.GetValue(reader.GetOrdinal("physical_units"))),
+                PhysicalAcquisitionCostLkr: reader.GetDecimal("physical_acquisition_cost_lkr"),
+                SellableUnits: Convert.ToInt32(reader.GetValue(reader.GetOrdinal("sellable_units"))),
+                SellableAcquisitionCostLkr: reader.GetDecimal("sellable_acquisition_cost_lkr"),
+                NonSellableUnits: Convert.ToInt32(reader.GetValue(reader.GetOrdinal("non_sellable_units"))),
+                NonSellableAcquisitionCostLkr: reader.GetDecimal("non_sellable_acquisition_cost_lkr"),
+                SellableRetailValueLkr: reader.GetDecimal("sellable_retail_value_lkr"),
+                PotentialSellableMarginLkr: reader.GetDecimal("potential_sellable_margin_lkr")));
         }
 
         return items;

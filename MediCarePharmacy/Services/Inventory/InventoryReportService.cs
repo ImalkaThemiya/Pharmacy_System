@@ -241,12 +241,13 @@ public sealed class InventoryReportService : IInventoryReportService, IInventory
         StockMovementType? movementType = null,
         DateTime? fromDate = null,
         DateTime? toDate = null,
+        int limit = 500,
         CancellationToken cancellationToken = default)
     {
         try
         {
             return await _stockMovementRepository
-                .GetHistoryAsync(batchId, medicineId, movementType, fromDate, toDate, 200, cancellationToken)
+                .GetHistoryAsync(batchId, medicineId, movementType, fromDate, toDate, limit, cancellationToken)
                 .ConfigureAwait(false);
         }
         catch (MySqlException ex)
