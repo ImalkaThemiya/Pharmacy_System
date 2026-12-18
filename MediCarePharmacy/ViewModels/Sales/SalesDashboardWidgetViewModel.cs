@@ -36,9 +36,12 @@ public sealed class SalesDashboardWidgetViewModel : BaseViewModel
     private readonly ISalesDashboardService _dashboardService;
     private readonly INavigationService? _navigationService;
     private readonly ISettingsService _settingsService;
+    private readonly ICustomerService? _customerService;
+    private readonly ICustomerDialogService? _customerDialogService;
 
     private readonly AsyncRelayCommand _refreshCommand;
     private readonly RelayCommand _openPosCommand;
+    private readonly RelayCommand _addCustomerCommand;
     private readonly RelayCommand _openCustomersCommand;
     private readonly RelayCommand _openFinancialReportsCommand;
 
@@ -61,7 +64,9 @@ public sealed class SalesDashboardWidgetViewModel : BaseViewModel
         IAuthorizationService authorizationService,
         ISalesDashboardService? dashboardService = null,
         INavigationService? navigationService = null,
-        ISettingsService? settingsService = null)
+        ISettingsService? settingsService = null,
+        ICustomerService? customerService = null,
+        ICustomerDialogService? customerDialogService = null)
     {
         _authorizationService = authorizationService ?? throw new ArgumentNullException(nameof(authorizationService));
         _dashboardService = dashboardService ?? new SalesDashboardService(
@@ -70,6 +75,8 @@ public sealed class SalesDashboardWidgetViewModel : BaseViewModel
             SessionService.Shared);
         _navigationService = navigationService;
         _settingsService = settingsService ?? SettingsService.Shared;
+        _customerService = customerService;
+        _customerDialogService = customerDialogService;
 
         RecentSales = new ObservableCollection<DashboardRecentSaleRow>();
         RecentDailyTrend = new ObservableCollection<FinancialChartBarPoint>();
@@ -78,6 +85,9 @@ public sealed class SalesDashboardWidgetViewModel : BaseViewModel
         _openPosCommand = new RelayCommand(
             _ => _navigationService?.NavigateTo(NavigationKey.SalesPos),
             _ => _navigationService is not null && CanOpenPos);
+        _addCustomerCommand = new RelayCommand(
+            _ => ExecuteAddCustomer(),
+            _ => CanOpenCustomers && ((_customerService is not null && _customerDialogService is not null) || _navigationService is not null));
         _openCustomersCommand = new RelayCommand(
             _ => _navigationService?.NavigateTo(NavigationKey.Customers),
             _ => _navigationService is not null && CanOpenCustomers);
@@ -154,8 +164,20 @@ public sealed class SalesDashboardWidgetViewModel : BaseViewModel
 
     public ICommand RefreshCommand => _refreshCommand;
     public ICommand OpenPosCommand => _openPosCommand;
+    public ICommand AddCustomerCommand => _addCustomerCommand;
     public ICommand OpenCustomersCommand => _openCustomersCommand;
     public ICommand OpenFinancialReportsCommand => _openFinancialReportsCommand;
+
+    public void ClearSensitiveData()
+    {
+        ErrorMessage = string.Empty;
+        OwnShiftPaymentSummary = "No sales recorded today.";
+        ClearData();
+        OnPropertyChanged(nameof(HasRecentSales));
+        OnPropertyChanged(nameof(IsRecentSalesEmpty));
+        OnPropertyChanged(nameof(HasDailyTrend));
+        RaiseCommands();
+    }
 
     public async Task LoadAsync()
     {
@@ -261,6 +283,22 @@ public sealed class SalesDashboardWidgetViewModel : BaseViewModel
         }
     }
 
+    private void ExecuteAddCustomer()
+    {
+        if (!CanOpenCustomers)
+        {
+            return;
+        }
+
+        if (_customerService is not null && _customerDialogService is not null)
+        {
+            _customerDialogService.ShowAddCustomerDialog(_customerService);
+            return;
+        }
+
+        _navigationService?.NavigateTo(NavigationKey.Customers);
+    }
+
     private void OpenFinancialReports()
     {
         if (_navigationService is null || !CanViewStoreWideSales)
@@ -306,6 +344,7 @@ public sealed class SalesDashboardWidgetViewModel : BaseViewModel
     {
         _refreshCommand.RaiseCanExecuteChanged();
         _openPosCommand.RaiseCanExecuteChanged();
+        _addCustomerCommand.RaiseCanExecuteChanged();
         _openCustomersCommand.RaiseCanExecuteChanged();
         _openFinancialReportsCommand.RaiseCanExecuteChanged();
     }

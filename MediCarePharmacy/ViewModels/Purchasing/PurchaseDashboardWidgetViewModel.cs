@@ -450,6 +450,14 @@ public sealed class PurchaseDashboardWidgetViewModel : BaseViewModel
         }
     }
 
+    public void ClearSensitiveData()
+    {
+        ErrorMessage = string.Empty;
+        ClearMetrics();
+        NotifyCollectionState();
+        RaiseCommandStates();
+    }
+
     private void ClearMetrics()
     {
         ActiveSuppliersCount = 0;

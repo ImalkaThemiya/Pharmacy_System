@@ -53,4 +53,14 @@ public interface IInventoryReportRepository
         CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<InventoryValuationItem>> GetInventoryValuationByCategoryAsync(CancellationToken cancellationToken = default);
+
+    Task<DashboardInventorySnapshot> GetDashboardInventorySnapshotAsync(
+        int expiringWithinDays = 30,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(new DashboardInventorySnapshot(0, 0, 0, 0, 0, 0, 0, 0, 0));
+
+    Task<IReadOnlyList<DashboardRecentBatchItem>> GetRecentlyReceivedBatchesAsync(
+        int limit = 5,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<DashboardRecentBatchItem>>(Array.Empty<DashboardRecentBatchItem>());
 }

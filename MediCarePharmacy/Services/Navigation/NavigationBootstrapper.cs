@@ -94,12 +94,22 @@ public static class NavigationBootstrapper
             PendingOperationTracker.Shared);
         IPurchaseDialogService purchaseDialogService = new PurchaseDialogService();
 
-        // Member 2 shared inventory alert summary service for Dashboard
+        // Member 2 shared inventory alert summary service for Dashboard (enforces live RBAC before querying)
         IInventoryAlertSummaryService inventoryAlertSummaryService = new InventoryReportService(
             new InventoryReportRepository(databaseConnection),
-            new StockMovementRepository(databaseConnection));
+            new StockMovementRepository(databaseConnection),
+            authorizationService);
 
-        // Member 4 shared reporting & dashboard services
+        // Member 4 shared customer, reporting & dashboard services
+        ICustomerRepository customerRepository = new CustomerRepository(databaseConnection);
+        ICustomerService customerService = new CustomerService(
+            customerRepository,
+            authorizationService,
+            PendingOperationTracker.Shared);
+        ICustomerLookupService customerLookupService = new CustomerLookupService(
+            customerRepository,
+            authorizationService);
+        ICustomerDialogService customerDialogService = new CustomerDialogService(dialogService);
         ISalesReportRepository salesReportRepository = new SalesReportRepository(databaseConnection);
         ISalesReportService salesReportService = new SalesReportService(
             salesReportRepository,
@@ -131,8 +141,13 @@ public static class NavigationBootstrapper
                     authorizationService: authorizationService,
                     dashboardService: salesDashboardService,
                     navigationService: navigationService,
-                    settingsService: SettingsService.Shared),
-                inventoryAlertSummaryService));
+                    settingsService: SettingsService.Shared,
+                    customerService: customerService,
+                    customerDialogService: customerDialogService),
+                inventoryAlertSummaryService,
+                navigationService,
+                SessionService.Shared,
+                userManagementService));
         RegisterProtected(
             navigationService,
             authorizationService,
@@ -209,15 +224,6 @@ public static class NavigationBootstrapper
                 pendingOperationTracker: PendingOperationTracker.Shared));
 
         // Member 4 — Sales/POS, Billing, Customers, Payments & Financial Reports
-        ICustomerRepository customerRepository = new CustomerRepository(databaseConnection);
-        ICustomerService customerService = new CustomerService(
-            customerRepository,
-            authorizationService,
-            PendingOperationTracker.Shared);
-        ICustomerLookupService customerLookupService = new CustomerLookupService(
-            customerRepository,
-            authorizationService);
-        ICustomerDialogService customerDialogService = new CustomerDialogService(dialogService);
         IPosDialogService posDialogService = new PosDialogService();
         IMedicineCategoryRepository posCategoryRepository = new MedicineCategoryRepository(databaseConnection);
         ISalesCalculationService salesCalculationService = new SalesCalculationService();

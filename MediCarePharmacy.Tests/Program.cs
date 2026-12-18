@@ -121,13 +121,15 @@ internal static class Program
             Console.WriteLine($"  [{(passed ? "PASS" : "FAIL")}] {name}{(passed ? string.Empty : $" -> {details}")}");
         }
 
-        Console.WriteLine("\n=== MediCarePharmacy Inventory Manager (4th Role) Automated Test Suite ===");
+        Console.WriteLine("\n=== MediCarePharmacy Inventory Manager (4th Role) & Role Dashboards Automated Test Suite ===");
         InventoryManagerRoleTests.RunUnitTestsAsync(RecordInvMgr).GetAwaiter().GetResult();
+        RoleDashboardTests.RunUnitTestsAsync(RecordInvMgr).GetAwaiter().GetResult();
 
         if (runIntegration)
         {
-            Console.WriteLine("\n-- Inventory Manager Isolated MySQL Integration Tests (Database: medicare_pharmacy_test) --");
+            Console.WriteLine("\n-- 4-Role & Dashboard Isolated MySQL Integration Tests (Database: medicare_pharmacy_test) --");
             InventoryManagerRoleTests.RunIntegrationTestsAsync(RecordInvMgr).GetAwaiter().GetResult();
+            RoleDashboardTests.RunIntegrationTestsAsync(RecordInvMgr).GetAwaiter().GetResult();
         }
         else
         {

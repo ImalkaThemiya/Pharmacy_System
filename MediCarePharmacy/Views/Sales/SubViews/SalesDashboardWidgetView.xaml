@@ -21,6 +21,14 @@
                             FontSize="12"
                             Margin="0,0,6,2"
                             Visibility="{Binding CanOpenPos, Converter={StaticResource BoolToVis}}" />
+                    <Button Content="+ Add Customer"
+                            Command="{Binding AddCustomerCommand}"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            MinHeight="30"
+                            Padding="10,4"
+                            FontSize="12"
+                            Margin="0,0,6,2"
+                            Visibility="{Binding CanOpenCustomers, Converter={StaticResource BoolToVis}}" />
                     <Button Content="Customers"
                             Command="{Binding OpenCustomersCommand}"
                             Style="{StaticResource SecondaryButtonStyle}"
@@ -166,25 +174,26 @@
             <StackPanel>
                 <UniformGrid Columns="3" Margin="0,0,0,8">
                     <StackPanel>
-                        <TextBlock Text="Your Completed Sales Today" Style="{StaticResource MetricLabelTextStyle}" />
-                        <TextBlock Text="{Binding OwnShiftSaleCount}" Style="{StaticResource MetricValueTextStyle}" FontSize="19" Margin="0,4,0,0" />
-                    </StackPanel>
-                    <StackPanel>
-                        <TextBlock Text="Units Dispensed Today" Style="{StaticResource MetricLabelTextStyle}" />
-                        <TextBlock Text="{Binding OwnShiftUnitsSold}" Style="{StaticResource MetricValueTextStyle}" FontSize="19" Margin="0,4,0,0" />
-                    </StackPanel>
-                    <StackPanel>
-                        <TextBlock Text="Your Shift Collected (LKR)" Style="{StaticResource MetricLabelTextStyle}" />
+                        <TextBlock Text="My Sales Today (LKR)" Style="{StaticResource MetricLabelTextStyle}" />
                         <TextBlock Text="{Binding OwnShiftCollectedDisplay}"
                                    Style="{StaticResource MetricValueTextStyle}"
                                    FontSize="18"
                                    Foreground="{StaticResource PrimaryTealBrush}"
                                    Margin="0,4,0,0" />
                     </StackPanel>
+                    <StackPanel>
+                        <TextBlock Text="My Completed Transactions" Style="{StaticResource MetricLabelTextStyle}" />
+                        <TextBlock Text="{Binding OwnShiftSaleCount}" Style="{StaticResource MetricValueTextStyle}" FontSize="19" Margin="0,4,0,0" />
+                    </StackPanel>
+                    <StackPanel>
+                        <TextBlock Text="Units Dispensed Today" Style="{StaticResource MetricLabelTextStyle}" />
+                        <TextBlock Text="{Binding OwnShiftUnitsSold}" Style="{StaticResource MetricValueTextStyle}" FontSize="19" Margin="0,4,0,0" />
+                    </StackPanel>
                 </UniformGrid>
-                <TextBlock Text="{Binding OwnShiftPaymentSummary}"
-                           Style="{StaticResource SecondaryTextStyle}"
-                           FontSize="11.5" />
+                <TextBlock Style="{StaticResource SecondaryTextStyle}" FontSize="11.5" TextWrapping="Wrap">
+                    <Run Text="My Payment Summary: " FontWeight="SemiBold" Foreground="{StaticResource PrimaryTextBrush}" />
+                    <Run Text="{Binding OwnShiftPaymentSummary, Mode=OneWay}" />
+                </TextBlock>
             </StackPanel>
         </Border>
 
@@ -193,7 +202,14 @@
             <StackPanel>
                 <DockPanel Margin="0,0,0,10">
                     <components:StatusBadge DockPanel.Dock="Right" Text="Completed" Status="Success" />
-                    <TextBlock Text="Recent Completed Transactions" Style="{StaticResource SectionHeadingTextStyle}" VerticalAlignment="Center" />
+                    <TextBlock Text="Recent Completed Transactions"
+                               Style="{StaticResource SectionHeadingTextStyle}"
+                               VerticalAlignment="Center"
+                               Visibility="{Binding CanViewStoreWideSales, Converter={StaticResource BoolToVis}}" />
+                    <TextBlock Text="My Recent Invoices"
+                               Style="{StaticResource SectionHeadingTextStyle}"
+                               VerticalAlignment="Center"
+                               Visibility="{Binding CanViewOwnShiftSummary, Converter={StaticResource BoolToVis}}" />
                 </DockPanel>
 
                 <DataGrid ItemsSource="{Binding RecentSales}"

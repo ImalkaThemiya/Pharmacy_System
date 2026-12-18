@@ -297,6 +297,57 @@ public enum ExpiredBatchFilter
 }
 
 /// <summary>
+/// Operational inventory dashboard snapshot derived live from <c>medicines</c> and <c>medicine_batches</c>.
+/// Contains strictly non-financial inventory metrics (no acquisition costs, sales revenue, or profit).
+/// </summary>
+public sealed record DashboardInventorySnapshot(
+    int TotalActiveMedicines,
+    int TotalPhysicalUnits,
+    int TotalSellableUnits,
+    int ActiveBatchCount,
+    int SellableBatchCount,
+    int ExpiredBatchesWithStockCount,
+    int ExpiringSoonBatchesCount,
+    int LowStockMedicinesCount,
+    int OutOfStockMedicinesCount);
+
+/// <summary>
+/// Read-only operational projection of a recently received medicine batch for the Inventory Manager dashboard.
+/// Excludes acquisition costs and sales profit margins.
+/// </summary>
+public sealed record DashboardRecentBatchItem(
+    uint BatchId,
+    string BatchNumber,
+    string MedicineCode,
+    string BrandName,
+    string GenericName,
+    string DosageStrength,
+    string SupplierName,
+    int ReceivedQuantity,
+    int AvailableQuantity,
+    DateOnly ExpiryDate,
+    DateTime CreatedAt,
+    bool IsActive)
+{
+    public string MedicineDisplayName => $"{BrandName} ({GenericName} {DosageStrength})";
+    public string ExpiryDateDisplay => ExpiryDate.ToString("yyyy-MM-dd");
+    public string QuantityDisplay => $"{AvailableQuantity:N0} / {ReceivedQuantity:N0}";
+    public bool IsExpired => ExpiryDate <= DateOnly.FromDateTime(DateTime.Today);
+    public string StatusLabel => !IsActive
+        ? "Inactive"
+        : IsExpired
+            ? "Expired"
+            : AvailableQuantity <= 0
+                ? "Depleted"
+                : "Active";
+    public string StatusBadgeState => !IsActive || AvailableQuantity <= 0
+        ? "Neutral"
+        : IsExpired
+            ? "Error"
+            : "Success";
+}
+
+/// <summary>
 /// Reusable dashboard &amp; alerts KPI summary derived live from MySQL.
 /// </summary>
 public sealed record InventoryAlertSummary(

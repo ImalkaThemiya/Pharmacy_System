@@ -30,4 +30,35 @@ public interface IInventoryAlertSummaryService
     Task<IReadOnlyList<StockLevelAlertItem>> GetPriorityStockLevelAlertsAsync(
         int limit = 10,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Returns live operational inventory dashboard KPIs (active medicines, sellable/physical units,
+    /// active/sellable batch counts, expired/near-expiry batches, and low/out-of-stock medicines).
+    /// Enforces <c>Permission.ViewInventoryReports</c> when wired with <c>IAuthorizationService</c>.
+    /// </summary>
+    async Task<DashboardInventorySnapshot> GetDashboardInventorySnapshotAsync(
+        int expiringWithinDays = 30,
+        CancellationToken cancellationToken = default)
+    {
+        InventoryAlertSummary summary = await GetDashboardAlertSummaryAsync(expiringWithinDays, cancellationToken)
+            .ConfigureAwait(false);
+        return new DashboardInventorySnapshot(
+            TotalActiveMedicines: summary.TotalActiveMedicines,
+            TotalPhysicalUnits: summary.ExpiringSoonUnits + summary.ExpiredUnitsRemaining,
+            TotalSellableUnits: summary.ExpiringSoonUnits,
+            ActiveBatchCount: summary.ExpiringSoonBatchesCount + summary.ExpiredBatchesWithStockCount,
+            SellableBatchCount: summary.ExpiringSoonBatchesCount,
+            ExpiredBatchesWithStockCount: summary.ExpiredBatchesWithStockCount,
+            ExpiringSoonBatchesCount: summary.ExpiringSoonBatchesCount,
+            LowStockMedicinesCount: summary.LowStockMedicinesCount,
+            OutOfStockMedicinesCount: summary.OutOfStockMedicinesCount);
+    }
+
+    /// <summary>
+    /// Returns the most recently received medicine batches (read-only operational fields, no cost/profit).
+    /// </summary>
+    Task<IReadOnlyList<DashboardRecentBatchItem>> GetRecentlyReceivedBatchesAsync(
+        int limit = 5,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<DashboardRecentBatchItem>>(Array.Empty<DashboardRecentBatchItem>());
 }
