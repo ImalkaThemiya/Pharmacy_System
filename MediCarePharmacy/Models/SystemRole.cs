@@ -7,7 +7,8 @@ public enum SystemRole
 {
     Administrator = 1,
     Pharmacist = 2,
-    Cashier = 3
+    Cashier = 3,
+    InventoryManager = 4
 }
 
 /// <summary>
@@ -18,12 +19,14 @@ public static class SystemRoleNames
     public const string Administrator = "Administrator";
     public const string Pharmacist = "Pharmacist";
     public const string Cashier = "Cashier";
+    public const string InventoryManager = "Inventory Manager";
 
     public static string ToRoleName(SystemRole role) => role switch
     {
         SystemRole.Administrator => Administrator,
         SystemRole.Pharmacist => Pharmacist,
         SystemRole.Cashier => Cashier,
+        SystemRole.InventoryManager => InventoryManager,
         _ => throw new ArgumentOutOfRangeException(nameof(role), role, "Unsupported system role.")
     };
 
@@ -44,6 +47,12 @@ public static class SystemRoleNames
         if (string.Equals(roleName?.Trim(), Cashier, StringComparison.OrdinalIgnoreCase))
         {
             role = SystemRole.Cashier;
+            return true;
+        }
+
+        if (string.Equals(roleName?.Trim(), InventoryManager, StringComparison.OrdinalIgnoreCase))
+        {
+            role = SystemRole.InventoryManager;
             return true;
         }
 

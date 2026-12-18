@@ -114,7 +114,31 @@ internal static class Program
         int member4Failed = member4Results.Count(r => !r.Passed);
         Console.WriteLine($"Member 04 Summary: {member4Passed} passed, {member4Failed} failed, {member4Results.Count} total executed.");
 
-        return (member1Exit == 0 && failedCount == 0 && member3Failed == 0 && member4Failed == 0) ? 0 : 1;
+        List<(string Name, bool Passed, string Details)> invMgrResults = new();
+        void RecordInvMgr(string name, bool passed, string details)
+        {
+            invMgrResults.Add((name, passed, details));
+            Console.WriteLine($"  [{(passed ? "PASS" : "FAIL")}] {name}{(passed ? string.Empty : $" -> {details}")}");
+        }
+
+        Console.WriteLine("\n=== MediCarePharmacy Inventory Manager (4th Role) Automated Test Suite ===");
+        InventoryManagerRoleTests.RunUnitTestsAsync(RecordInvMgr).GetAwaiter().GetResult();
+
+        if (runIntegration)
+        {
+            Console.WriteLine("\n-- Inventory Manager Isolated MySQL Integration Tests (Database: medicare_pharmacy_test) --");
+            InventoryManagerRoleTests.RunIntegrationTestsAsync(RecordInvMgr).GetAwaiter().GetResult();
+        }
+        else
+        {
+            Console.WriteLine("\n-- Inventory Manager Isolated MySQL Integration Tests: SKIPPED (pass --integration to run against medicare_pharmacy_test) --");
+        }
+
+        int invMgrPassed = invMgrResults.Count(r => r.Passed);
+        int invMgrFailed = invMgrResults.Count(r => !r.Passed);
+        Console.WriteLine($"Inventory Manager Role Summary: {invMgrPassed} passed, {invMgrFailed} failed, {invMgrResults.Count} total executed.");
+
+        return (member1Exit == 0 && failedCount == 0 && member3Failed == 0 && member4Failed == 0 && invMgrFailed == 0) ? 0 : 1;
     }
 
     private static async Task<int> RunMember1TestsAsync()

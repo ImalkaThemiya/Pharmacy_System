@@ -115,7 +115,8 @@ internal static class PurchaseDashboardUnitTests
 
         ReportsViewModel reportsVm = new(
             InventoryViewModel.CreateDefaultReportsViewModel(),
-            new PurchaseReportsViewModel(new StubReportSvc(), pharmAuth, new CsvExportService(), new StubExportDialog()));
+            new PurchaseReportsViewModel(new StubReportSvc(), pharmAuth, new CsvExportService(), new StubExportDialog()),
+            authorizationService: pharmAuth);
 
         nav.Register(NavigationKey.Purchases, () => purchasesVm);
         nav.Register(NavigationKey.Reports, () => reportsVm);

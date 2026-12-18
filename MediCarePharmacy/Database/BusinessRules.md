@@ -16,25 +16,27 @@ This document captures the functional scope, assumptions, role permissions, inve
 
 ## 2. User Roles & Permissions Matrix (RBAC)
 
-Three fixed roles are supported initially: **Administrator**, **Pharmacist**, and **Cashier**. Permissions are enforced in both the ViewModel navigation/UI layer and the Service layer before executing any database operation.
+Four fixed system roles are supported: **Administrator**, **Pharmacist**, **Cashier**, and **Inventory Manager**. Permissions are enforced in both the ViewModel navigation/UI layer and the Service layer before executing any database operation.
 
-| Functional Area / Operation | Administrator | Pharmacist | Cashier |
-| :--- | :---: | :---: | :---: |
-| Login / Logout / Change Own Password | Allow | Allow | Allow |
-| Manage Users & Assign Roles (Create, Edit, Deactivate, Reset Password) | Allow | Deny | Deny |
-| Manage Medicine Categories (CRUD / Deactivate) | Allow | Allow | View Only |
-| Manage Medicines Catalog (CRUD / Deactivate) | Allow | Allow | View Only |
-| Manage Suppliers (CRUD / Deactivate) | Allow | Allow | Deny |
-| Record Supplier Purchases & Receive Batches | Allow | Allow | Deny |
-| View Inventory, FEFO Queue, Low-Stock & Expiry Alerts | Allow | Allow | View Sellable Stock |
-| Perform Manual Stock Adjustments (`ADJUSTMENT_IN` / `ADJUSTMENT_OUT`) | Allow | Allow (reason required) | Deny |
-| Perform Expired Stock Write-Off (`EXPIRED_WRITE_OFF`) | Allow | Allow | Deny |
-| Update Batch Selling Price (for future sales only) | Allow | Allow | Deny |
-| Manage Customers (Add / Edit / Search) | Allow | Allow | Allow |
-| Process POS Sales & Collect Payments | Allow | Allow | Allow |
-| Apply Standard Discounts (within configured cap) | Allow | Allow | Allow (capped) |
-| Void Completed Sale / Record Refund | Allow | Deny (Admin approval) | Deny |
-| View Sales & Payment Reports (All Cashiers / Profit / Valuation) | Allow | Inventory & Expiry Reports | Own-Shift Sales Summary |
+| Functional Area / Operation | Administrator | Pharmacist | Cashier | Inventory Manager |
+| :--- | :---: | :---: | :---: | :---: |
+| Login / Logout / Change Own Password | Allow | Allow | Allow | Allow |
+| Manage Users & Assign Roles (Create, Edit, Deactivate, Reset Password) | Allow | Deny | Deny | Deny |
+| Manage Application / System Settings | Allow | Deny | Deny | Deny |
+| Manage Medicine Categories (CRUD / Deactivate) | Allow | Allow | View Only | View Only (Deny Write) |
+| Manage Medicines Catalog (CRUD / Deactivate) | Allow | Allow | View Only | View Only (Lookup Only) |
+| Manage Suppliers (CRUD / Deactivate) | Allow | Allow | Deny | Allow |
+| Record Supplier Purchases & Receive Batches | Allow | Allow | Deny | Allow |
+| View Inventory, FEFO Queue, Low-Stock & Expiry Alerts | Allow | Allow | View Sellable Stock | Allow |
+| Perform Manual Stock Adjustments (`ADJUSTMENT_IN` / `ADJUSTMENT_OUT`) | Allow | Allow (reason required) | Deny | Allow (reason required) |
+| Perform Expired Stock Write-Off (`EXPIRED_WRITE_OFF`) | Allow | Allow | Deny | Allow |
+| Update Batch Selling Price (for future sales only) | Allow | Allow | Deny | Allow |
+| Manage Customers (Add / Edit / Search) | Allow | Allow | Allow | Deny |
+| Process POS Sales & Collect Payments | Allow | Allow | Allow | Deny |
+| Apply Standard Discounts (within configured cap) | Allow | Allow | Allow (capped) | Deny |
+| Void Completed Sale / Record Refund | Allow | Deny (Admin approval) | Deny | Deny |
+| View Inventory & Purchase Reports | Allow | Allow | Deny | Allow |
+| View Sales & Financial Reports (All Cashiers / COGS / Gross Profit) | Allow | Deny | Own-Shift Counter Only | Deny |
 
 ---
 

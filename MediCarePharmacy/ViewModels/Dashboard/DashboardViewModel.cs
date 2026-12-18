@@ -141,11 +141,13 @@ public sealed class DashboardViewModel : BaseViewModel
     public string DashboardScopeMessage =>
         CanViewFinancialSummary
             ? "Administrator overview: live pharmacy KPIs, inventory alerts, purchasing overview, and store-wide LKR sales summaries."
-            : CanViewInventoryAlertsSummary
-                ? "Pharmacist overview: medicine catalog, low-stock, and expiry alerts are active. Store-wide financial revenue totals are hidden for your role."
-                : CanViewSalesCounterSummary
-                    ? "Cashier overview: POS billing, customer lookup, and sellable catalog visibility are enabled. Financial profit/valuation and inventory adjustment alerts are restricted."
-                    : "Sign in with an authorized role to view operational summaries.";
+            : _authorizationService.IsInRole(SystemRole.InventoryManager)
+                ? "Inventory Manager overview: live inventory stock, low-stock and expiry alerts, supplier purchasing metrics, and inventory/purchase reports. Sales, customer, user, and financial profit data are restricted."
+                : CanViewInventoryAlertsSummary
+                    ? "Pharmacist overview: medicine catalog, low-stock, and expiry alerts are active. Store-wide financial revenue totals are hidden for your role."
+                    : CanViewSalesCounterSummary
+                        ? "Cashier overview: POS billing, customer lookup, and sellable catalog visibility are enabled. Financial profit/valuation and inventory adjustment alerts are restricted."
+                        : "Sign in with an authorized role to view operational summaries.";
 
     public async Task LoadInventorySummaryAsync()
     {

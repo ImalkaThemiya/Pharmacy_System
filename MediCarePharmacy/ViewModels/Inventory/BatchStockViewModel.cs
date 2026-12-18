@@ -116,11 +116,11 @@ public sealed class BatchStockViewModel : BaseViewModel
 
     public ObservableCollection<BatchStatusFilterOption> StatusFilters { get; }
 
-    public bool CanManageBatches => _authorizationProvider.CanManageMedicines;
+    public bool CanManageBatches => _authorizationProvider.CanManageInventory;
 
     public bool CanAdjustStock =>
         _authorizationProvider.IsAuthenticated
-        && _authorizationProvider.CanManageMedicines
+        && _authorizationProvider.CanAdjustStock
         && _authorizationProvider.CurrentUserId is > 0;
 
     public bool IsReadOnlyMode => !CanManageBatches;

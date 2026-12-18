@@ -99,11 +99,11 @@
                     <salesSubViews:SalesDashboardWidgetView DataContext="{Binding SalesDashboard}"
                                                             Visibility="{Binding DataContext.CanViewSalesDashboard, ElementName=DashboardRoot, Converter={StaticResource BoolToVis}}" />
 
-                    <!-- Fallback Notice when user has no sales permissions -->
+                    <!-- Role-Scoped Notice when user has no sales/financial permissions (e.g., Inventory Manager) -->
                     <Border Style="{StaticResource SurfacePanelStyle}"
                             Visibility="{Binding CanViewSalesDashboard, Converter={StaticResource BoolToVis}, ConverterParameter=Invert}">
-                        <components:EmptyStateView Title="Sales Dashboard Restricted"
-                                                   Description="Sign in with an authorized pharmacy role to view operational sales summaries." />
+                        <components:EmptyStateView Title="Sales &amp; Financial Summaries Restricted"
+                                                   Description="POS sales, customer transactions, and store-wide financial profit metrics are restricted for your role. Use Inventory, Suppliers, Purchases, and Reports for stock operations." />
                     </Border>
                 </StackPanel>
 

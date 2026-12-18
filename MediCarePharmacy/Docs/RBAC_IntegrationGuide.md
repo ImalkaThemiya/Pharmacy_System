@@ -11,56 +11,58 @@ Roles are resolved by **name** (`SystemRoleNames`) from the MySQL `roles` table�
 1. **`Administrator`** (`SystemRole.Administrator`) — Full system administration, user/role administration, settings, catalog, inventory, purchasing, POS sales, voids/refunds, and all reports.
 2. **`Pharmacist`** (`SystemRole.Pharmacist`) — Medicine catalog, categories, suppliers, purchases, batch receiving, stock adjustments, expiry write-offs, POS sales/customers/payments, and inventory/purchase reports.
 3. **`Cashier`** (`SystemRole.Cashier`) — Read-only sellable catalog/inventory lookup, POS sales/customers/payments, and own profile/password change.
+4. **`Inventory Manager`** (`SystemRole.InventoryManager`) — Read-only medicine lookup, full inventory/batch management, stock adjustments, expiry write-offs, low-stock monitoring, supplier management, purchase management, stock receiving, inventory/purchase reports, and own profile/password change. Strictly denied user administration, medicine master CRUD, category administration, POS sales, payments, customers, sale voiding, financial/gross profit reports, and system settings.
 
 ---
 
 ## 2. Permission Definitions (`Models/Permission.cs`)
 
-| Permission | Description | Administrator | Pharmacist | Cashier |
-| :--- | :--- | :---: | :---: | :---: |
-| `AccessDashboard` | Open Dashboard shell view | Allow | Allow | Allow |
-| `ViewMedicines` | View medicine catalog | Allow | Allow | Allow |
-| `ManageMedicines` | Create, edit, deactivate medicines | Allow | Allow | Deny |
-| `ManageCategories` | Create, edit, deactivate medicine categories | Allow | Allow | Deny |
-| `ViewInventory` | View sellable batch inventory | Allow | Allow | Allow |
-| `ManageInventory` | Edit batch metadata / selling prices | Allow | Allow | Deny |
-| `AdjustStock` | Perform manual `ADJUSTMENT_IN` / `ADJUSTMENT_OUT` | Allow | Allow | Deny |
-| `ManageExpiry` | Perform `EXPIRED_WRITE_OFF` and expiry actions | Allow | Allow | Deny |
-| `ManageSuppliers` | View, create, edit, deactivate suppliers | Allow | Allow | Deny |
-| `ManagePurchases` | View and record supplier purchases | Allow | Allow | Deny |
-| `ReceiveStock` | Receive purchased stock into `medicine_batches` | Allow | Allow | Deny |
-| `ProcessSales` | Process POS invoices and checkout | Allow | Allow | Allow |
-| `ManageCustomers` | Search, add, and edit customer records | Allow | Allow | Allow |
-| `ManagePayments` | Collect POS payments (`CASH`, `CARD`, etc.) | Allow | Allow | Allow |
-| `ViewInventoryReports` | Inventory valuation, low-stock & expiry reports | Allow | Allow | Deny |
-| `ViewPurchaseReports` | Supplier purchase summary & intake reports | Allow | Allow | Deny |
-| `ViewFinancialReports` | All-cashier sales, revenue, COGS & profit reports | Allow | Deny | Deny |
-| `ManageUsers` | User CRUD, role assignment, password reset | Allow | Deny | Deny |
-| `ManageOwnProfile` | View own profile & change own password | Allow | Allow | Allow |
-| `ManageApplicationSettings` | Application configuration & DB diagnostics | Allow | Deny | Deny |
+| Permission | Description | Administrator | Pharmacist | Cashier | Inventory Manager |
+| :--- | :--- | :---: | :---: | :---: | :---: |
+| `AccessDashboard` | Open Dashboard shell view | Allow | Allow | Allow | Allow |
+| `ViewMedicines` | View medicine catalog (read-only lookup) | Allow | Allow | Allow | Allow |
+| `ManageMedicines` | Create, edit, deactivate medicines | Allow | Allow | Deny | Deny |
+| `ManageCategories` | Create, edit, deactivate medicine categories | Allow | Allow | Deny | Deny |
+| `ViewInventory` | View sellable batch inventory | Allow | Allow | Allow | Allow |
+| `ManageInventory` | Edit batch metadata / selling prices | Allow | Allow | Deny | Allow |
+| `AdjustStock` | Perform manual `ADJUSTMENT_IN` / `ADJUSTMENT_OUT` | Allow | Allow | Deny | Allow |
+| `ManageExpiry` | Perform `EXPIRED_WRITE_OFF` and expiry actions | Allow | Allow | Deny | Allow |
+| `ManageSuppliers` | View, create, edit, deactivate suppliers | Allow | Allow | Deny | Allow |
+| `ManagePurchases` | View and record supplier purchases | Allow | Allow | Deny | Allow |
+| `ReceiveStock` | Receive purchased stock into `medicine_batches` | Allow | Allow | Deny | Allow |
+| `ProcessSales` | Process POS invoices and checkout | Allow | Allow | Allow | Deny |
+| `ManageCustomers` | Search, add, and edit customer records | Allow | Allow | Allow | Deny |
+| `ManagePayments` | Collect POS payments (`CASH`, `CARD`, etc.) | Allow | Allow | Allow | Deny |
+| `ViewInventoryReports` | Inventory valuation, low-stock & expiry reports | Allow | Allow | Deny | Allow |
+| `ViewPurchaseReports` | Supplier purchase summary & intake reports | Allow | Allow | Deny | Allow |
+| `ViewFinancialReports` | All-cashier sales, revenue, COGS & profit reports | Allow | Deny | Deny | Deny |
+| `ManageUsers` | User CRUD, role assignment, password reset | Allow | Deny | Deny | Deny |
+| `ManageOwnProfile` | View own profile & change own password | Allow | Allow | Allow | Allow |
+| `ManageApplicationSettings` | Application configuration & DB diagnostics | Allow | Deny | Deny | Deny |
 
 ### Clarified / Ambiguous Mapping Notes from `Database/BusinessRules.md`
-- **Dashboard & Financial Isolation (`AccessDashboard` vs `ViewFinancialReports`):** `BusinessRules.md` allows all roles into the application workspace, while restricting store-wide financial revenue/profit/valuation to `Administrator`. Therefore, all roles hold `AccessDashboard`, while `DashboardViewModel` hides store-wide sales/transaction panels unless `ViewFinancialReports` is granted, and hides low-stock/expiry alert panels unless `ViewInventoryReports` is granted.
-- **Purchase Reports (`ViewPurchaseReports`):** `BusinessRules.md` lists *Inventory & Expiry Reports* for Pharmacist and *All Reports* for Administrator. Because Pharmacist manages suppliers and purchases, `ViewPurchaseReports` is assigned to `Administrator` and `Pharmacist` (denied to `Cashier`).
-- **Void Completed Sale / Record Refund:** `BusinessRules.md` restricts voiding completed sales and refunding payments exclusively to `Administrator` (even though `ProcessSales` and `ManagePayments` are allowed for all three roles). Member 4 must enforce `RequirePermissionAsync(Permission.ViewFinancialReports)` or `IsInRole(SystemRole.Administrator)` (or add a dedicated `VoidSale` permission by team agreement) on void/refund operations.
-- **Own-Shift Sales Summary (Cashier):** `BusinessRules.md` permits Cashier to view an *Own-Shift Sales Summary* only. Because `NavigationKey.Reports` hosts cross-module Inventory, Purchase, and Financial reports, `Reports` is hidden from `Cashier` in the sidebar; Cashier's own-shift summary belongs inside the POS view or a dedicated Cashier-scoped summary panel that strictly filters by `SessionService.UserId`.
+- **Dashboard & Financial Isolation (`AccessDashboard` vs `ViewFinancialReports`):** `BusinessRules.md` allows all roles into the application workspace, while restricting store-wide financial revenue/profit/valuation to `Administrator`. Therefore, all roles hold `AccessDashboard`, while `DashboardViewModel` hides store-wide sales/transaction panels unless `ViewFinancialReports` is granted, hides sales counter panels unless `ProcessSales` is granted, and hides low-stock/expiry alert panels unless `ViewInventoryReports` is granted.
+- **Granular Inventory Adapter (`IInventoryAuthorizationProvider`):** Separate properties (`CanManageMedicines`, `CanManageCategories`, `CanManageInventory`, `CanAdjustStock`, `CanManageExpiry`, `CanReceiveStock`) ensure `Inventory Manager` can perform batch edits, stock adjustments, expiry write-offs, and purchase stock receiving without being granted medicine master CRUD or category administration.
+- **Purchase Reports (`ViewPurchaseReports`):** Assigned to `Administrator`, `Pharmacist`, and `Inventory Manager` (denied to `Cashier`).
+- **Void Completed Sale / Record Refund:** Restricted exclusively to `Administrator` (`IsInRole(SystemRole.Administrator)` + `Permission.ViewFinancialReports` + `Permission.ProcessSales`).
+- **Own-Shift Sales Summary (Cashier):** Strictly scoped by `SessionService.UserId` for roles with `Permission.ProcessSales` (`Cashier` / `Pharmacist`), hidden from `Inventory Manager`.
 
 ---
 
 ## 3. Navigation Destination Rules (`RolePermissionMatrix`)
 
-| `NavigationKey` | Required Permission(s) | Admin | Pharmacist | Cashier |
-| :--- | :--- | :---: | :---: | :---: |
-| `Dashboard` | `AccessDashboard` | Visible | Visible | Visible |
-| `Medicines` | `ViewMedicines` | Visible | Visible | Visible (read-only) |
-| `Inventory` | `ViewInventory` | Visible | Visible | Visible (read-only) |
-| `Suppliers` | `ManageSuppliers` | Visible | Visible | Hidden |
-| `Purchases` | `ManagePurchases` | Visible | Visible | Hidden |
-| `SalesPos` | `ProcessSales` | Visible | Visible | Visible |
-| `Customers` | `ManageCustomers` | Visible | Visible | Visible |
-| `Users` | `ManageUsers` | Visible | Hidden | Hidden |
-| `Reports` | Any of `ViewInventoryReports`, `ViewPurchaseReports`, `ViewFinancialReports` | Visible | Visible (Inv/Purch only) | Hidden |
-| `Settings` | `ManageApplicationSettings` | Visible | Hidden | Hidden |
+| `NavigationKey` | Required Permission(s) | Admin | Pharmacist | Cashier | Inventory Manager |
+| :--- | :--- | :---: | :---: | :---: | :---: |
+| `Dashboard` | `AccessDashboard` | Visible | Visible | Visible | Visible |
+| `Medicines` | `ViewMedicines` | Visible | Visible | Visible (read-only) | Visible (read-only lookup) |
+| `Inventory` | `ViewInventory` | Visible | Visible | Visible (read-only) | Visible (full management) |
+| `Suppliers` | `ManageSuppliers` | Visible | Visible | Hidden | Visible |
+| `Purchases` | `ManagePurchases` | Visible | Visible | Hidden | Visible |
+| `SalesPos` | `ProcessSales` | Visible | Visible | Visible | Hidden |
+| `Customers` | `ManageCustomers` | Visible | Visible | Visible | Hidden |
+| `Users` | `ManageUsers` | Visible | Hidden | Hidden | Hidden |
+| `Reports` | Any of `ViewInventoryReports`, `ViewPurchaseReports`, `ViewFinancialReports` | Visible (All 3) | Visible (Inv/Purch only) | Hidden | Visible (Inv/Purch only) |
+| `Settings` | `ManageApplicationSettings` | Visible | Hidden | Hidden | Hidden |
 
 Both `MainViewModel.NavigateCommand` and `NavigationService.NavigateTo` enforce `IAuthorizationService.CanAccessNavigation(key)` (deny-by-default). Calling `NavigationService.NavigateTo` for an unauthorized key throws `AuthorizationDeniedException`.
 

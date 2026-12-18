@@ -86,7 +86,7 @@ public sealed class CategoryManagementViewModel : BaseViewModel
 
     public ObservableCollection<ActiveStatusFilterOption> StatusFilters { get; }
 
-    public bool CanManageCategories => _authorizationProvider.CanManageMedicines;
+    public bool CanManageCategories => _authorizationProvider.CanManageCategories;
 
     public bool IsReadOnlyMode => !CanManageCategories;
 

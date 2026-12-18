@@ -14,9 +14,34 @@ public interface IInventoryAuthorizationProvider
     string? CurrentRoleName { get; }
 
     /// <summary>
-    /// True only when an authenticated user holds Administrator or Pharmacist permissions.
+    /// True only when an authenticated user holds <c>Permission.ManageMedicines</c> (Administrator or Pharmacist).
     /// </summary>
     bool CanManageMedicines { get; }
+
+    /// <summary>
+    /// True only when an authenticated user holds <c>Permission.ManageCategories</c> (Administrator or Pharmacist).
+    /// </summary>
+    bool CanManageCategories => CanManageMedicines;
+
+    /// <summary>
+    /// True when an authenticated user holds <c>Permission.ManageInventory</c> (Administrator, Pharmacist, or Inventory Manager).
+    /// </summary>
+    bool CanManageInventory => CanManageMedicines;
+
+    /// <summary>
+    /// True when an authenticated user holds <c>Permission.AdjustStock</c> (Administrator, Pharmacist, or Inventory Manager).
+    /// </summary>
+    bool CanAdjustStock => CanManageMedicines;
+
+    /// <summary>
+    /// True when an authenticated user holds <c>Permission.ManageExpiry</c> (Administrator, Pharmacist, or Inventory Manager).
+    /// </summary>
+    bool CanManageExpiry => CanManageMedicines;
+
+    /// <summary>
+    /// True when an authenticated user holds <c>Permission.ReceiveStock</c> (Administrator, Pharmacist, or Inventory Manager).
+    /// </summary>
+    bool CanReceiveStock => CanManageMedicines;
 
     /// <summary>
     /// Explains why restricted write operations are currently denied.
@@ -38,9 +63,19 @@ public sealed class DefaultDenyInventoryAuthorizationProvider : IInventoryAuthor
 
     public bool CanManageMedicines => false;
 
+    public bool CanManageCategories => false;
+
+    public bool CanManageInventory => false;
+
+    public bool CanAdjustStock => false;
+
+    public bool CanManageExpiry => false;
+
+    public bool CanReceiveStock => false;
+
     public string AccessDeniedMessage =>
-        "Write operations are disabled because no authenticated Administrator or Pharmacist session is available. " +
-        "Sign in once the authentication module (Member 1) is integrated.";
+        "Write operations are disabled because no authenticated authorized session is available. " +
+        "Sign in with an authorized pharmacy account.";
 }
 
 /// <summary>
@@ -67,8 +102,19 @@ public sealed class RoleBasedInventoryAuthorizationProvider : IInventoryAuthoriz
         (string.Equals(CurrentRoleName, "Administrator", StringComparison.OrdinalIgnoreCase) ||
          string.Equals(CurrentRoleName, "Pharmacist", StringComparison.OrdinalIgnoreCase));
 
+    public bool CanManageCategories => CanManageMedicines;
+
+    public bool CanManageInventory =>
+        CanManageMedicines ||
+        (IsAuthenticated && string.Equals(CurrentRoleName, "Inventory Manager", StringComparison.OrdinalIgnoreCase));
+
+    public bool CanAdjustStock => CanManageInventory;
+
+    public bool CanManageExpiry => CanManageInventory;
+
+    public bool CanReceiveStock => CanManageInventory;
+
     public string AccessDeniedMessage => !IsAuthenticated
         ? "This action requires an authenticated user session."
-        : $"Role '{CurrentRoleName ?? "Unknown"}' is not permitted to add, edit, or deactivate medicines. " +
-          "Only Administrator and Pharmacist roles are authorized.";
+        : $"Role '{CurrentRoleName ?? "Unknown"}' is not authorized to perform this operation.";
 }

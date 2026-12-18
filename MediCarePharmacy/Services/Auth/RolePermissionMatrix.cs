@@ -50,6 +50,23 @@ public static class RolePermissionMatrix
             Permission.ManageOwnProfile
         });
 
+    private static readonly IReadOnlySet<Permission> InventoryManagerPermissions =
+        new ReadOnlySet<Permission>(new HashSet<Permission>
+        {
+            Permission.AccessDashboard,
+            Permission.ViewMedicines,
+            Permission.ViewInventory,
+            Permission.ManageInventory,
+            Permission.AdjustStock,
+            Permission.ManageExpiry,
+            Permission.ManageSuppliers,
+            Permission.ManagePurchases,
+            Permission.ReceiveStock,
+            Permission.ViewInventoryReports,
+            Permission.ViewPurchaseReports,
+            Permission.ManageOwnProfile
+        });
+
     private static readonly IReadOnlyDictionary<NavigationKey, IReadOnlyList<Permission>> NavigationRequirements =
         new Dictionary<NavigationKey, IReadOnlyList<Permission>>
         {
@@ -86,6 +103,7 @@ public static class RolePermissionMatrix
         SystemRole.Administrator => AdministratorPermissions,
         SystemRole.Pharmacist => PharmacistPermissions,
         SystemRole.Cashier => CashierPermissions,
+        SystemRole.InventoryManager => InventoryManagerPermissions,
         _ => EmptyPermissions
     };
 

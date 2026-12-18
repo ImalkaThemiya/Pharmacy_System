@@ -117,7 +117,7 @@ public sealed class InventoryAlertsViewModel : BaseViewModel
 
     public bool CanDisposeStock =>
         _authorizationProvider.IsAuthenticated
-        && _authorizationProvider.CanManageMedicines
+        && _authorizationProvider.CanManageExpiry
         && _authorizationProvider.CurrentUserId is > 0;
 
     public bool IsReadOnlyMode => !CanDisposeStock;

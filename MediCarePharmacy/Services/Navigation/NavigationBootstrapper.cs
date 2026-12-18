@@ -146,7 +146,8 @@ public static class NavigationBootstrapper
                     SessionService.Shared,
                     csvExportService,
                     reportExportDialogService,
-                    SettingsService.Shared)));
+                    SettingsService.Shared),
+                authorizationService));
 
         // Member 1 — Authentication, User Management, Administration & Settings
         navigationService.Register(
@@ -165,9 +166,9 @@ public static class NavigationBootstrapper
             NavigationKey.Profile,
             () => new UserProfileViewModel(userProfileService, authorizationService, userDialogService, dialogService));
 
-        // Member 2 — Medicines, Categories, Inventory, Batches, Expiry & Alerts
-        navigationService.Register(NavigationKey.Medicines, () => new MedicinesViewModel());
-        navigationService.Register(NavigationKey.Inventory, () => new InventoryViewModel());
+        // Member 2 — Medicines, Categories, Inventory, Batches, Expiry & Alerts (wired to live RBAC adapter)
+        navigationService.Register(NavigationKey.Medicines, () => new MedicinesViewModel(purchasingInventoryAuth));
+        navigationService.Register(NavigationKey.Inventory, () => new InventoryViewModel(purchasingInventoryAuth));
 
         // Member 3 — Suppliers, Purchases, Stock Receiving & Purchase Reports
         navigationService.Register(

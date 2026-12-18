@@ -18,7 +18,12 @@ public sealed class MedicinesViewModel : BaseViewModel
     private string _activeSectionKey = "Catalog";
 
     public MedicinesViewModel()
-        : this(CreateDefaultSubViewModels())
+        : this(CreateDefaultSubViewModels(new DefaultDenyInventoryAuthorizationProvider()))
+    {
+    }
+
+    public MedicinesViewModel(IInventoryAuthorizationProvider authorizationProvider)
+        : this(CreateDefaultSubViewModels(authorizationProvider ?? throw new ArgumentNullException(nameof(authorizationProvider))))
     {
     }
 
@@ -87,10 +92,10 @@ public sealed class MedicinesViewModel : BaseViewModel
         }
     }
 
-    private static (MedicineCatalogViewModel Catalog, CategoryManagementViewModel Categories) CreateDefaultSubViewModels()
+    private static (MedicineCatalogViewModel Catalog, CategoryManagementViewModel Categories) CreateDefaultSubViewModels(
+        IInventoryAuthorizationProvider authorizationProvider)
     {
         DatabaseConnection databaseConnection = new();
-        IInventoryAuthorizationProvider authorizationProvider = new DefaultDenyInventoryAuthorizationProvider();
         IMedicineCategoryRepository categoryRepository = new MedicineCategoryRepository(databaseConnection);
         IMedicineRepository medicineRepository = new MedicineRepository(databaseConnection);
         IMedicineCategoryService categoryService = new MedicineCategoryService(categoryRepository, authorizationProvider);

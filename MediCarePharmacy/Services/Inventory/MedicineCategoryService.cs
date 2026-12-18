@@ -196,7 +196,7 @@ public sealed class MedicineCategoryService : IMedicineCategoryService
 
     private void EnsureAuthorized()
     {
-        if (!_authorizationProvider.CanManageMedicines)
+        if (!_authorizationProvider.CanManageCategories)
         {
             throw new UnauthorizedAccessException(_authorizationProvider.AccessDeniedMessage);
         }

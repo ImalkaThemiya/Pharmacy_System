@@ -23,12 +23,13 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!-- Cross-Module Reports Switcher (Preserves Member 3 & Member 4 Slots) -->
+        <!-- Cross-Module Reports Switcher (Permission-Scoped Tabs) -->
         <Border Grid.Row="0" Style="{StaticResource SurfacePanelStyle}" Padding="12" Margin="0,0,0,16">
             <WrapPanel Orientation="Horizontal">
                 <Button Content="Inventory Reports (Member 2)"
                         Command="{Binding SelectReportSectionCommand}"
-                        CommandParameter="Inventory">
+                        CommandParameter="Inventory"
+                        Visibility="{Binding CanViewInventoryReports, Converter={StaticResource BoolToVis}}">
                     <Button.Style>
                         <Style TargetType="Button" BasedOn="{StaticResource ReportModuleTabStyle}">
                             <Style.Triggers>
@@ -44,7 +45,8 @@
 
                 <Button Content="Purchase Reports (Member 3)"
                         Command="{Binding SelectReportSectionCommand}"
-                        CommandParameter="Purchasing">
+                        CommandParameter="Purchasing"
+                        Visibility="{Binding CanViewPurchaseReports, Converter={StaticResource BoolToVis}}">
                     <Button.Style>
                         <Style TargetType="Button" BasedOn="{StaticResource ReportModuleTabStyle}">
                             <Style.Triggers>
@@ -60,7 +62,8 @@
 
                 <Button Content="Sales &amp; Financial Reports (Member 4)"
                         Command="{Binding SelectReportSectionCommand}"
-                        CommandParameter="Financial">
+                        CommandParameter="Financial"
+                        Visibility="{Binding CanViewFinancialReports, Converter={StaticResource BoolToVis}}">
                     <Button.Style>
                         <Style TargetType="Button" BasedOn="{StaticResource ReportModuleTabStyle}">
                             <Style.Triggers>

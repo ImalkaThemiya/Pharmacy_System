@@ -100,7 +100,7 @@ public sealed class InventoryOverviewViewModel : BaseViewModel
 
     public bool CanAdjustStock =>
         _authorizationProvider.IsAuthenticated
-        && _authorizationProvider.CanManageMedicines
+        && _authorizationProvider.CanAdjustStock
         && _authorizationProvider.CurrentUserId is > 0;
 
     public bool IsReadOnlyMode => !CanAdjustStock;

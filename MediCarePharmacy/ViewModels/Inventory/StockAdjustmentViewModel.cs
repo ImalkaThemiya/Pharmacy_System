@@ -77,7 +77,7 @@ public sealed class StockAdjustmentViewModel : BaseViewModel
 
     public bool CanSubmit =>
         _authorizationProvider.IsAuthenticated
-        && _authorizationProvider.CanManageMedicines
+        && _authorizationProvider.CanAdjustStock
         && _authorizationProvider.CurrentUserId is > 0;
 
     public string BatchNumber => _batch.BatchNumber;

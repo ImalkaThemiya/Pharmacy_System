@@ -18,7 +18,12 @@ public sealed class InventoryViewModel : BaseViewModel
     private string _activeSectionKey = "Overview";
 
     public InventoryViewModel()
-        : this(CreateDefaultSubViewModels())
+        : this(CreateDefaultSubViewModels(new DefaultDenyInventoryAuthorizationProvider()))
+    {
+    }
+
+    public InventoryViewModel(IInventoryAuthorizationProvider authorizationProvider)
+        : this(CreateDefaultSubViewModels(authorizationProvider ?? throw new ArgumentNullException(nameof(authorizationProvider))))
     {
     }
 
@@ -150,10 +155,9 @@ public sealed class InventoryViewModel : BaseViewModel
     }
 
     private static (InventoryOverviewViewModel Overview, BatchStockViewModel Batches, InventoryAlertsViewModel Alerts, StockMovementsViewModel Movements, InventoryReportsViewModel Reports)
-        CreateDefaultSubViewModels()
+        CreateDefaultSubViewModels(IInventoryAuthorizationProvider authorizationProvider)
     {
         DatabaseConnection databaseConnection = new();
-        IInventoryAuthorizationProvider authorizationProvider = new DefaultDenyInventoryAuthorizationProvider();
         IMedicineCategoryRepository categoryRepository = new MedicineCategoryRepository(databaseConnection);
         IMedicineRepository medicineRepository = new MedicineRepository(databaseConnection);
         IMedicineBatchRepository batchRepository = new MedicineBatchRepository(databaseConnection);

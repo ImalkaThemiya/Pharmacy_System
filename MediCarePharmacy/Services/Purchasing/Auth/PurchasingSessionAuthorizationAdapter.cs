@@ -57,15 +57,23 @@ public sealed class PurchasingSessionAuthorizationAdapter : IInventoryAuthorizat
     public string? CurrentRoleName =>
         IsAuthenticated ? _sessionService.RoleName?.Trim() : null;
 
-    /// <summary>
-    /// Strictly maps to <see cref="Permission.ManageMedicines"/> without conflating it with
-    /// <see cref="Permission.ReceiveStock"/> or <see cref="Permission.ManagePurchases"/>.
-    /// Both approved purchasing roles (<see cref="SystemRole.Administrator"/> and
-    /// <see cref="SystemRole.Pharmacist"/>) hold <see cref="Permission.ManageMedicines"/> in
-    /// <see cref="RolePermissionMatrix"/>.
-    /// </summary>
     public bool CanManageMedicines =>
         IsAuthenticated && _authorizationService.HasPermission(Permission.ManageMedicines);
+
+    public bool CanManageCategories =>
+        IsAuthenticated && _authorizationService.HasPermission(Permission.ManageCategories);
+
+    public bool CanManageInventory =>
+        IsAuthenticated && _authorizationService.HasPermission(Permission.ManageInventory);
+
+    public bool CanAdjustStock =>
+        IsAuthenticated && _authorizationService.HasPermission(Permission.AdjustStock);
+
+    public bool CanManageExpiry =>
+        IsAuthenticated && _authorizationService.HasPermission(Permission.ManageExpiry);
+
+    public bool CanReceiveStock =>
+        IsAuthenticated && _authorizationService.HasPermission(Permission.ReceiveStock);
 
     public string AccessDeniedMessage
     {
@@ -76,10 +84,9 @@ public sealed class PurchasingSessionAuthorizationAdapter : IInventoryAuthorizat
                 return "This action requires an active authenticated user session.";
             }
 
-            if (!CanManageMedicines)
+            if (!CanManageMedicines && !CanManageInventory && !CanReceiveStock)
             {
-                return $"Role '{CurrentRoleName ?? "Unknown"}' is not authorized for inventory batch intake. " +
-                       "Only Administrator and Pharmacist roles are permitted.";
+                return $"Role '{CurrentRoleName ?? "Unknown"}' is not authorized for inventory or stock intake operations.";
             }
 
             return AuthorizationDeniedException.DefaultMessage;

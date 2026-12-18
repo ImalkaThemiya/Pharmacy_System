@@ -74,7 +74,7 @@ public sealed class UsersViewModel : BaseViewModel
         _userDialogService = userDialogService ?? throw new ArgumentNullException(nameof(userDialogService));
 
         PageTitle = "User Management";
-        PageSubtitle = "Manage staff accounts, role assignments (Administrator, Pharmacist, Cashier), and access status";
+        PageSubtitle = "Manage staff accounts, role assignments (Administrator, Pharmacist, Cashier, Inventory Manager), and access status";
 
         Users = new ObservableCollection<User>();
         RoleFilters = new ObservableCollection<RoleFilterOption>
