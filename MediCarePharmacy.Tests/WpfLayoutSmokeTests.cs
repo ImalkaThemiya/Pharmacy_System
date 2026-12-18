@@ -684,6 +684,62 @@ internal static class WpfLayoutSmokeTests
                 SessionService.Shared.ClearSession(SessionEndReason.UserLogout);
             }
         }, record);
+
+        RunCase("UI-09: Re-login from background thread after logout never throws cross-thread CollectionView NotSupportedException", () =>
+        {
+            User cashier = new()
+            {
+                UserId = 108, RoleId = 3, RoleName = SystemRoleNames.Cashier, IsRoleActive = true,
+                Username = "relogin_cashier", FullName = "Relogin Cashier", IsActive = true
+            };
+            User admin = new()
+            {
+                UserId = 109, RoleId = 1, RoleName = SystemRoleNames.Administrator, IsRoleActive = true,
+                Username = "relogin_admin", FullName = "Relogin Admin", IsActive = true
+            };
+
+            try
+            {
+                ((ISessionInitializer)SessionService.Shared).InitializeSession(cashier, DateTime.UtcNow);
+
+                // Create WPF-bound views (with live CollectionView listeners on ObservableCollections)
+                INavigationService nav = NavigationBootstrapper.CreateConfiguredNavigationService(AuthorizationService.Shared);
+                MainViewModel mainVm = new(nav, SessionService.Shared, AuthorizationService.Shared);
+                nav.NavigateTo(NavigationKey.SalesPos);
+                SalesPosView posView = new() { DataContext = nav.CurrentViewModel };
+                posView.Measure(new Size(740, 560));
+                posView.Arrange(new Rect(new Size(740, 560)));
+
+                // Logout & detach MainViewModel (simulating MainWindow close)
+                SessionService.Shared.ClearSession(SessionEndReason.UserLogout);
+                mainVm.Detach();
+
+                // Even if an extra live SalesPosView/FinancialReportsView were still bound, firing InitializeSession from a
+                // background Task.Run thread (exactly like AuthenticationService after ConfigureAwait(false)) must NEVER throw!
+                SalesPosViewModel stillAlivePosVm = new();
+                SalesPosView stillAlivePosView = new() { DataContext = stillAlivePosVm };
+                stillAlivePosView.Measure(new Size(740, 560));
+                stillAlivePosView.Arrange(new Rect(new Size(740, 560)));
+
+                FinancialReportsViewModel stillAliveFinVm = new();
+                MediCarePharmacy.Views.Sales.SubViews.FinancialReportsView stillAliveFinView = new() { DataContext = stillAliveFinVm };
+                stillAliveFinView.Measure(new Size(740, 560));
+                stillAliveFinView.Arrange(new Rect(new Size(740, 560)));
+
+                Task.Run(() => ((ISessionInitializer)SessionService.Shared).InitializeSession(admin, DateTime.UtcNow))
+                    .GetAwaiter().GetResult();
+
+                TestAssert.True(SessionService.Shared.HasValidSession() && SessionService.Shared.UserId == 109,
+                    "Background-thread session initialization must succeed cleanly without cross-thread WPF exceptions.");
+
+                stillAlivePosVm.Detach();
+                stillAliveFinVm.Detach();
+            }
+            finally
+            {
+                SessionService.Shared.ClearSession(SessionEndReason.UserLogout);
+            }
+        }, record);
     }
 
     private sealed class SmokeAccountRevalidator : IAccountStatusRevalidator

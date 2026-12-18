@@ -1,5 +1,7 @@
 using MediCarePharmacy.Services.Auth;
 using MediCarePharmacy.ViewModels;
+using MediCarePharmacy.ViewModels.Reports;
+using MediCarePharmacy.ViewModels.Sales;
 
 namespace MediCarePharmacy.Services.Navigation;
 
@@ -53,6 +55,7 @@ public sealed class NavigationService : INavigationService
             throw new AuthorizationDeniedException(AuthorizationDeniedException.DefaultMessage);
         }
 
+        DetachViewModelIfApplicable(CurrentViewModel);
         CurrentViewModel = factory();
         CurrentKey = key;
         CurrentViewModelChanged?.Invoke(this, EventArgs.Empty);
@@ -65,8 +68,21 @@ public sealed class NavigationService : INavigationService
             return;
         }
 
+        DetachViewModelIfApplicable(CurrentViewModel);
         CurrentViewModel = null;
         CurrentKey = null;
         CurrentViewModelChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private static void DetachViewModelIfApplicable(BaseViewModel? viewModel)
+    {
+        if (viewModel is SalesPosViewModel posViewModel)
+        {
+            posViewModel.Detach();
+        }
+        else if (viewModel is ReportsViewModel reportsViewModel)
+        {
+            reportsViewModel.FinancialReportsViewModel.Detach();
+        }
     }
 }

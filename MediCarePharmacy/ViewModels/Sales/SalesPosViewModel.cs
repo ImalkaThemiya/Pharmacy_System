@@ -1318,6 +1318,18 @@ public sealed class SalesPosViewModel : BaseViewModel, IUnsavedChangesAware
 
     private void OnSessionChanged(object? sender, EventArgs e)
     {
+        System.Windows.Threading.Dispatcher? dispatcher = System.Windows.Application.Current?.Dispatcher;
+        if (dispatcher is not null && !dispatcher.CheckAccess())
+        {
+            dispatcher.BeginInvoke(HandleSessionChangedOnUiThread);
+            return;
+        }
+
+        HandleSessionChangedOnUiThread();
+    }
+
+    private void HandleSessionChangedOnUiThread()
+    {
         uint? currentUserId = _sessionService.HasValidSession() ? _sessionService.UserId : null;
         if (!currentUserId.HasValue || currentUserId != _boundSessionUserId)
         {

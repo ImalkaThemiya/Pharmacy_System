@@ -898,6 +898,18 @@ public sealed class FinancialReportsViewModel : BaseViewModel
 
     private void OnSessionChanged(object? sender, EventArgs e)
     {
+        System.Windows.Threading.Dispatcher? dispatcher = System.Windows.Application.Current?.Dispatcher;
+        if (dispatcher is not null && !dispatcher.CheckAccess())
+        {
+            dispatcher.BeginInvoke(HandleSessionChangedOnUiThread);
+            return;
+        }
+
+        HandleSessionChangedOnUiThread();
+    }
+
+    private void HandleSessionChangedOnUiThread()
+    {
         if (!CanViewFinancialReports)
         {
             ClearReportData();

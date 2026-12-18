@@ -281,11 +281,23 @@ public sealed class MainViewModel : BaseViewModel
 
     private void OnSessionChanged(object? sender, EventArgs e)
     {
-        RefreshSessionAndPermissions();
+        DispatchRefreshSessionAndPermissions();
     }
 
     private void OnAuthorizationChanged(object? sender, EventArgs e)
     {
+        DispatchRefreshSessionAndPermissions();
+    }
+
+    private void DispatchRefreshSessionAndPermissions()
+    {
+        System.Windows.Threading.Dispatcher? dispatcher = System.Windows.Application.Current?.Dispatcher;
+        if (dispatcher is not null && !dispatcher.CheckAccess())
+        {
+            dispatcher.BeginInvoke(RefreshSessionAndPermissions);
+            return;
+        }
+
         RefreshSessionAndPermissions();
     }
 
