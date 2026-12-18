@@ -156,11 +156,11 @@ internal static class WpfLayoutSmokeTests
             ((ISessionInitializer)SessionService.Shared).InitializeSession(new User
             {
                 UserId = 101,
-                RoleId = 2,
-                RoleName = SystemRoleNames.Pharmacist,
+                RoleId = 4,
+                RoleName = SystemRoleNames.InventoryManager,
                 IsRoleActive = true,
-                Username = "ui_sup_pharmacist",
-                FullName = "UI Supplier Pharmacist",
+                Username = "ui_sup_invmgr",
+                FullName = "UI Supplier Inventory Manager",
                 IsActive = true
             }, DateTime.UtcNow);
 
@@ -233,11 +233,11 @@ internal static class WpfLayoutSmokeTests
             ((ISessionInitializer)SessionService.Shared).InitializeSession(new User
             {
                 UserId = 102,
-                RoleId = 2,
-                RoleName = SystemRoleNames.Pharmacist,
+                RoleId = 4,
+                RoleName = SystemRoleNames.InventoryManager,
                 IsRoleActive = true,
-                Username = "ui_pur_pharmacist",
-                FullName = "UI Purchase Pharmacist",
+                Username = "ui_pur_invmgr",
+                FullName = "UI Purchase Inventory Manager",
                 IsActive = true
             }, DateTime.UtcNow);
 
@@ -657,24 +657,26 @@ internal static class WpfLayoutSmokeTests
                 reportsView.Measure(new Size(740, 560));
                 reportsView.Arrange(new Rect(new Size(740, 560)));
 
-                // Verify DashboardView with Member 04 SalesDashboardWidgetView measures cleanly in Cashier (own-shift) & Admin modes
-                DashboardView cashierDashView = new() { DataContext = new DashboardViewModel(AuthorizationService.Shared) };
-                foreach (Size size in new[] { new Size(740, 560), new Size(1160, 760) })
+                // Verify DashboardView measures cleanly across ALL 4 role-specific layouts at 1024x680 & 1440x900 content widths
+                foreach ((uint uid, uint rid, string role) in new[]
                 {
-                    cashierDashView.Measure(size);
-                    cashierDashView.Arrange(new Rect(size));
-                }
-
-                ((ISessionInitializer)SessionService.Shared).InitializeSession(new User
+                    (105u, 3u, SystemRoleNames.Cashier),
+                    (106u, 1u, SystemRoleNames.Administrator),
+                    (107u, 2u, SystemRoleNames.Pharmacist),
+                    (108u, 4u, SystemRoleNames.InventoryManager)
+                })
                 {
-                    UserId = 106, RoleId = 1, RoleName = SystemRoleNames.Administrator, IsRoleActive = true,
-                    Username = "ui_fin_admin", FullName = "UI Financial Admin", IsActive = true
-                }, DateTime.UtcNow);
-                DashboardView adminDashView = new() { DataContext = new DashboardViewModel(AuthorizationService.Shared) };
-                foreach (Size size in new[] { new Size(740, 560), new Size(1160, 760) })
-                {
-                    adminDashView.Measure(size);
-                    adminDashView.Arrange(new Rect(size));
+                    ((ISessionInitializer)SessionService.Shared).InitializeSession(new User
+                    {
+                        UserId = uid, RoleId = rid, RoleName = role, IsRoleActive = true,
+                        Username = $"ui_dash_{rid}", FullName = $"UI {role}", IsActive = true
+                    }, DateTime.UtcNow);
+                    DashboardView roleDashView = new() { DataContext = new DashboardViewModel(AuthorizationService.Shared) };
+                    foreach (Size size in new[] { new Size(740, 560), new Size(1160, 760) })
+                    {
+                        roleDashView.Measure(size);
+                        roleDashView.Arrange(new Rect(size));
+                    }
                 }
 
                 reportsVm.FinancialReportsViewModel.Detach();

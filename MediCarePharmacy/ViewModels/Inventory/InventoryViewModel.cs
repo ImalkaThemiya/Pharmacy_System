@@ -2,6 +2,7 @@ using System.Windows.Input;
 using MediCarePharmacy.Data;
 using MediCarePharmacy.Helpers;
 using MediCarePharmacy.Repositories.Inventory;
+using MediCarePharmacy.Services.Auth;
 using MediCarePharmacy.Services.Common;
 using MediCarePharmacy.Services.Inventory;
 using MediCarePharmacy.Services.Inventory.Contracts;
@@ -18,7 +19,16 @@ public sealed class InventoryViewModel : BaseViewModel
     private string _activeSectionKey = "Overview";
 
     public InventoryViewModel()
-        : this(CreateDefaultSubViewModels())
+        : this(CreateDefaultSubViewModels(new DefaultDenyInventoryAuthorizationProvider()))
+    {
+    }
+
+    public InventoryViewModel(
+        IInventoryAuthorizationProvider authorizationProvider,
+        IAuthorizationService? authorizationService = null)
+        : this(CreateDefaultSubViewModels(
+            authorizationProvider ?? throw new ArgumentNullException(nameof(authorizationProvider)),
+            authorizationService))
     {
     }
 
@@ -126,7 +136,7 @@ public sealed class InventoryViewModel : BaseViewModel
         }
     }
 
-    public static InventoryReportsViewModel CreateDefaultReportsViewModel()
+    public static InventoryReportsViewModel CreateDefaultReportsViewModel(IAuthorizationService? authorizationService = null)
     {
         DatabaseConnection databaseConnection = new();
         IInventoryAuthorizationProvider authorizationProvider = new DefaultDenyInventoryAuthorizationProvider();
@@ -137,7 +147,7 @@ public sealed class InventoryViewModel : BaseViewModel
 
         IMedicineCategoryService categoryService = new MedicineCategoryService(categoryRepository, authorizationProvider);
         IMedicineService medicineService = new MedicineService(medicineRepository, categoryRepository, authorizationProvider);
-        IInventoryReportService reportService = new InventoryReportService(reportRepository, stockMovementRepository);
+        IInventoryReportService reportService = new InventoryReportService(reportRepository, stockMovementRepository, authorizationService);
         ICsvExportService csvExportService = new CsvExportService();
         IReportExportDialogService exportDialogService = new ReportExportDialogService();
 
@@ -150,10 +160,9 @@ public sealed class InventoryViewModel : BaseViewModel
     }
 
     private static (InventoryOverviewViewModel Overview, BatchStockViewModel Batches, InventoryAlertsViewModel Alerts, StockMovementsViewModel Movements, InventoryReportsViewModel Reports)
-        CreateDefaultSubViewModels()
+        CreateDefaultSubViewModels(IInventoryAuthorizationProvider authorizationProvider, IAuthorizationService? authorizationService = null)
     {
         DatabaseConnection databaseConnection = new();
-        IInventoryAuthorizationProvider authorizationProvider = new DefaultDenyInventoryAuthorizationProvider();
         IMedicineCategoryRepository categoryRepository = new MedicineCategoryRepository(databaseConnection);
         IMedicineRepository medicineRepository = new MedicineRepository(databaseConnection);
         IMedicineBatchRepository batchRepository = new MedicineBatchRepository(databaseConnection);
@@ -164,7 +173,7 @@ public sealed class InventoryViewModel : BaseViewModel
         IMedicineService medicineService = new MedicineService(medicineRepository, categoryRepository, authorizationProvider);
         IMedicineBatchService batchService = new MedicineBatchService(batchRepository, authorizationProvider);
         IInventoryStockService stockService = new InventoryStockService(databaseConnection, batchRepository, stockMovementRepository, authorizationProvider);
-        IInventoryReportService reportService = new InventoryReportService(reportRepository, stockMovementRepository);
+        IInventoryReportService reportService = new InventoryReportService(reportRepository, stockMovementRepository, authorizationService);
 
         IBatchDialogService batchDialogService = new BatchDialogService();
         IStockAdjustmentDialogService adjustmentDialogService = new StockAdjustmentDialogService();

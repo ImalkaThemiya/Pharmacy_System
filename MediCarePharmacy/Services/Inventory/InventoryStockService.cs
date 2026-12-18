@@ -137,7 +137,7 @@ public sealed class InventoryStockService : IInventoryStockService
         ArgumentNullException.ThrowIfNull(transaction);
         ArgumentNullException.ThrowIfNull(request);
 
-        uint operatorUserId = EnsureAuthenticatedStockOperator();
+        uint operatorUserId = EnsureAuthenticatedStockOperator(requireReceiveStock: true);
 
         if (request.MedicineId == 0 || request.SupplierId == 0)
         {
@@ -407,7 +407,7 @@ public sealed class InventoryStockService : IInventoryStockService
         ArgumentNullException.ThrowIfNull(request);
 
         // Strict fail-closed authorization with authenticated operator identity (no admin bypass).
-        uint operatorUserId = EnsureAuthenticatedStockOperator();
+        uint operatorUserId = EnsureAuthenticatedStockOperator(requireAdjustStock: true);
 
         if (request.BatchId == 0)
         {
@@ -539,7 +539,7 @@ public sealed class InventoryStockService : IInventoryStockService
         bool deactivateBatch = true,
         CancellationToken cancellationToken = default)
     {
-        uint operatorUserId = EnsureAuthenticatedStockOperator();
+        uint operatorUserId = EnsureAuthenticatedStockOperator(requireManageExpiry: true);
 
         if (batchId == 0)
         {
@@ -632,10 +632,21 @@ public sealed class InventoryStockService : IInventoryStockService
         }
     }
 
-    private uint EnsureAuthenticatedStockOperator()
+    private uint EnsureAuthenticatedStockOperator(
+        bool requireReceiveStock = false,
+        bool requireAdjustStock = false,
+        bool requireManageExpiry = false)
     {
+        bool hasRequiredPermission = requireReceiveStock
+            ? _authorizationProvider.CanReceiveStock
+            : requireAdjustStock
+                ? _authorizationProvider.CanAdjustStock
+                : requireManageExpiry
+                    ? (_authorizationProvider.CanManageExpiry && _authorizationProvider.CanAdjustStock)
+                    : _authorizationProvider.CanManageInventory;
+
         if (!_authorizationProvider.IsAuthenticated
-            || !_authorizationProvider.CanManageMedicines
+            || !hasRequiredPermission
             || !_authorizationProvider.CurrentUserId.HasValue
             || _authorizationProvider.CurrentUserId.Value == 0)
         {

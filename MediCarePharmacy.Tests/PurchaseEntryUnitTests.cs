@@ -222,7 +222,7 @@ internal static class PurchaseEntryUnitTests
 
     private static async Task TestViewModelLineManagementAsync()
     {
-        TestContext ctx = CreateAuthorizedContext(SystemRoleNames.Pharmacist);
+        TestContext ctx = CreateAuthorizedContext(SystemRoleNames.InventoryManager);
         PurchaseEntryViewModel vm = ctx.EntryVm;
         await vm.InitializeAsync();
 
@@ -342,7 +342,7 @@ internal static class PurchaseEntryUnitTests
 
     private static async Task TestUnsavedChangeProtectionAsync()
     {
-        TestContext ctx = CreateAuthorizedContext(SystemRoleNames.Pharmacist);
+        TestContext ctx = CreateAuthorizedContext(SystemRoleNames.InventoryManager);
         PurchasesViewModel purchasesVm = ctx.PurchasesVm;
 
         TestAssert.True(!purchasesVm.HasUnsavedChanges, "Overview starts clean.");
@@ -392,7 +392,7 @@ internal static class PurchaseEntryUnitTests
 
     private static async Task TestLookupErrorsAndStaleSearchAsync()
     {
-        TestContext ctx = CreateAuthorizedContext(SystemRoleNames.Pharmacist);
+        TestContext ctx = CreateAuthorizedContext(SystemRoleNames.InventoryManager);
         PurchaseEntryViewModel vm = ctx.EntryVm;
 
         // 1. Supplier lookup failure preserves draft and exposes retry
@@ -455,12 +455,19 @@ internal static class PurchaseEntryUnitTests
         await adminCtx.PurchasesVm.OpenNewPurchaseAsync();
         TestAssert.True(adminCtx.PurchasesVm.IsCreatingPurchase, "Admin can open purchase entry.");
 
-        // Pharmacist -> allowed
+        // Inventory Manager -> allowed
+        TestContext invMgrCtx = CreateAuthorizedContext(SystemRoleNames.InventoryManager);
+        TestAssert.True(invMgrCtx.PurchasesVm.CanManagePurchases && invMgrCtx.PurchasesVm.CanReceiveStock,
+            "Inventory Manager must have ManagePurchases & ReceiveStock.");
+        await invMgrCtx.PurchasesVm.OpenNewPurchaseAsync();
+        TestAssert.True(invMgrCtx.PurchasesVm.IsCreatingPurchase, "Inventory Manager can open purchase entry.");
+
+        // Pharmacist -> denied under revised 4-role matrix
         TestContext pharmCtx = CreateAuthorizedContext(SystemRoleNames.Pharmacist);
-        TestAssert.True(pharmCtx.PurchasesVm.CanManagePurchases && pharmCtx.PurchasesVm.CanReceiveStock,
-            "Pharmacist must have ManagePurchases & ReceiveStock.");
+        TestAssert.True(!pharmCtx.PurchasesVm.CanManagePurchases && !pharmCtx.PurchasesVm.CanReceiveStock && pharmCtx.PurchasesVm.IsAccessDenied,
+            "Pharmacist must be denied ManagePurchases & ReceiveStock.");
         await pharmCtx.PurchasesVm.OpenNewPurchaseAsync();
-        TestAssert.True(pharmCtx.PurchasesVm.IsCreatingPurchase, "Pharmacist can open purchase entry.");
+        TestAssert.True(!pharmCtx.PurchasesVm.IsCreatingPurchase, "Pharmacist cannot open purchase entry.");
 
         // Cashier -> denied
         TestContext cashierCtx = CreateAuthorizedContext(SystemRoleNames.Cashier);
@@ -479,10 +486,10 @@ internal static class PurchaseEntryUnitTests
         TestAssert.Equal(0, unauthCtx.EntryVm.AvailableSuppliers.Count, "Unauthenticated user must not load suppliers.");
 
         // Expired / invalidated session -> denied immediately
-        pharmCtx.Session.ExpireSession();
-        TestAssert.True(!pharmCtx.PurchasesVm.CanManagePurchases && !pharmCtx.EntryVm.CanManagePurchases,
+        invMgrCtx.Session.ExpireSession();
+        TestAssert.True(!invMgrCtx.PurchasesVm.CanManagePurchases && !invMgrCtx.EntryVm.CanManagePurchases,
             "Expired session must immediately revoke purchase permissions.");
-        TestAssert.True(!pharmCtx.EntryVm.TryBuildValidatedRequest(out _, out _),
+        TestAssert.True(!invMgrCtx.EntryVm.TryBuildValidatedRequest(out _, out _),
             "Expired session must not produce a validated purchase request.");
     }
 
@@ -494,7 +501,7 @@ internal static class PurchaseEntryUnitTests
             ((ISessionInitializer)session).InitializeSession(new User
             {
                 UserId = 10,
-                RoleId = roleName == SystemRoleNames.Administrator ? 1u : roleName == SystemRoleNames.Pharmacist ? 2u : 3u,
+                RoleId = roleName == SystemRoleNames.Administrator ? 1u : roleName == SystemRoleNames.Pharmacist ? 2u : roleName == SystemRoleNames.InventoryManager ? 4u : 3u,
                 RoleName = roleName,
                 IsRoleActive = true,
                 Username = $"test_{roleName.ToLowerInvariant()}",

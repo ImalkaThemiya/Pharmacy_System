@@ -190,8 +190,7 @@ public sealed class SalesHistoryViewModel : BaseViewModel
 
     public bool CanVoidSales =>
         CanProcessSales
-        && _authorizationService.IsInRole(SystemRole.Administrator)
-        && _authorizationService.HasPermission(Permission.ViewFinancialReports);
+        && _authorizationService.HasPermission(Permission.VoidSales);
 
     public string ScopeBannerText => CanViewAllSalesHistory
         ? "Store-wide sales history (Administrator scope). Voided invoices remain visible for audit and are excluded from completed revenue."

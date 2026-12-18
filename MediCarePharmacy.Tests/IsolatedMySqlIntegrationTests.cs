@@ -61,13 +61,14 @@ internal static class IsolatedMySqlIntegrationTests
 
             uint operatorUserId = await SeedIsolatedTestOperatorAsync(db);
             IInventoryAuthorizationProvider pharmAuth = new RoleBasedInventoryAuthorizationProvider(true, operatorUserId, "Pharmacist");
+            IInventoryAuthorizationProvider invMgrAuth = new RoleBasedInventoryAuthorizationProvider(true, operatorUserId, "Inventory Manager");
             IInventoryAuthorizationProvider cashierAuth = new RoleBasedInventoryAuthorizationProvider(true, operatorUserId, "Cashier");
             IInventoryAuthorizationProvider denyAuth = new DefaultDenyInventoryAuthorizationProvider();
 
             MedicineCategoryService catService = new(categoryRepo, pharmAuth);
             MedicineService medService = new(medicineRepo, categoryRepo, pharmAuth);
             MedicineBatchService batchService = new(batchRepo, pharmAuth);
-            InventoryStockService stockService = new(db, batchRepo, movementRepo, pharmAuth);
+            InventoryStockService stockService = new(db, batchRepo, movementRepo, invMgrAuth);
             InventoryReportService reportService = new(reportRepo, movementRepo);
 
             await RunCaseAsync("INT-01: Medicine CRUD, search, filters, duplicate prevention & soft deactivation", async () =>
@@ -157,8 +158,10 @@ internal static class IsolatedMySqlIntegrationTests
                 InventoryStockService denySvc = new(db, batchRepo, movementRepo, denyAuth);
                 InventoryStockService cashierSvc = new(db, batchRepo, movementRepo, cashierAuth);
 
+                InventoryStockService pharmStockSvc = new(db, batchRepo, movementRepo, pharmAuth);
                 await TestAssert.ThrowsAsync<UnauthorizedAccessException>(() => denySvc.AdjustStockAsync(new StockAdjustmentRequest(batch.BatchId, StockMovementType.AdjustmentOut, 5, operatorUserId, "Test")), "Unauth must be denied.");
                 await TestAssert.ThrowsAsync<UnauthorizedAccessException>(() => cashierSvc.AdjustStockAsync(new StockAdjustmentRequest(batch.BatchId, StockMovementType.AdjustmentOut, 5, operatorUserId, "Test")), "Cashier must be denied.");
+                await TestAssert.ThrowsAsync<UnauthorizedAccessException>(() => pharmStockSvc.AdjustStockAsync(new StockAdjustmentRequest(batch.BatchId, StockMovementType.AdjustmentOut, 5, operatorUserId, "Test")), "Pharmacist must be denied stock adjustments.");
                 await TestAssert.ThrowsAsync<InvalidOperationException>(() => stockService.AdjustStockAsync(new StockAdjustmentRequest(batch.BatchId, StockMovementType.AdjustmentOut, 0, operatorUserId, "Zero")), "Zero qty must fail.");
                 await TestAssert.ThrowsAsync<InvalidOperationException>(() => stockService.AdjustStockAsync(new StockAdjustmentRequest(batch.BatchId, StockMovementType.AdjustmentOut, 9999, operatorUserId, "Excess")), "Excessive deduction must fail.");
 
@@ -169,7 +172,7 @@ internal static class IsolatedMySqlIntegrationTests
                 TestAssert.Equal(300, (await batchRepo.GetByIdAsync(batch.BatchId))!.AvailableQuantity, "Expected 300 after +20.");
 
                 // Simulated DB failure during stock_movements insert -> full rollback!
-                InventoryStockService failingSvc = new(db, batchRepo, new FailingMovementRepo(), pharmAuth);
+                InventoryStockService failingSvc = new(db, batchRepo, new FailingMovementRepo(), invMgrAuth);
                 await TestAssert.ThrowsAsync<InvalidOperationException>(() => failingSvc.AdjustStockAsync(new StockAdjustmentRequest(batch.BatchId, StockMovementType.AdjustmentOut, 50, operatorUserId, "Rollback test")), "Failing repo must throw.");
                 TestAssert.Equal(300, (await batchRepo.GetByIdAsync(batch.BatchId))!.AvailableQuantity, "Transaction rollback failed; quantity changed.");
             }, record);

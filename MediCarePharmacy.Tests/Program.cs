@@ -114,7 +114,33 @@ internal static class Program
         int member4Failed = member4Results.Count(r => !r.Passed);
         Console.WriteLine($"Member 04 Summary: {member4Passed} passed, {member4Failed} failed, {member4Results.Count} total executed.");
 
-        return (member1Exit == 0 && failedCount == 0 && member3Failed == 0 && member4Failed == 0) ? 0 : 1;
+        List<(string Name, bool Passed, string Details)> invMgrResults = new();
+        void RecordInvMgr(string name, bool passed, string details)
+        {
+            invMgrResults.Add((name, passed, details));
+            Console.WriteLine($"  [{(passed ? "PASS" : "FAIL")}] {name}{(passed ? string.Empty : $" -> {details}")}");
+        }
+
+        Console.WriteLine("\n=== MediCarePharmacy Inventory Manager (4th Role) & Role Dashboards Automated Test Suite ===");
+        InventoryManagerRoleTests.RunUnitTestsAsync(RecordInvMgr).GetAwaiter().GetResult();
+        RoleDashboardTests.RunUnitTestsAsync(RecordInvMgr).GetAwaiter().GetResult();
+
+        if (runIntegration)
+        {
+            Console.WriteLine("\n-- 4-Role & Dashboard Isolated MySQL Integration Tests (Database: medicare_pharmacy_test) --");
+            InventoryManagerRoleTests.RunIntegrationTestsAsync(RecordInvMgr).GetAwaiter().GetResult();
+            RoleDashboardTests.RunIntegrationTestsAsync(RecordInvMgr).GetAwaiter().GetResult();
+        }
+        else
+        {
+            Console.WriteLine("\n-- Inventory Manager Isolated MySQL Integration Tests: SKIPPED (pass --integration to run against medicare_pharmacy_test) --");
+        }
+
+        int invMgrPassed = invMgrResults.Count(r => r.Passed);
+        int invMgrFailed = invMgrResults.Count(r => !r.Passed);
+        Console.WriteLine($"Inventory Manager Role Summary: {invMgrPassed} passed, {invMgrFailed} failed, {invMgrResults.Count} total executed.");
+
+        return (member1Exit == 0 && failedCount == 0 && member3Failed == 0 && member4Failed == 0 && invMgrFailed == 0) ? 0 : 1;
     }
 
     private static async Task<int> RunMember1TestsAsync()
@@ -694,27 +720,41 @@ internal static class Program
                 AuthorizationService auth = new(session, session, new FakeAccountStatusRevalidator());
                 ((ISessionInitializer)session).InitializeSession(CreateActiveUser(2, 2, SystemRoleNames.Pharmacist), DateTime.UtcNow);
 
+                AssertTrue(auth.HasPermission(Permission.AccessDashboard), "Pharmacist can access Dashboard.");
+                AssertTrue(auth.HasPermission(Permission.ViewMedicines), "Pharmacist can view medicines.");
                 AssertTrue(auth.HasPermission(Permission.ManageMedicines), "Pharmacist can manage medicines.");
-                AssertTrue(auth.HasPermission(Permission.AdjustStock), "Pharmacist can adjust stock.");
-                AssertTrue(auth.HasPermission(Permission.ManageExpiry), "Pharmacist can manage expiry.");
-                AssertTrue(auth.HasPermission(Permission.ManageSuppliers), "Pharmacist can manage suppliers.");
-                AssertTrue(auth.HasPermission(Permission.ManagePurchases), "Pharmacist can manage purchases.");
-                AssertTrue(auth.HasPermission(Permission.ReceiveStock), "Pharmacist can receive stock.");
+                AssertTrue(auth.HasPermission(Permission.ManageCategories), "Pharmacist can manage categories.");
+                AssertTrue(auth.HasPermission(Permission.ViewInventory), "Pharmacist can monitor inventory.");
+                AssertTrue(auth.HasPermission(Permission.ManageInventory), "Pharmacist can manage permissible batch metadata.");
+                AssertTrue(auth.HasPermission(Permission.ProcessSales), "Pharmacist can process sales.");
+                AssertTrue(auth.HasPermission(Permission.ManageCustomers), "Pharmacist can manage customers.");
+                AssertTrue(auth.HasPermission(Permission.ManagePayments), "Pharmacist can manage payments.");
                 AssertTrue(auth.HasPermission(Permission.ViewInventoryReports), "Pharmacist can view inventory reports.");
-                AssertTrue(auth.HasPermission(Permission.ViewPurchaseReports), "Pharmacist can view purchase reports.");
                 AssertTrue(auth.HasPermission(Permission.ManageOwnProfile), "Pharmacist can manage own profile.");
 
+                AssertTrue(!auth.HasPermission(Permission.AdjustStock), "Pharmacist must NOT perform stock adjustments.");
+                AssertTrue(!auth.HasPermission(Permission.ManageExpiry), "Pharmacist must NOT dispose expired stock.");
+                AssertTrue(!auth.HasPermission(Permission.ManageSuppliers), "Pharmacist must NOT manage suppliers.");
+                AssertTrue(!auth.HasPermission(Permission.ManagePurchases), "Pharmacist must NOT manage purchases.");
+                AssertTrue(!auth.HasPermission(Permission.ReceiveStock), "Pharmacist must NOT receive purchase stock.");
+                AssertTrue(!auth.HasPermission(Permission.ViewPurchaseReports), "Pharmacist must NOT view purchase reports.");
                 AssertTrue(!auth.HasPermission(Permission.ViewFinancialReports), "Pharmacist must NOT view financial reports.");
+                AssertTrue(!auth.HasPermission(Permission.VoidSales), "Pharmacist must NOT void sales.");
                 AssertTrue(!auth.HasPermission(Permission.ManageUsers), "Pharmacist must NOT manage users.");
                 AssertTrue(!auth.HasPermission(Permission.ManageApplicationSettings), "Pharmacist must NOT manage settings.");
 
-                AssertTrue(auth.CanAccessNavigation(NavigationKey.Reports), "Pharmacist can open Reports (for inventory/purchase tabs).");
+                AssertTrue(auth.CanAccessNavigation(NavigationKey.Inventory), "Pharmacist can monitor Inventory.");
+                AssertTrue(auth.CanAccessNavigation(NavigationKey.Reports), "Pharmacist can open Reports (Inventory tab only).");
+                AssertTrue(!auth.CanAccessNavigation(NavigationKey.Suppliers), "Pharmacist cannot access Suppliers.");
+                AssertTrue(!auth.CanAccessNavigation(NavigationKey.Purchases), "Pharmacist cannot access Purchases.");
                 AssertTrue(!auth.CanAccessNavigation(NavigationKey.Users), "Pharmacist cannot access Users.");
                 AssertTrue(!auth.CanAccessNavigation(NavigationKey.Settings), "Pharmacist cannot access Settings.");
 
                 DashboardViewModel dashboard = new(auth);
                 AssertTrue(!dashboard.CanViewFinancialSummary && dashboard.TodaysSalesDisplay == "Restricted",
                     "Pharmacist dashboard must hide/restrict financial sales summary.");
+                AssertTrue(!dashboard.CanViewPurchasingDashboard,
+                    "Pharmacist dashboard must hide purchasing overview.");
                 AssertTrue(dashboard.CanViewInventoryAlertsSummary && dashboard.CanViewMedicineCatalogSummary,
                     "Pharmacist dashboard should allow inventory and medicine summaries.");
                 return Task.CompletedTask;
@@ -726,21 +766,30 @@ internal static class Program
                 ((ISessionInitializer)session).InitializeSession(CreateActiveUser(3, 3, SystemRoleNames.Cashier), DateTime.UtcNow);
 
                 AssertTrue(auth.HasPermission(Permission.AccessDashboard), "Cashier can access Dashboard.");
-                AssertTrue(auth.HasPermission(Permission.ViewMedicines), "Cashier can view medicines.");
-                AssertTrue(auth.HasPermission(Permission.ViewInventory), "Cashier can view sellable inventory.");
+                AssertTrue(auth.HasPermission(Permission.ViewMedicines), "Cashier can view medicines for sales lookup.");
                 AssertTrue(auth.HasPermission(Permission.ProcessSales), "Cashier can process sales.");
                 AssertTrue(auth.HasPermission(Permission.ManageCustomers), "Cashier can manage customers.");
                 AssertTrue(auth.HasPermission(Permission.ManagePayments), "Cashier can manage payments.");
                 AssertTrue(auth.HasPermission(Permission.ManageOwnProfile), "Cashier can manage own profile.");
 
+                AssertTrue(!auth.HasPermission(Permission.ViewInventory), "Cashier must NOT access Inventory management.");
+                AssertTrue(!auth.HasPermission(Permission.ManageInventory), "Cashier must NOT manage inventory.");
                 AssertTrue(!auth.HasPermission(Permission.ManageMedicines), "Cashier must NOT manage medicines.");
+                AssertTrue(!auth.HasPermission(Permission.ManageCategories), "Cashier must NOT manage categories.");
                 AssertTrue(!auth.HasPermission(Permission.AdjustStock), "Cashier must NOT adjust stock.");
+                AssertTrue(!auth.HasPermission(Permission.ManageExpiry), "Cashier must NOT dispose expired stock.");
                 AssertTrue(!auth.HasPermission(Permission.ManageSuppliers), "Cashier must NOT manage suppliers.");
                 AssertTrue(!auth.HasPermission(Permission.ManagePurchases), "Cashier must NOT manage purchases.");
+                AssertTrue(!auth.HasPermission(Permission.ReceiveStock), "Cashier must NOT receive stock.");
                 AssertTrue(!auth.HasPermission(Permission.ViewInventoryReports), "Cashier must NOT view inventory reports.");
+                AssertTrue(!auth.HasPermission(Permission.ViewPurchaseReports), "Cashier must NOT view purchase reports.");
                 AssertTrue(!auth.HasPermission(Permission.ViewFinancialReports), "Cashier must NOT view financial reports.");
+                AssertTrue(!auth.HasPermission(Permission.VoidSales), "Cashier must NOT void sales.");
                 AssertTrue(!auth.HasPermission(Permission.ManageUsers), "Cashier must NOT manage users.");
+                AssertTrue(!auth.HasPermission(Permission.ManageApplicationSettings), "Cashier must NOT manage settings.");
 
+                AssertTrue(!auth.CanAccessNavigation(NavigationKey.Medicines), "Cashier sidebar hides Medicines admin page (lookup via POS).");
+                AssertTrue(!auth.CanAccessNavigation(NavigationKey.Inventory), "Cashier sidebar hides Inventory.");
                 AssertTrue(!auth.CanAccessNavigation(NavigationKey.Suppliers), "Cashier sidebar hides Suppliers.");
                 AssertTrue(!auth.CanAccessNavigation(NavigationKey.Purchases), "Cashier sidebar hides Purchases.");
                 AssertTrue(!auth.CanAccessNavigation(NavigationKey.Users), "Cashier sidebar hides Users.");
@@ -823,12 +872,16 @@ internal static class Program
                 AssertThrew<AuthorizationDeniedException>(() => nav.NavigateTo(NavigationKey.Users),
                     "Direct NavigateTo while unauthenticated must throw AuthorizationDeniedException.");
 
-                // Login as Cashier -> sidebar updates dynamically
+                // Login as Cashier -> sidebar updates dynamically (Dashboard, SalesPos, Customers)
                 ((ISessionInitializer)session).InitializeSession(CreateActiveUser(10, 3, SystemRoleNames.Cashier), DateTime.UtcNow);
-                AssertTrue(shell.NavigationItems.Count == 5, $"Cashier should see 5 nav items, got {shell.NavigationItems.Count}.");
+                AssertTrue(shell.NavigationItems.Count == 3, $"Cashier should see 3 nav items, got {shell.NavigationItems.Count}.");
                 AssertTrue(nav.CurrentKey == NavigationKey.Dashboard, "Shell should auto-navigate to Dashboard on login.");
 
-                // Attempt direct programmatic navigation to restricted Users destination
+                // Attempt direct programmatic navigation to restricted Medicines, Inventory & Users destinations
+                AssertThrew<AuthorizationDeniedException>(() => nav.NavigateTo(NavigationKey.Medicines),
+                    "Cashier direct NavigateTo(Medicines) must throw AuthorizationDeniedException.");
+                AssertThrew<AuthorizationDeniedException>(() => nav.NavigateTo(NavigationKey.Inventory),
+                    "Cashier direct NavigateTo(Inventory) must throw AuthorizationDeniedException.");
                 AssertThrew<AuthorizationDeniedException>(() => nav.NavigateTo(NavigationKey.Users),
                     "Cashier direct NavigateTo(Users) must throw AuthorizationDeniedException.");
                 AssertTrue(nav.CurrentKey == NavigationKey.Dashboard, "CurrentKey must remain Dashboard after denied attempt.");

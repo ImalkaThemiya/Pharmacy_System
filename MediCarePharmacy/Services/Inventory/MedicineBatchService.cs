@@ -245,7 +245,7 @@ public sealed class MedicineBatchService : IMedicineBatchService
 
     private void EnsureAuthorized()
     {
-        if (!_authorizationProvider.CanManageMedicines)
+        if (!_authorizationProvider.CanManageInventory)
         {
             throw new UnauthorizedAccessException(_authorizationProvider.AccessDeniedMessage);
         }

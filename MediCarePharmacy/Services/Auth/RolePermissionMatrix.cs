@@ -25,16 +25,10 @@ public static class RolePermissionMatrix
             Permission.ManageCategories,
             Permission.ViewInventory,
             Permission.ManageInventory,
-            Permission.AdjustStock,
-            Permission.ManageExpiry,
-            Permission.ManageSuppliers,
-            Permission.ManagePurchases,
-            Permission.ReceiveStock,
             Permission.ProcessSales,
             Permission.ManageCustomers,
             Permission.ManagePayments,
             Permission.ViewInventoryReports,
-            Permission.ViewPurchaseReports,
             Permission.ManageOwnProfile
         });
 
@@ -43,10 +37,26 @@ public static class RolePermissionMatrix
         {
             Permission.AccessDashboard,
             Permission.ViewMedicines,
-            Permission.ViewInventory,
             Permission.ProcessSales,
             Permission.ManageCustomers,
             Permission.ManagePayments,
+            Permission.ManageOwnProfile
+        });
+
+    private static readonly IReadOnlySet<Permission> InventoryManagerPermissions =
+        new ReadOnlySet<Permission>(new HashSet<Permission>
+        {
+            Permission.AccessDashboard,
+            Permission.ViewMedicines,
+            Permission.ViewInventory,
+            Permission.ManageInventory,
+            Permission.AdjustStock,
+            Permission.ManageExpiry,
+            Permission.ManageSuppliers,
+            Permission.ManagePurchases,
+            Permission.ReceiveStock,
+            Permission.ViewInventoryReports,
+            Permission.ViewPurchaseReports,
             Permission.ManageOwnProfile
         });
 
@@ -54,7 +64,7 @@ public static class RolePermissionMatrix
         new Dictionary<NavigationKey, IReadOnlyList<Permission>>
         {
             [NavigationKey.Dashboard] = [Permission.AccessDashboard],
-            [NavigationKey.Medicines] = [Permission.ViewMedicines],
+            [NavigationKey.Medicines] = [Permission.ManageMedicines, Permission.ManageCategories],
             [NavigationKey.Inventory] = [Permission.ViewInventory],
             [NavigationKey.Suppliers] = [Permission.ManageSuppliers],
             [NavigationKey.Purchases] = [Permission.ManagePurchases],
@@ -86,6 +96,7 @@ public static class RolePermissionMatrix
         SystemRole.Administrator => AdministratorPermissions,
         SystemRole.Pharmacist => PharmacistPermissions,
         SystemRole.Cashier => CashierPermissions,
+        SystemRole.InventoryManager => InventoryManagerPermissions,
         _ => EmptyPermissions
     };
 

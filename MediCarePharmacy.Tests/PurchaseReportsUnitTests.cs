@@ -40,7 +40,7 @@ internal static class PurchaseReportsUnitTests
 
         // Service enforces RECEIVED status even if caller attempts Pending/Cancelled, and rejects StartDate > EndDate
         StubReportRepository repo = new();
-        (SessionService session, AuthorizationService auth) = CreateAuth(SystemRoleNames.Pharmacist);
+        (SessionService session, AuthorizationService auth) = CreateAuth(SystemRoleNames.InventoryManager);
         PurchaseReportService service = new(repo, auth);
 
         await service.GetExpenditureSummaryAsync(new PurchaseReportFilter(StatusFilter: PurchaseStatus.Cancelled));
@@ -63,10 +63,16 @@ internal static class PurchaseReportsUnitTests
         PurchaseExpenditureSummary adminSum = await adminSvc.GetExpenditureSummaryAsync(new PurchaseReportFilter());
         TestAssert.True(adminSum is not null, "Administrator can view purchase reports.");
 
-        // Pharmacist allowed
-        (SessionService pharmSession, AuthorizationService pharmAuth) = CreateAuth(SystemRoleNames.Pharmacist);
+        // Inventory Manager allowed
+        (SessionService invSession, AuthorizationService invAuth) = CreateAuth(SystemRoleNames.InventoryManager);
+        PurchaseReportService invSvc = new(repo, invAuth);
+        TestAssert.True(await invSvc.GetSupplierPurchaseReportAsync(new PurchaseReportFilter()) is not null, "Inventory Manager can view purchase reports.");
+
+        // Pharmacist denied under revised 4-role matrix
+        (_, AuthorizationService pharmAuth) = CreateAuth(SystemRoleNames.Pharmacist);
         PurchaseReportService pharmSvc = new(repo, pharmAuth);
-        TestAssert.True(await pharmSvc.GetSupplierPurchaseReportAsync(new PurchaseReportFilter()) is not null, "Pharmacist can view purchase reports.");
+        await TestAssert.ThrowsAsync<AuthorizationDeniedException>(() => pharmSvc.GetExpenditureSummaryAsync(new PurchaseReportFilter()), "Pharmacist denied purchase summary.");
+        await TestAssert.ThrowsAsync<AuthorizationDeniedException>(() => pharmSvc.GetSupplierPurchaseReportAsync(new PurchaseReportFilter()), "Pharmacist denied supplier purchase report.");
 
         // Cashier denied across all report methods
         (_, AuthorizationService cashierAuth) = CreateAuth(SystemRoleNames.Cashier);
@@ -84,13 +90,13 @@ internal static class PurchaseReportsUnitTests
         await TestAssert.ThrowsAsync<AuthorizationDeniedException>(() => unauthSvc.GetExpenditureSummaryAsync(new PurchaseReportFilter()), "Unauthenticated denied.");
 
         // Expired session denied
-        pharmSession.ExpireSession();
-        await TestAssert.ThrowsAsync<AuthorizationDeniedException>(() => pharmSvc.GetExpenditureSummaryAsync(new PurchaseReportFilter()), "Expired session denied.");
+        invSession.ExpireSession();
+        await TestAssert.ThrowsAsync<AuthorizationDeniedException>(() => invSvc.GetExpenditureSummaryAsync(new PurchaseReportFilter()), "Expired session denied.");
     }
 
     private static async Task TestViewModelReportsAndChartsAsync()
     {
-        SessionService session = CreateSession(SystemRoleNames.Pharmacist);
+        SessionService session = CreateSession(SystemRoleNames.InventoryManager);
         AuthorizationService auth = new(session, session, new ValidRevalidator());
         FakePurchaseReportService reportSvc = new();
 
@@ -136,7 +142,7 @@ internal static class PurchaseReportsUnitTests
 
     private static async Task TestViewModelEmptyAndErrorStatesAsync()
     {
-        SessionService session = CreateSession(SystemRoleNames.Pharmacist);
+        SessionService session = CreateSession(SystemRoleNames.InventoryManager);
         AuthorizationService auth = new(session, session, new ValidRevalidator());
         FakePurchaseReportService reportSvc = new()
         {
@@ -185,7 +191,7 @@ internal static class PurchaseReportsUnitTests
         string tempPath = Path.Combine(Path.GetTempPath(), $"medicare_pur_report_{Guid.NewGuid():N}.csv");
         try
         {
-            SessionService session = CreateSession(SystemRoleNames.Pharmacist);
+            SessionService session = CreateSession(SystemRoleNames.InventoryManager);
             AuthorizationService auth = new(session, session, new ValidRevalidator());
             FakePurchaseReportService reportSvc = new()
             {
@@ -224,7 +230,7 @@ internal static class PurchaseReportsUnitTests
 
     private static async Task TestCsvCancelAndFileErrorsAsync()
     {
-        SessionService session = CreateSession(SystemRoleNames.Pharmacist);
+        SessionService session = CreateSession(SystemRoleNames.InventoryManager);
         AuthorizationService auth = new(session, session, new ValidRevalidator());
         FakePurchaseReportService reportSvc = new();
 
@@ -256,7 +262,7 @@ internal static class PurchaseReportsUnitTests
             user = new User
             {
                 UserId = 10,
-                RoleId = roleName == SystemRoleNames.Administrator ? 1u : roleName == SystemRoleNames.Pharmacist ? 2u : 3u,
+                RoleId = roleName == SystemRoleNames.Administrator ? 1u : roleName == SystemRoleNames.Pharmacist ? 2u : roleName == SystemRoleNames.InventoryManager ? 4u : 3u,
                 RoleName = roleName,
                 IsRoleActive = true,
                 Username = $"rep_{roleName.ToLowerInvariant()}",

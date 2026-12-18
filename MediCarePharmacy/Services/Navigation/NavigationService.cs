@@ -1,5 +1,6 @@
 using MediCarePharmacy.Services.Auth;
 using MediCarePharmacy.ViewModels;
+using MediCarePharmacy.ViewModels.Dashboard;
 using MediCarePharmacy.ViewModels.Reports;
 using MediCarePharmacy.ViewModels.Sales;
 
@@ -83,6 +84,10 @@ public sealed class NavigationService : INavigationService
         else if (viewModel is ReportsViewModel reportsViewModel)
         {
             reportsViewModel.FinancialReportsViewModel.Detach();
+        }
+        else if (viewModel is DashboardViewModel dashboardViewModel)
+        {
+            dashboardViewModel.Detach();
         }
     }
 }

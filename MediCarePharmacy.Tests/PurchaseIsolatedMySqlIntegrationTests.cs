@@ -60,17 +60,17 @@ internal static class PurchaseIsolatedMySqlIntegrationTests
         try
         {
             DatabaseConnection db = new(isolatedConfig);
-            uint operatorUserId = await SeedIsolatedOperatorAsync(db);
+            (uint operatorUserId, uint invRoleId) = await SeedIsolatedOperatorAsync(db);
 
             SessionService session = new();
             ((ISessionInitializer)session).InitializeSession(new User
             {
                 UserId = operatorUserId,
-                RoleId = 2,
-                RoleName = SystemRoleNames.Pharmacist,
+                RoleId = invRoleId,
+                RoleName = SystemRoleNames.InventoryManager,
                 IsRoleActive = true,
-                Username = "pur_int_pharm",
-                FullName = "Purchase Integration Pharmacist",
+                Username = "pur_int_invmgr",
+                FullName = "Purchase Integration Inventory Manager",
                 IsActive = true
             }, DateTime.UtcNow);
 
@@ -861,17 +861,20 @@ internal static class PurchaseIsolatedMySqlIntegrationTests
         await cmd.ExecuteNonQueryAsync();
     }
 
-    private static async Task<uint> SeedIsolatedOperatorAsync(DatabaseConnection db)
+    private static async Task<(uint UserId, uint RoleId)> SeedIsolatedOperatorAsync(DatabaseConnection db)
     {
         await using MySqlConnection conn = await db.OpenConnectionAsync();
+        await using MySqlCommand roleCmd = new("SELECT role_id FROM roles WHERE role_name = 'Inventory Manager' LIMIT 1;", conn);
+        uint roleId = Convert.ToUInt32(await roleCmd.ExecuteScalarAsync());
         string dummyHash = "TEST_ONLY_" + Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
         await using MySqlCommand cmd = new("""
             INSERT INTO users (role_id, username, password_hash, full_name, email, phone, is_active)
-            VALUES (2, 'pur_int_pharm', @hash, 'Purchase Integration Pharmacist', 'pur.int@example.local', '0770000001', 1);
+            VALUES (@roleId, 'pur_int_invmgr', @hash, 'Purchase Integration Inventory Manager', 'pur.int@example.local', '0770000001', 1);
             """, conn);
+        cmd.Parameters.AddWithValue("@roleId", roleId);
         cmd.Parameters.AddWithValue("@hash", dummyHash);
         await cmd.ExecuteNonQueryAsync();
-        return checked((uint)cmd.LastInsertedId);
+        return (checked((uint)cmd.LastInsertedId), roleId);
     }
 
     private static async Task ProvisionIsolatedDatabaseAsync(

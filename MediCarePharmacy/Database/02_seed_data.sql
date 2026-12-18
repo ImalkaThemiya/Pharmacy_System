@@ -21,9 +21,10 @@ USE medicare_pharmacy;
 -- 1. Roles
 -- ----------------------------------------------------------------------------
 INSERT IGNORE INTO roles (role_name, description, is_active) VALUES
-    ('Administrator', 'Full system administration including user/role management, master catalog, purchases, inventory adjustments, sales, and all reports.', 1),
-    ('Pharmacist',    'Manages medicine catalog, suppliers, purchases, batch inventory, expiry write-offs, stock adjustments, and inventory/expiry reports.', 1),
-    ('Cashier',       'Processes point-of-sale billing, customer lookups, payment collection, receipt generation, and own-shift sales summaries.', 1);
+    ('Administrator',     'Full system administration including user/role management, master catalog, purchases, inventory adjustments, sales, and all reports.', 1),
+    ('Pharmacist',        'Manages medicine catalog, suppliers, purchases, batch inventory, expiry write-offs, stock adjustments, and inventory/expiry reports.', 1),
+    ('Cashier',           'Processes point-of-sale billing, customer lookups, payment collection, receipt generation, and own-shift sales summaries.', 1),
+    ('Inventory Manager', 'Manages inventory, suppliers and purchases.', 1);
 
 -- ----------------------------------------------------------------------------
 -- 2. Medicine Categories

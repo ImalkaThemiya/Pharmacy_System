@@ -1,5 +1,7 @@
+using MediCarePharmacy.Models;
 using MediCarePharmacy.Models.Inventory;
 using MediCarePharmacy.Repositories.Inventory;
+using MediCarePharmacy.Services.Auth;
 using MediCarePharmacy.Services.Inventory.Contracts;
 using MySqlConnector;
 
@@ -8,23 +10,28 @@ namespace MediCarePharmacy.Services.Inventory;
 /// <summary>
 /// Read-only reporting, inventory overview, and alert summary service backed by
 /// <see cref="IInventoryReportRepository"/> and <see cref="IStockMovementRepository"/>.
-/// Implements <see cref="IInventoryAlertSummaryService"/> for shared Dashboard integration.
+/// Implements <see cref="IInventoryAlertSummaryService"/> for shared Dashboard integration
+/// with service-level RBAC enforcement when wired with <see cref="IAuthorizationService"/>.
 /// </summary>
 public sealed class InventoryReportService : IInventoryReportService, IInventoryAlertSummaryService
 {
     private readonly IInventoryReportRepository _reportRepository;
     private readonly IStockMovementRepository _stockMovementRepository;
+    private readonly IAuthorizationService? _authorizationService;
 
     public InventoryReportService(
         IInventoryReportRepository reportRepository,
-        IStockMovementRepository stockMovementRepository)
+        IStockMovementRepository stockMovementRepository,
+        IAuthorizationService? authorizationService = null)
     {
         _reportRepository = reportRepository ?? throw new ArgumentNullException(nameof(reportRepository));
         _stockMovementRepository = stockMovementRepository ?? throw new ArgumentNullException(nameof(stockMovementRepository));
+        _authorizationService = authorizationService;
     }
 
     public async Task<InventoryOverviewMetrics> GetInventoryOverviewMetricsAsync(CancellationToken cancellationToken = default)
     {
+        await RequireDashboardPermissionAsync(Permission.ViewInventory, cancellationToken).ConfigureAwait(false);
         try
         {
             return await _reportRepository.GetInventoryOverviewMetricsAsync(cancellationToken).ConfigureAwait(false);
@@ -41,6 +48,7 @@ public sealed class InventoryReportService : IInventoryReportService, IInventory
         InventoryStockStatusFilter statusFilter = InventoryStockStatusFilter.All,
         CancellationToken cancellationToken = default)
     {
+        await RequireDashboardPermissionAsync(Permission.ViewInventory, cancellationToken).ConfigureAwait(false);
         try
         {
             return await _reportRepository
@@ -58,6 +66,7 @@ public sealed class InventoryReportService : IInventoryReportService, IInventory
         string? searchTerm = null,
         CancellationToken cancellationToken = default)
     {
+        await RequireDashboardPermissionAsync(Permission.ViewInventoryReports, cancellationToken).ConfigureAwait(false);
         try
         {
             return await _reportRepository
@@ -115,11 +124,49 @@ public sealed class InventoryReportService : IInventoryReportService, IInventory
         }
     }
 
-    public Task<InventoryAlertSummary> GetDashboardAlertSummaryAsync(
+    public async Task<InventoryAlertSummary> GetDashboardAlertSummaryAsync(
         int expiringWithinDays = 30,
         CancellationToken cancellationToken = default)
     {
-        return GetAlertSummaryAsync(expiringWithinDays, cancellationToken);
+        await RequireDashboardPermissionAsync(Permission.ViewInventoryReports, cancellationToken).ConfigureAwait(false);
+        return await GetAlertSummaryAsync(expiringWithinDays, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<DashboardInventorySnapshot> GetDashboardInventorySnapshotAsync(
+        int expiringWithinDays = 30,
+        CancellationToken cancellationToken = default)
+    {
+        await RequireDashboardPermissionAsync(Permission.ViewInventoryReports, cancellationToken).ConfigureAwait(false);
+
+        try
+        {
+            return await _reportRepository
+                .GetDashboardInventorySnapshotAsync(expiringWithinDays, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (MySqlException ex)
+        {
+            throw InventoryExceptionHelper.TranslateMySqlException(ex, "inventory dashboard snapshot");
+        }
+    }
+
+    public async Task<IReadOnlyList<DashboardRecentBatchItem>> GetRecentlyReceivedBatchesAsync(
+        int limit = 5,
+        CancellationToken cancellationToken = default)
+    {
+        await RequireDashboardPermissionAsync(Permission.ViewInventory, cancellationToken).ConfigureAwait(false);
+        await RequireDashboardPermissionAsync(Permission.ReceiveStock, cancellationToken).ConfigureAwait(false);
+
+        try
+        {
+            return await _reportRepository
+                .GetRecentlyReceivedBatchesAsync(limit, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (MySqlException ex)
+        {
+            throw InventoryExceptionHelper.TranslateMySqlException(ex, "recently received batches");
+        }
     }
 
     public async Task<IReadOnlyList<BatchExpiryAlertItem>> GetExpiredBatchesAsync(
@@ -195,6 +242,8 @@ public sealed class InventoryReportService : IInventoryReportService, IInventory
         int limit = 10,
         CancellationToken cancellationToken = default)
     {
+        await RequireDashboardPermissionAsync(Permission.ViewInventoryReports, cancellationToken).ConfigureAwait(false);
+
         int clampedLimit = Math.Clamp(limit, 1, 100);
         IReadOnlyList<BatchExpiryAlertItem> expired = await GetExpiredBatchesAsync(
             searchTerm: null,
@@ -218,6 +267,8 @@ public sealed class InventoryReportService : IInventoryReportService, IInventory
         int limit = 10,
         CancellationToken cancellationToken = default)
     {
+        await RequireDashboardPermissionAsync(Permission.ViewInventoryReports, cancellationToken).ConfigureAwait(false);
+
         int clampedLimit = Math.Clamp(limit, 1, 100);
         IReadOnlyList<StockLevelAlertItem> outOfStock = await GetOutOfStockMedicinesAsync(
             searchTerm: null,
@@ -244,6 +295,7 @@ public sealed class InventoryReportService : IInventoryReportService, IInventory
         int limit = 500,
         CancellationToken cancellationToken = default)
     {
+        await RequireDashboardPermissionAsync(Permission.ViewInventory, cancellationToken).ConfigureAwait(false);
         try
         {
             return await _stockMovementRepository
@@ -258,6 +310,7 @@ public sealed class InventoryReportService : IInventoryReportService, IInventory
 
     public async Task<IReadOnlyList<StockReconciliationItem>> GetLedgerReconciliationAsync(CancellationToken cancellationToken = default)
     {
+        await RequireDashboardPermissionAsync(Permission.ViewInventoryReports, cancellationToken).ConfigureAwait(false);
         try
         {
             return await _stockMovementRepository.GetReconciliationAsync(cancellationToken).ConfigureAwait(false);
@@ -270,6 +323,7 @@ public sealed class InventoryReportService : IInventoryReportService, IInventory
 
     public async Task<IReadOnlyList<InventoryValuationItem>> GetInventoryValuationAsync(CancellationToken cancellationToken = default)
     {
+        await RequireDashboardPermissionAsync(Permission.ViewInventoryReports, cancellationToken).ConfigureAwait(false);
         try
         {
             return await _reportRepository.GetInventoryValuationByCategoryAsync(cancellationToken).ConfigureAwait(false);
@@ -278,5 +332,15 @@ public sealed class InventoryReportService : IInventoryReportService, IInventory
         {
             throw InventoryExceptionHelper.TranslateMySqlException(ex, "inventory valuation");
         }
+    }
+
+    private Task RequireDashboardPermissionAsync(Permission permission, CancellationToken cancellationToken)
+    {
+        if (_authorizationService is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        return _authorizationService.RequirePermissionAsync(permission, cancellationToken);
     }
 }

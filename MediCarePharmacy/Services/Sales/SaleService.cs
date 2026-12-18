@@ -379,21 +379,20 @@ public sealed class SaleService : ISaleService
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        // 1. Fresh Administrator-only authorization + live DB user/role revalidation
+        // 1. Fresh VoidSales authorization + live DB user/role revalidation
         uint adminUserId = await _authorizationService
-            .RequireAuthenticatedUserIdAsync(Permission.ViewFinancialReports, cancellationToken)
+            .RequireAuthenticatedUserIdAsync(Permission.VoidSales, cancellationToken)
             .ConfigureAwait(false);
 
         await _authorizationService
             .RequirePermissionAsync(Permission.ProcessSales, cancellationToken)
             .ConfigureAwait(false);
 
-        if (!_authorizationService.IsInRole(SystemRole.Administrator)
-            || !_sessionService.HasValidSession()
+        if (!_sessionService.HasValidSession()
             || _sessionService.UserId != adminUserId)
         {
             throw new AuthorizationDeniedException(
-                "Only an active Administrator account is authorized to void completed sales.");
+                "An active authorized session with sale-voiding permission is required to void completed sales.");
         }
 
         // 2. Validate mandatory void reason and explicit refund confirmation

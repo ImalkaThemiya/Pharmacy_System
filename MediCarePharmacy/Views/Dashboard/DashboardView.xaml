@@ -14,104 +14,403 @@
     <ScrollViewer VerticalScrollBarVisibility="Auto"
                   HorizontalScrollBarVisibility="Disabled">
         <StackPanel>
-            <!-- Role-Scoped Dashboard Notice -->
+            <!-- Role-Scoped Dashboard Notice + Global Refresh -->
             <Border Style="{StaticResource InfoBannerStyle}" Margin="0,0,0,16">
                 <DockPanel LastChildFill="True">
-                    <components:StatusBadge DockPanel.Dock="Right"
-                                            Text="Role Scoped"
-                                            Status="Success"
-                                            Margin="12,0,0,0" />
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                        <components:StatusBadge Text="Role Scoped"
+                                                Status="Success"
+                                                VerticalAlignment="Center"
+                                                Margin="0,0,8,0" />
+                        <Button Content="Refresh"
+                                Command="{Binding RefreshAllCommand}"
+                                Style="{StaticResource SecondaryButtonStyle}"
+                                MinHeight="28"
+                                Padding="10,4"
+                                FontSize="12"
+                                VerticalAlignment="Center" />
+                    </StackPanel>
                     <TextBlock Style="{StaticResource BodyTextStyle}"
                                Foreground="{StaticResource PrimaryTextBrush}"
                                VerticalAlignment="Center"
+                               TextWrapping="Wrap"
                                Text="{Binding DashboardScopeMessage}" />
                 </DockPanel>
             </Border>
 
-            <!-- KPI Summary Row -->
-            <UniformGrid Columns="4" Margin="0,0,0,16">
-                <!-- Today's Sales (Financial Reports permission required — live Member 4 data) -->
-                <Border Style="{StaticResource SurfacePanelStyle}"
-                        Margin="0,0,8,0"
-                        Visibility="{Binding CanViewFinancialSummary, Converter={StaticResource BoolToVis}}">
+            <!-- ====================================================================== -->
+            <!-- 1. ADMINISTRATOR KPI ROW (Today's Sales, Medicines, Users, Low-Stock, Expiring) -->
+            <!-- ====================================================================== -->
+            <UniformGrid Columns="5"
+                         Margin="0,0,0,16"
+                         Visibility="{Binding IsAdminDashboard, Converter={StaticResource BoolToVis}}">
+                <Border Style="{StaticResource SurfacePanelStyle}" Padding="14,12" Margin="0,0,6,0">
                     <StackPanel>
                         <TextBlock Text="Today's Sales" Style="{StaticResource MetricLabelTextStyle}" />
                         <TextBlock Text="{Binding TodaysSalesDisplay}"
                                    ToolTip="{Binding TodaysSalesDisplay}"
                                    Style="{StaticResource MetricValueTextStyle}"
+                                   FontSize="17"
                                    Foreground="{StaticResource PrimaryTealBrush}"
                                    TextTrimming="CharacterEllipsis"
-                                   Margin="0,8,0,6" />
-                        <TextBlock Text="{Binding TodaysSalesSubtitle}" Style="{StaticResource SecondaryTextStyle}" FontSize="11.5" TextTrimming="CharacterEllipsis" />
+                                   Margin="0,6,0,4" />
+                        <TextBlock Text="{Binding TodaysSalesSubtitle}" Style="{StaticResource SecondaryTextStyle}" FontSize="11" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                 </Border>
 
-                <!-- Total Medicines (live Member 2 data) -->
-                <Border Style="{StaticResource SurfacePanelStyle}"
-                        Margin="4,0,4,0"
-                        Visibility="{Binding CanViewMedicineCatalogSummary, Converter={StaticResource BoolToVis}}">
+                <Border Style="{StaticResource SurfacePanelStyle}" Padding="14,12" Margin="3,0,3,0">
                     <StackPanel>
                         <TextBlock Text="Total Medicines" Style="{StaticResource MetricLabelTextStyle}" />
-                        <TextBlock Text="{Binding TotalMedicinesDisplay}" Style="{StaticResource MetricValueTextStyle}" Margin="0,8,0,6" />
-                        <TextBlock Text="{Binding TotalMedicinesSubtitle}" Style="{StaticResource SecondaryTextStyle}" FontSize="11.5" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{Binding TotalMedicinesDisplay}" Style="{StaticResource MetricValueTextStyle}" FontSize="20" Margin="0,6,0,4" />
+                        <TextBlock Text="{Binding TotalMedicinesSubtitle}" Style="{StaticResource SecondaryTextStyle}" FontSize="11" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                 </Border>
 
-                <!-- Low-Stock Items (Inventory Reports permission required — live Member 2 data) -->
-                <Border Style="{StaticResource SurfacePanelStyle}"
-                        Margin="4,0,4,0"
-                        Visibility="{Binding CanViewInventoryAlertsSummary, Converter={StaticResource BoolToVis}}">
+                <Border Style="{StaticResource SurfacePanelStyle}" Padding="14,12" Margin="3,0,3,0">
+                    <StackPanel>
+                        <DockPanel>
+                            <TextBlock Text="Total Users" Style="{StaticResource MetricLabelTextStyle}" VerticalAlignment="Center" />
+                            <Button DockPanel.Dock="Right"
+                                    Content="Manage"
+                                    Command="{Binding OpenUsersCommand}"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    MinHeight="22"
+                                    Padding="7,1"
+                                    FontSize="10.5"
+                                    Visibility="{Binding CanViewUserSummary, Converter={StaticResource BoolToVis}}" />
+                        </DockPanel>
+                        <TextBlock Text="{Binding TotalUsersDisplay}" Style="{StaticResource MetricValueTextStyle}" FontSize="20" Margin="0,6,0,4" />
+                        <TextBlock Text="{Binding TotalUsersSubtitle}" Style="{StaticResource SecondaryTextStyle}" FontSize="11" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource SurfacePanelStyle}" Padding="14,12" Margin="3,0,3,0">
                     <StackPanel>
                         <DockPanel>
                             <TextBlock Text="Low-Stock Items" Style="{StaticResource MetricLabelTextStyle}" VerticalAlignment="Center" />
                             <components:StatusBadge DockPanel.Dock="Right" Text="Alert" Status="Warning" />
                         </DockPanel>
-                        <TextBlock Text="{Binding LowStockItemsDisplay}" Style="{StaticResource MetricValueTextStyle}" Margin="0,8,0,6" />
-                        <TextBlock Text="{Binding LowStockItemsSubtitle}" Style="{StaticResource SecondaryTextStyle}" FontSize="11.5" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{Binding LowStockItemsDisplay}" Style="{StaticResource MetricValueTextStyle}" FontSize="20" Margin="0,6,0,4" />
+                        <TextBlock Text="{Binding LowStockItemsSubtitle}" Style="{StaticResource SecondaryTextStyle}" FontSize="11" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                 </Border>
 
-                <!-- Expiring Medicines (Inventory Reports permission required — live Member 2 data) -->
-                <Border Style="{StaticResource SurfacePanelStyle}"
-                        Margin="8,0,0,0"
-                        Visibility="{Binding CanViewInventoryAlertsSummary, Converter={StaticResource BoolToVis}}">
+                <Border Style="{StaticResource SurfacePanelStyle}" Padding="14,12" Margin="6,0,0,0">
                     <StackPanel>
                         <DockPanel>
-                            <TextBlock Text="Expiring Medicines" Style="{StaticResource MetricLabelTextStyle}" VerticalAlignment="Center" />
+                            <TextBlock Text="Expiring Batches" Style="{StaticResource MetricLabelTextStyle}" VerticalAlignment="Center" />
                             <components:StatusBadge DockPanel.Dock="Right" Text="30d" Status="Error" />
                         </DockPanel>
-                        <TextBlock Text="{Binding ExpiringMedicinesDisplay}" Style="{StaticResource MetricValueTextStyle}" Margin="0,8,0,6" />
-                        <TextBlock Text="{Binding ExpiringMedicinesSubtitle}" Style="{StaticResource SecondaryTextStyle}" FontSize="11.5" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{Binding ExpiringMedicinesDisplay}" Style="{StaticResource MetricValueTextStyle}" FontSize="20" Margin="0,6,0,4" />
+                        <TextBlock Text="{Binding ExpiringMedicinesSubtitle}" Style="{StaticResource SecondaryTextStyle}" FontSize="11" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                 </Border>
             </UniformGrid>
 
-            <!-- Main Dashboard Two-Column Area -->
-            <Grid>
+            <!-- ====================================================================== -->
+            <!-- 2. PHARMACIST KPI GRID + MEDICINE MANAGEMENT QUICK ACTIONS             -->
+            <!-- ====================================================================== -->
+            <StackPanel Visibility="{Binding IsPharmacistDashboard, Converter={StaticResource BoolToVis}}"
+                        Margin="0,0,0,16">
+                <!-- Pharmacist Quick Actions Bar -->
+                <Border Style="{StaticResource SurfacePanelStyle}" Padding="14,12" Margin="0,0,0,12">
+                    <DockPanel LastChildFill="True">
+                        <WrapPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                            <Button Content="Manage Medicines"
+                                    Command="{Binding OpenMedicinesCommand}"
+                                    Style="{StaticResource PrimaryButtonStyle}"
+                                    MinHeight="30"
+                                    Padding="11,4"
+                                    FontSize="12"
+                                    Margin="0,0,6,2" />
+                            <Button Content="Manage Categories"
+                                    Command="{Binding OpenCategoriesCommand}"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    MinHeight="30"
+                                    Padding="10,4"
+                                    FontSize="12"
+                                    Margin="0,0,6,2" />
+                            <Button Content="Monitor Inventory"
+                                    Command="{Binding OpenInventoryCommand}"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    MinHeight="30"
+                                    Padding="10,4"
+                                    FontSize="12"
+                                    Margin="0,0,6,2" />
+                            <Button Content="Inventory Reports"
+                                    Command="{Binding OpenInventoryReportsCommand}"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    MinHeight="30"
+                                    Padding="10,4"
+                                    FontSize="12"
+                                    Margin="0,0,0,2" />
+                        </WrapPanel>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="Medicine Catalog &amp; Inventory Monitoring" Style="{StaticResource SectionHeadingTextStyle}" />
+                            <TextBlock Text="Live active medicines, sellable stock, expiry tracking, and low-stock alerts."
+                                       Style="{StaticResource SecondaryTextStyle}"
+                                       FontSize="11.5"
+                                       Margin="0,2,0,0" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+
+                <!-- 6 Pharmacist Operational KPI Cards (2 rows x 3 columns) -->
+                <UniformGrid Columns="3" Margin="0,0,0,10">
+                    <Border Style="{StaticResource SurfacePanelStyle}" Padding="14,12" Margin="0,0,6,0">
+                        <StackPanel>
+                            <TextBlock Text="Total Active Medicines" Style="{StaticResource MetricLabelTextStyle}" />
+                            <TextBlock Text="{Binding TotalMedicinesDisplay}" Style="{StaticResource MetricValueTextStyle}" Margin="0,6,0,4" />
+                            <TextBlock Text="{Binding TotalMedicinesSubtitle}" Style="{StaticResource SecondaryTextStyle}" FontSize="11.5" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource SurfacePanelStyle}" Padding="14,12" Margin="3,0,3,0">
+                        <StackPanel>
+                            <DockPanel>
+                                <TextBlock Text="Sellable Stock" Style="{StaticResource MetricLabelTextStyle}" VerticalAlignment="Center" />
+                                <components:StatusBadge DockPanel.Dock="Right" Text="FEFO" Status="Success" />
+                            </DockPanel>
+                            <TextBlock Text="{Binding SellableStockDisplay}"
+                                       Style="{StaticResource MetricValueTextStyle}"
+                                       Foreground="{StaticResource PrimaryTealBrush}"
+                                       Margin="0,6,0,4" />
+                            <TextBlock Text="{Binding SellableStockSubtitle}" Style="{StaticResource SecondaryTextStyle}" FontSize="11.5" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource SurfacePanelStyle}" Padding="14,12" Margin="6,0,0,0">
+                        <StackPanel>
+                            <DockPanel>
+                                <TextBlock Text="Expired Medicine Batches" Style="{StaticResource MetricLabelTextStyle}" VerticalAlignment="Center" />
+                                <components:StatusBadge DockPanel.Dock="Right" Text="Blocked" Status="Error" />
+                            </DockPanel>
+                            <TextBlock Text="{Binding ExpiredBatchesDisplay}"
+                                       Style="{StaticResource MetricValueTextStyle}"
+                                       Foreground="{StaticResource ErrorTextBrush}"
+                                       Margin="0,6,0,4" />
+                            <TextBlock Text="Expired batches with stock remaining" Style="{StaticResource SecondaryTextStyle}" FontSize="11.5" />
+                        </StackPanel>
+                    </Border>
+                </UniformGrid>
+
+                <UniformGrid Columns="3">
+                    <Border Style="{StaticResource SurfacePanelStyle}" Padding="14,12" Margin="0,0,6,0">
+                        <StackPanel>
+                            <DockPanel>
+                                <TextBlock Text="Near-Expiry Batches (30d)" Style="{StaticResource MetricLabelTextStyle}" VerticalAlignment="Center" />
+                                <components:StatusBadge DockPanel.Dock="Right" Text="30d" Status="Warning" />
+                            </DockPanel>
+                            <TextBlock Text="{Binding NearExpiryBatchesDisplay}" Style="{StaticResource MetricValueTextStyle}" Margin="0,6,0,4" />
+                            <TextBlock Text="Sellable batches expiring within 30 days" Style="{StaticResource SecondaryTextStyle}" FontSize="11.5" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource SurfacePanelStyle}" Padding="14,12" Margin="3,0,3,0">
+                        <StackPanel>
+                            <DockPanel>
+                                <TextBlock Text="Low-Stock Medicines" Style="{StaticResource MetricLabelTextStyle}" VerticalAlignment="Center" />
+                                <components:StatusBadge DockPanel.Dock="Right" Text="Reorder" Status="Warning" />
+                            </DockPanel>
+                            <TextBlock Text="{Binding LowStockOnlyDisplay}" Style="{StaticResource MetricValueTextStyle}" Margin="0,6,0,4" />
+                            <TextBlock Text="Active medicines at or below reorder level" Style="{StaticResource SecondaryTextStyle}" FontSize="11.5" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource SurfacePanelStyle}" Padding="14,12" Margin="6,0,0,0">
+                        <StackPanel>
+                            <DockPanel>
+                                <TextBlock Text="Out-of-Stock Medicines" Style="{StaticResource MetricLabelTextStyle}" VerticalAlignment="Center" />
+                                <components:StatusBadge DockPanel.Dock="Right" Text="Zero" Status="Error" />
+                            </DockPanel>
+                            <TextBlock Text="{Binding OutOfStockDisplay}"
+                                       Style="{StaticResource MetricValueTextStyle}"
+                                       Foreground="{StaticResource ErrorTextBrush}"
+                                       Margin="0,6,0,4" />
+                            <TextBlock Text="Active medicines with 0 sellable units" Style="{StaticResource SecondaryTextStyle}" FontSize="11.5" />
+                        </StackPanel>
+                    </Border>
+                </UniformGrid>
+            </StackPanel>
+
+            <!-- ====================================================================== -->
+            <!-- 3. INVENTORY MANAGER KPI ROW + QUICK ACTIONS                           -->
+            <!-- ====================================================================== -->
+            <StackPanel Visibility="{Binding IsInventoryManagerDashboard, Converter={StaticResource BoolToVis}}"
+                        Margin="0,0,0,16">
+                <!-- Inventory Manager Quick Actions Bar -->
+                <Border Style="{StaticResource SurfacePanelStyle}" Padding="14,12" Margin="0,0,0,12">
+                    <StackPanel>
+                        <TextBlock Text="Inventory &amp; Supply Chain Quick Actions" Style="{StaticResource SectionHeadingTextStyle}" />
+                        <TextBlock Text="Direct access to stock adjustments, batch control, supplier intake, and operational reports."
+                                   Style="{StaticResource SecondaryTextStyle}"
+                                   FontSize="11.5"
+                                   Margin="0,2,0,10" />
+                        <WrapPanel Orientation="Horizontal">
+                            <Button Content="Inventory Management"
+                                    Command="{Binding OpenInventoryCommand}"
+                                    Style="{StaticResource PrimaryButtonStyle}"
+                                    MinHeight="30"
+                                    Padding="11,4"
+                                    FontSize="12"
+                                    Margin="0,0,6,4" />
+                            <Button Content="Supplier Management"
+                                    Command="{Binding OpenSuppliersCommand}"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    MinHeight="30"
+                                    Padding="10,4"
+                                    FontSize="12"
+                                    Margin="0,0,6,4" />
+                            <Button Content="+ Record Purchase / Receive Stock"
+                                    Command="{Binding PurchaseDashboard.NewPurchaseCommand}"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    MinHeight="30"
+                                    Padding="10,4"
+                                    FontSize="12"
+                                    Margin="0,0,6,4" />
+                            <Button Content="Inventory Reports"
+                                    Command="{Binding OpenInventoryReportsCommand}"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    MinHeight="30"
+                                    Padding="10,4"
+                                    FontSize="12"
+                                    Margin="0,0,6,4" />
+                            <Button Content="Purchase Reports"
+                                    Command="{Binding OpenPurchaseReportsCommand}"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    MinHeight="30"
+                                    Padding="10,4"
+                                    FontSize="12"
+                                    Margin="0,0,0,4" />
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- 5 Inventory Manager KPI Cards -->
+                <UniformGrid Columns="5">
+                    <Border Style="{StaticResource SurfacePanelStyle}" Padding="14,12" Margin="0,0,6,0">
+                        <StackPanel>
+                            <TextBlock Text="Available Stock" Style="{StaticResource MetricLabelTextStyle}" />
+                            <TextBlock Text="{Binding SellableStockDisplay}"
+                                       Style="{StaticResource MetricValueTextStyle}"
+                                       FontSize="20"
+                                       Foreground="{StaticResource PrimaryTealBrush}"
+                                       Margin="0,6,0,4" />
+                            <TextBlock Text="{Binding SellableStockSubtitle}" Style="{StaticResource SecondaryTextStyle}" FontSize="11" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource SurfacePanelStyle}" Padding="14,12" Margin="3,0,3,0">
+                        <StackPanel>
+                            <TextBlock Text="Active Batches" Style="{StaticResource MetricLabelTextStyle}" />
+                            <TextBlock Text="{Binding ActiveBatchesDisplay}" Style="{StaticResource MetricValueTextStyle}" FontSize="20" Margin="0,6,0,4" />
+                            <TextBlock Text="{Binding ActiveBatchesSubtitle}" Style="{StaticResource SecondaryTextStyle}" FontSize="11" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource SurfacePanelStyle}" Padding="14,12" Margin="3,0,3,0">
+                        <StackPanel>
+                            <DockPanel>
+                                <TextBlock Text="Low-Stock Medicines" Style="{StaticResource MetricLabelTextStyle}" VerticalAlignment="Center" />
+                                <components:StatusBadge DockPanel.Dock="Right" Text="Alert" Status="Warning" />
+                            </DockPanel>
+                            <TextBlock Text="{Binding LowStockItemsDisplay}" Style="{StaticResource MetricValueTextStyle}" FontSize="20" Margin="0,6,0,4" />
+                            <TextBlock Text="{Binding LowStockItemsSubtitle}" Style="{StaticResource SecondaryTextStyle}" FontSize="11" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource SurfacePanelStyle}" Padding="14,12" Margin="3,0,3,0">
+                        <StackPanel>
+                            <DockPanel>
+                                <TextBlock Text="Expiring Batches" Style="{StaticResource MetricLabelTextStyle}" VerticalAlignment="Center" />
+                                <components:StatusBadge DockPanel.Dock="Right" Text="30d" Status="Error" />
+                            </DockPanel>
+                            <TextBlock Text="{Binding ExpiringMedicinesDisplay}" Style="{StaticResource MetricValueTextStyle}" FontSize="20" Margin="0,6,0,4" />
+                            <TextBlock Text="{Binding ExpiringMedicinesSubtitle}" Style="{StaticResource SecondaryTextStyle}" FontSize="11" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource SurfacePanelStyle}" Padding="14,12" Margin="6,0,0,0">
+                        <StackPanel>
+                            <TextBlock Text="Active Suppliers" Style="{StaticResource MetricLabelTextStyle}" />
+                            <TextBlock Text="{Binding ActiveSuppliersDisplay}" Style="{StaticResource MetricValueTextStyle}" FontSize="20" Margin="0,6,0,4" />
+                            <TextBlock Text="Eligible for stock receiving" Style="{StaticResource SecondaryTextStyle}" FontSize="11" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </Border>
+                </UniformGrid>
+            </StackPanel>
+
+            <!-- ====================================================================== -->
+            <!-- 4. CASHIER FULL-WIDTH OWN-SHIFT SALES DASHBOARD (ZERO INVENTORY/PROFIT) -->
+            <!-- ====================================================================== -->
+            <salesSubViews:SalesDashboardWidgetView DataContext="{Binding SalesDashboard}"
+                                                    Margin="0,0,0,16"
+                                                    Visibility="{Binding DataContext.IsCashierDashboard, ElementName=DashboardRoot, Converter={StaticResource BoolToVis}}" />
+
+            <!-- ====================================================================== -->
+            <!-- 5. MAIN TWO-COLUMN AREA (Admin, Pharmacist, Inventory Manager)         -->
+            <!-- ====================================================================== -->
+            <Grid Visibility="{Binding ShowRightInventoryAlertsColumn, Converter={StaticResource BoolToVis}}">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="2*" />
                     <ColumnDefinition Width="16" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
 
-                <!-- Left Column: Live Role-Scoped Member 4 Sales Overview (Store-Wide for Admin; Own-Shift Counter for Cashier/Pharmacist) -->
+                <!-- Left Column: Sales Widget (Admin / Pharmacist) OR Recently Received Batches (Inventory Manager) -->
                 <StackPanel Grid.Column="0">
                     <salesSubViews:SalesDashboardWidgetView DataContext="{Binding SalesDashboard}"
                                                             Visibility="{Binding DataContext.CanViewSalesDashboard, ElementName=DashboardRoot, Converter={StaticResource BoolToVis}}" />
 
-                    <!-- Fallback Notice when user has no sales permissions -->
+                    <!-- Recently Received Batches (Inventory Manager primary left panel) -->
                     <Border Style="{StaticResource SurfacePanelStyle}"
-                            Visibility="{Binding CanViewSalesDashboard, Converter={StaticResource BoolToVis}, ConverterParameter=Invert}">
-                        <components:EmptyStateView Title="Sales Dashboard Restricted"
-                                                   Description="Sign in with an authorized pharmacy role to view operational sales summaries." />
+                            Padding="14"
+                            Visibility="{Binding IsInventoryManagerDashboard, Converter={StaticResource BoolToVis}}">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,10">
+                                <components:StatusBadge DockPanel.Dock="Right" Text="Latest 5" Status="Success" />
+                                <StackPanel>
+                                    <TextBlock Text="Recently Received Batches" Style="{StaticResource SectionHeadingTextStyle}" />
+                                    <TextBlock Text="Latest medicine batches received into inventory (quantities and expiry status)."
+                                               Style="{StaticResource SecondaryTextStyle}"
+                                               FontSize="11.5"
+                                               Margin="0,2,0,0" />
+                                </StackPanel>
+                            </DockPanel>
+
+                            <DataGrid ItemsSource="{Binding RecentlyReceivedBatches}"
+                                      Style="{StaticResource StandardDataGridStyle}"
+                                      MaxHeight="260"
+                                      HorizontalScrollBarVisibility="Auto"
+                                      VerticalScrollBarVisibility="Auto"
+                                      Visibility="{Binding HasRecentBatches, Converter={StaticResource BoolToVis}}">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Batch No" Binding="{Binding BatchNumber}" Width="125" />
+                                    <DataGridTextColumn Header="Medicine" Binding="{Binding MedicineDisplayName}" Width="1.5*" MinWidth="150" />
+                                    <DataGridTextColumn Header="Supplier" Binding="{Binding SupplierName}" Width="*" MinWidth="120" />
+                                    <DataGridTextColumn Header="Expiry" Binding="{Binding ExpiryDateDisplay}" Width="92" />
+                                    <DataGridTextColumn Header="Avail / Recv" Binding="{Binding QuantityDisplay}" Width="95" />
+                                    <DataGridTemplateColumn Header="Status" Width="90">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <components:StatusBadge Text="{Binding StatusLabel}" Status="{Binding StatusBadgeState}" />
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                </DataGrid.Columns>
+                            </DataGrid>
+
+                            <components:EmptyStateView Title="No Recently Received Batches"
+                                                       Description="Batches received via Purchases will appear here automatically."
+                                                       Visibility="{Binding IsRecentBatchesEmpty, Converter={StaticResource BoolToVis}}" />
+                        </StackPanel>
                     </Border>
                 </StackPanel>
 
-                <!-- Right Column: Inventory Alerts (Admin & Pharmacist) -->
+                <!-- Right Column: Live Inventory Alerts (Admin, Pharmacist, Inventory Manager) -->
                 <Border Grid.Column="2"
                         Style="{StaticResource SurfacePanelStyle}"
-                        VerticalAlignment="Stretch"
-                        Visibility="{Binding CanViewInventoryAlertsSummary, Converter={StaticResource BoolToVis}}">
+                        VerticalAlignment="Stretch">
                     <StackPanel>
                         <DockPanel Margin="0,0,0,12">
                             <TextBlock Text="Inventory Alerts" Style="{StaticResource SectionHeadingTextStyle}" VerticalAlignment="Center" />
@@ -163,7 +462,9 @@
                 </Border>
             </Grid>
 
-            <!-- Member 3: Suppliers & Purchasing Dashboard Overview + Permission-Controlled Quick Actions -->
+            <!-- ====================================================================== -->
+            <!-- 6. SUPPLIERS & PURCHASING OVERVIEW (Admin & Inventory Manager ONLY)    -->
+            <!-- ====================================================================== -->
             <purchasingSubViews:PurchaseDashboardWidgetView DataContext="{Binding PurchaseDashboard}"
                                                             Margin="0,16,0,16"
                                                             Visibility="{Binding DataContext.CanViewPurchasingDashboard, ElementName=DashboardRoot, Converter={StaticResource BoolToVis}}" />

@@ -780,4 +780,114 @@ public sealed class InventoryReportRepository : IInventoryReportRepository
 
         return items;
     }
+
+    public async Task<DashboardInventorySnapshot> GetDashboardInventorySnapshotAsync(
+        int expiringWithinDays = 30,
+        CancellationToken cancellationToken = default)
+    {
+        int clampedDays = Math.Clamp(expiringWithinDays, 1, 365);
+
+        InventoryOverviewMetrics overview = await GetInventoryOverviewMetricsAsync(cancellationToken)
+            .ConfigureAwait(false);
+        InventoryAlertSummary alerts = await GetAlertSummaryAsync(clampedDays, cancellationToken)
+            .ConfigureAwait(false);
+
+        const string batchCountSql = """
+            SELECT
+                COUNT(CASE WHEN b.is_active = 1 AND m.is_active = 1 THEN 1 END) AS active_batch_count,
+                COUNT(CASE
+                    WHEN b.is_active = 1 AND m.is_active = 1 AND b.available_quantity > 0 AND b.expiry_date > CURDATE()
+                    THEN 1
+                END) AS sellable_batch_count
+            FROM medicine_batches b
+            INNER JOIN medicines m ON m.medicine_id = b.medicine_id;
+            """;
+
+        int activeBatchCount = 0;
+        int sellableBatchCount = 0;
+
+        await using MySqlConnection connection = await _databaseConnection
+            .OpenConnectionAsync(cancellationToken)
+            .ConfigureAwait(false);
+        await using MySqlCommand command = new(batchCountSql, connection);
+        await using MySqlDataReader reader = await command
+            .ExecuteReaderAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        if (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            activeBatchCount = Convert.ToInt32(reader.GetValue(reader.GetOrdinal("active_batch_count")));
+            sellableBatchCount = Convert.ToInt32(reader.GetValue(reader.GetOrdinal("sellable_batch_count")));
+        }
+
+        return new DashboardInventorySnapshot(
+            TotalActiveMedicines: overview.TotalActiveMedicines,
+            TotalPhysicalUnits: overview.TotalPhysicalUnits,
+            TotalSellableUnits: overview.TotalSellableUnits,
+            ActiveBatchCount: activeBatchCount,
+            SellableBatchCount: sellableBatchCount,
+            ExpiredBatchesWithStockCount: alerts.ExpiredBatchesWithStockCount,
+            ExpiringSoonBatchesCount: alerts.ExpiringSoonBatchesCount,
+            LowStockMedicinesCount: overview.LowStockMedicineCount,
+            OutOfStockMedicinesCount: overview.OutOfStockMedicineCount);
+    }
+
+    public async Task<IReadOnlyList<DashboardRecentBatchItem>> GetRecentlyReceivedBatchesAsync(
+        int limit = 5,
+        CancellationToken cancellationToken = default)
+    {
+        int clampedLimit = Math.Clamp(limit, 1, 25);
+
+        const string sql = """
+            SELECT
+                b.batch_id,
+                b.batch_number,
+                m.medicine_code,
+                m.brand_name,
+                m.generic_name,
+                m.dosage_strength,
+                COALESCE(s.supplier_name, 'Unassigned Supplier') AS supplier_name,
+                b.received_quantity,
+                b.available_quantity,
+                b.expiry_date,
+                b.created_at,
+                b.is_active
+            FROM medicine_batches b
+            INNER JOIN medicines m ON m.medicine_id = b.medicine_id
+            LEFT JOIN suppliers s ON s.supplier_id = b.supplier_id
+            ORDER BY b.created_at DESC, b.batch_id DESC
+            LIMIT @limit;
+            """;
+
+        List<DashboardRecentBatchItem> items = new();
+
+        await using MySqlConnection connection = await _databaseConnection
+            .OpenConnectionAsync(cancellationToken)
+            .ConfigureAwait(false);
+        await using MySqlCommand command = new(sql, connection);
+        command.Parameters.Add("@limit", MySqlDbType.Int32).Value = clampedLimit;
+
+        await using MySqlDataReader reader = await command
+            .ExecuteReaderAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            items.Add(new DashboardRecentBatchItem(
+                BatchId: reader.GetUInt32("batch_id"),
+                BatchNumber: reader.GetString("batch_number"),
+                MedicineCode: reader.GetString("medicine_code"),
+                BrandName: reader.GetString("brand_name"),
+                GenericName: reader.GetString("generic_name"),
+                DosageStrength: reader.GetString("dosage_strength"),
+                SupplierName: reader.GetString("supplier_name"),
+                ReceivedQuantity: Convert.ToInt32(reader.GetValue(reader.GetOrdinal("received_quantity"))),
+                AvailableQuantity: Convert.ToInt32(reader.GetValue(reader.GetOrdinal("available_quantity"))),
+                ExpiryDate: DateOnly.FromDateTime(reader.GetDateTime("expiry_date")),
+                CreatedAt: reader.GetDateTime("created_at"),
+                IsActive: reader.GetBoolean("is_active")));
+        }
+
+        return items;
+    }
 }

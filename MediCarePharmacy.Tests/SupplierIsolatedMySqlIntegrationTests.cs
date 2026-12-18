@@ -60,11 +60,11 @@ internal static class SupplierIsolatedMySqlIntegrationTests
             ((ISessionInitializer)session).InitializeSession(new User
             {
                 UserId = operatorUserId,
-                RoleId = 2,
-                RoleName = SystemRoleNames.Pharmacist,
+                RoleId = 4,
+                RoleName = SystemRoleNames.InventoryManager,
                 IsRoleActive = true,
-                Username = "sup_test_pharm",
-                FullName = "Supplier Integration Pharmacist",
+                Username = "sup_test_invmgr",
+                FullName = "Supplier Integration Inventory Manager",
                 IsActive = true
             }, DateTime.UtcNow);
 
@@ -266,13 +266,13 @@ internal static class SupplierIsolatedMySqlIntegrationTests
     private static async Task<uint> SeedIsolatedOperatorAsync(DatabaseConnection db)
     {
         await using MySqlConnection conn = await db.OpenConnectionAsync();
-        await using MySqlCommand roleCmd = new("SELECT role_id FROM roles WHERE role_name = 'Pharmacist' LIMIT 1;", conn);
+        await using MySqlCommand roleCmd = new("SELECT role_id FROM roles WHERE role_name = 'Inventory Manager' LIMIT 1;", conn);
         uint roleId = Convert.ToUInt32(await roleCmd.ExecuteScalarAsync());
 
         string hash = $"TESTHASH${Convert.ToHexString(RandomNumberGenerator.GetBytes(32))}";
         await using MySqlCommand userCmd = new("""
             INSERT INTO users (role_id, username, password_hash, full_name, is_active)
-            VALUES (@roleId, 'sup_test_pharm', @hash, 'Supplier Integration Pharmacist', 1);
+            VALUES (@roleId, 'sup_test_invmgr', @hash, 'Supplier Integration Inventory Manager', 1);
             """, conn);
         userCmd.Parameters.AddWithValue("@roleId", roleId);
         userCmd.Parameters.AddWithValue("@hash", hash);

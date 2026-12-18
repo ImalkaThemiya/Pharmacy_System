@@ -42,11 +42,17 @@ internal static class PurchaseDashboardUnitTests
         TestAssert.Equal(5, adminSum.ActiveSuppliersCount, "Admin receives live active suppliers count.");
         TestAssert.Equal(12, adminSum.TotalReceivedPurchasesCount, "Admin receives total received count.");
 
-        // Pharmacist allowed
-        (SessionService pharmSession, AuthorizationService pharmAuth) = CreateAuth(SystemRoleNames.Pharmacist);
-        PurchaseSummaryService pharmSvc = new(repo, pharmAuth, () => new DateOnly(2026, 12, 18));
-        PurchaseDashboardSummary pharmSum = await pharmSvc.GetDashboardSummaryAsync();
-        TestAssert.Equal(2000.00m, pharmSum.TodayNetExpenditureLkr, "Pharmacist receives today's expenditure.");
+        // Inventory Manager allowed
+        (SessionService invSession, AuthorizationService invAuth) = CreateAuth(SystemRoleNames.InventoryManager);
+        PurchaseSummaryService invSvc = new(repo, invAuth, () => new DateOnly(2026, 12, 18));
+        PurchaseDashboardSummary invSum = await invSvc.GetDashboardSummaryAsync();
+        TestAssert.Equal(2000.00m, invSum.TodayNetExpenditureLkr, "Inventory Manager receives today's expenditure.");
+
+        // Pharmacist denied under revised 4-role matrix
+        (_, AuthorizationService pharmAuth) = CreateAuth(SystemRoleNames.Pharmacist);
+        PurchaseSummaryService pharmSvc = new(repo, pharmAuth);
+        await TestAssert.ThrowsAsync<AuthorizationDeniedException>(() => pharmSvc.GetDashboardSummaryAsync(),
+            "Pharmacist must be denied purchasing dashboard metrics.");
 
         // Cashier denied
         (_, AuthorizationService cashierAuth) = CreateAuth(SystemRoleNames.Cashier);
@@ -61,14 +67,14 @@ internal static class PurchaseDashboardUnitTests
             "Unauthenticated user must be denied purchasing dashboard metrics.");
 
         // Expired session denied
-        pharmSession.ExpireSession();
-        await TestAssert.ThrowsAsync<AuthorizationDeniedException>(() => pharmSvc.GetDashboardSummaryAsync(),
+        invSession.ExpireSession();
+        await TestAssert.ThrowsAsync<AuthorizationDeniedException>(() => invSvc.GetDashboardSummaryAsync(),
             "Expired session must be denied purchasing dashboard metrics.");
     }
 
     private static async Task TestDashboardWidgetMetricsAndStatesAsync()
     {
-        (_, AuthorizationService auth) = CreateAuth(SystemRoleNames.Pharmacist);
+        (_, AuthorizationService auth) = CreateAuth(SystemRoleNames.InventoryManager);
         FakeSummaryService summarySvc = new();
 
         PurchaseDashboardWidgetViewModel widget = new(auth, summarySvc);
@@ -98,9 +104,9 @@ internal static class PurchaseDashboardUnitTests
 
     private static async Task TestDashboardQuickActionsAsync()
     {
-        // Pharmacist: all 4 quick actions enabled and route through existing NavigationKeys & ViewModels
-        (_, AuthorizationService pharmAuth) = CreateAuth(SystemRoleNames.Pharmacist);
-        NavigationService nav = new(pharmAuth);
+        // Inventory Manager: all 4 quick actions enabled and route through existing NavigationKeys & ViewModels
+        (_, AuthorizationService invAuth) = CreateAuth(SystemRoleNames.InventoryManager);
+        NavigationService nav = new(invAuth);
         FakeSummaryService summarySvc = new();
         FakeDialogService dialog = new();
         FakeSupplierDialogService supDialog = new() { NextAddResult = true };
@@ -109,19 +115,20 @@ internal static class PurchaseDashboardUnitTests
         PurchasesViewModel purchasesVm = new(
             new StubSupplierLookup(),
             new StubMedicineLookup(),
-            pharmAuth,
+            invAuth,
             dialog,
             searchDebounceDelay: TimeSpan.Zero);
 
         ReportsViewModel reportsVm = new(
             InventoryViewModel.CreateDefaultReportsViewModel(),
-            new PurchaseReportsViewModel(new StubReportSvc(), pharmAuth, new CsvExportService(), new StubExportDialog()));
+            new PurchaseReportsViewModel(new StubReportSvc(), invAuth, new CsvExportService(), new StubExportDialog()),
+            authorizationService: invAuth);
 
         nav.Register(NavigationKey.Purchases, () => purchasesVm);
         nav.Register(NavigationKey.Reports, () => reportsVm);
 
         PurchaseDashboardWidgetViewModel widget = new(
-            authorizationService: pharmAuth,
+            authorizationService: invAuth,
             summaryService: summarySvc,
             navigationService: nav,
             supplierService: supSvc,
@@ -129,7 +136,7 @@ internal static class PurchaseDashboardUnitTests
             dialogService: dialog);
 
         TestAssert.True(widget.CanAddSupplier && widget.CanCreateNewPurchase && widget.CanViewPurchaseHistory && widget.CanViewPurchaseReports,
-            "Pharmacist must have all 4 quick actions enabled.");
+            "Inventory Manager must have all 4 quick actions enabled.");
 
         // 1. Add Supplier quick action opens Add Supplier dialog and refreshes dashboard metrics
         int loadsBefore = summarySvc.CallCount;
@@ -184,10 +191,15 @@ internal static class PurchaseDashboardUnitTests
         TestAssert.True(adminDash.CanViewFinancialSummary && adminDash.CanViewPurchasingDashboard,
             "Admin sees both financial summary and purchasing dashboard.");
 
+        (_, AuthorizationService invAuth) = CreateAuth(SystemRoleNames.InventoryManager);
+        DashboardViewModel invDash = new(invAuth);
+        TestAssert.True(!invDash.CanViewFinancialSummary && invDash.TodaysSalesDisplay == "Restricted" && invDash.CanViewPurchasingDashboard && invDash.CanViewInventoryAlertsSummary,
+            "Inventory Manager hides sales financial summary while seeing inventory alerts and purchasing dashboard.");
+
         (_, AuthorizationService pharmAuth) = CreateAuth(SystemRoleNames.Pharmacist);
         DashboardViewModel pharmDash = new(pharmAuth);
-        TestAssert.True(!pharmDash.CanViewFinancialSummary && pharmDash.TodaysSalesDisplay == "Restricted" && pharmDash.CanViewPurchasingDashboard,
-            "Pharmacist hides sales financial summary while seeing purchasing dashboard.");
+        TestAssert.True(!pharmDash.CanViewFinancialSummary && pharmDash.TodaysSalesDisplay == "Restricted" && !pharmDash.CanViewPurchasingDashboard && pharmDash.CanViewInventoryAlertsSummary,
+            "Pharmacist hides sales financial summary and purchasing dashboard while seeing inventory alerts.");
 
         (_, AuthorizationService cashierAuth) = CreateAuth(SystemRoleNames.Cashier);
         DashboardViewModel cashierDash = new(cashierAuth);
@@ -206,7 +218,7 @@ internal static class PurchaseDashboardUnitTests
             user = new User
             {
                 UserId = 10,
-                RoleId = roleName == SystemRoleNames.Administrator ? 1u : roleName == SystemRoleNames.Pharmacist ? 2u : 3u,
+                RoleId = roleName == SystemRoleNames.Administrator ? 1u : roleName == SystemRoleNames.Pharmacist ? 2u : roleName == SystemRoleNames.InventoryManager ? 4u : 3u,
                 RoleName = roleName,
                 IsRoleActive = true,
                 Username = $"dash_{roleName.ToLowerInvariant()}",

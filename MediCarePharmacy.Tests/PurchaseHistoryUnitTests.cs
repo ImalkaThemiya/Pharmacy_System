@@ -30,7 +30,7 @@ internal static class PurchaseHistoryUnitTests
 
     private static async Task TestHistoryFiltersAndStaleSearchAsync()
     {
-        SessionService session = CreateSession(SystemRoleNames.Pharmacist);
+        SessionService session = CreateSession(SystemRoleNames.InventoryManager);
         AuthorizationService auth = new(session, session, new ValidRevalidator());
         FakeHistoryPurchaseService purchaseSvc = new();
         FakeHistoryDialogService dialogSvc = new();
@@ -177,7 +177,7 @@ internal static class PurchaseHistoryUnitTests
             "View Purchase Details command sets ViewPurchaseDetails action.");
 
         // PurchasesViewModel ViewDetailsCommand opens PurchaseDetailsDialog
-        SessionService session = CreateSession(SystemRoleNames.Pharmacist);
+        SessionService session = CreateSession(SystemRoleNames.InventoryManager);
         AuthorizationService auth = new(session, session, new ValidRevalidator());
         FakeHistoryPurchaseService purchaseSvc = new() { DetailsToReturn = inactiveDetails };
         FakePurchaseDialogs purchaseDialogs = new();
@@ -225,7 +225,7 @@ internal static class PurchaseHistoryUnitTests
         TestAssert.Equal(88u, openedPurchaseId, "Supplier purchase history View Details opens Purchase ID 88.");
 
         // 2. Completing a new purchase triggers automatic Purchase History refresh + View Details from receipt
-        SessionService session = CreateSession(SystemRoleNames.Pharmacist);
+        SessionService session = CreateSession(SystemRoleNames.InventoryManager);
         AuthorizationService auth = new(session, session, new ValidRevalidator());
         FakeHistoryPurchaseService purchaseSvc = new();
         FakePurchaseDialogs purchaseDialogs = new() { NextReceiptAction = PurchaseReceiptAction.ViewPurchaseDetails };
@@ -302,7 +302,7 @@ internal static class PurchaseHistoryUnitTests
 
     private static async Task TestEmptyAndErrorStatesAsync()
     {
-        SessionService session = CreateSession(SystemRoleNames.Pharmacist);
+        SessionService session = CreateSession(SystemRoleNames.InventoryManager);
         AuthorizationService auth = new(session, session, new ValidRevalidator());
         FakeHistoryPurchaseService purchaseSvc = new() { AllPurchases = [], SummaryToReturn = new(0, 0, 0m) };
 
@@ -336,7 +336,7 @@ internal static class PurchaseHistoryUnitTests
             ((ISessionInitializer)session).InitializeSession(new User
             {
                 UserId = 10,
-                RoleId = roleName == SystemRoleNames.Administrator ? 1u : roleName == SystemRoleNames.Pharmacist ? 2u : 3u,
+                RoleId = roleName == SystemRoleNames.Administrator ? 1u : roleName == SystemRoleNames.Pharmacist ? 2u : roleName == SystemRoleNames.InventoryManager ? 4u : 3u,
                 RoleName = roleName,
                 IsRoleActive = true,
                 Username = $"hist_{roleName.ToLowerInvariant()}",
