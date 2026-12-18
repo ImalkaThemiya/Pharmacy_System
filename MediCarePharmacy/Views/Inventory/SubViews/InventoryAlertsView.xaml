@@ -337,11 +337,13 @@
                                 <DataGridTemplateColumn Header="Action" Width="120" CanUserSort="False">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
+                                        <StackPanel Visibility="{Binding DataContext.CanDisposeStock, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVis}}">
                                             <Button Content="Dispose Stock"
                                                     Style="{StaticResource DisposeActionButtonStyle}"
                                                     Command="{Binding DataContext.DisposeExpiredBatchCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                     CommandParameter="{Binding}"
                                                     Visibility="{Binding CanDispose, Converter={StaticResource BoolToVis}}" />
+                                        </StackPanel>
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>

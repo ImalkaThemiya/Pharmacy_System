@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Windows.Input;
 using MediCarePharmacy.Helpers;
+using MediCarePharmacy.Models;
 using MediCarePharmacy.Services.Admin;
 using MediCarePharmacy.Services.Auth;
 using MediCarePharmacy.Services.Common;
@@ -20,15 +21,19 @@ public sealed class MainViewModel : BaseViewModel
     private readonly IDialogService? _dialogService;
     private readonly ILogoutService _logoutService;
     private readonly ISettingsService _settingsService;
+    private readonly IUserDialogService _userDialogService;
     private readonly IReadOnlyList<NavigationItem> _allNavigationItems;
     private readonly RelayCommand _navigateCommand;
     private readonly RelayCommand _openProfileCommand;
+    private readonly RelayCommand _changePasswordCommand;
     private readonly AsyncRelayCommand _logoutCommand;
 
     private BaseViewModel? _currentViewModel;
     private string _currentPageTitle = "Dashboard";
     private string _currentPageSubtitle = string.Empty;
     private string _accessDeniedFeedback = string.Empty;
+    private uint? _lastAuthenticatedUserId;
+    private string? _lastAuthenticatedRoleName;
 
     public MainViewModel()
         : this(
@@ -69,7 +74,8 @@ public sealed class MainViewModel : BaseViewModel
         IAuthorizationService authorizationService,
         IDialogService? dialogService = null,
         ILogoutService? logoutService = null,
-        ISettingsService? settingsService = null)
+        ISettingsService? settingsService = null,
+        IUserDialogService? userDialogService = null)
     {
         _navigationService = navigationService ?? throw new ArgumentNullException(nameof(navigationService));
         _sessionService = sessionService ?? throw new ArgumentNullException(nameof(sessionService));
@@ -80,6 +86,7 @@ public sealed class MainViewModel : BaseViewModel
             _dialogService ?? new DialogService(),
             PendingOperationTracker.Shared);
         _settingsService = settingsService ?? SettingsService.Shared;
+        _userDialogService = userDialogService ?? new UserDialogService();
 
         _navigationService.CurrentViewModelChanged += OnCurrentViewModelChanged;
         _sessionService.SessionChanged += OnSessionChanged;
@@ -92,7 +99,13 @@ public sealed class MainViewModel : BaseViewModel
         _openProfileCommand = new RelayCommand(
             _ => ExecuteNavigate(NavigationKey.Profile),
             _ => CanExecuteNavigate(NavigationKey.Profile));
+        _changePasswordCommand = new RelayCommand(
+            _ => ExecuteChangePassword(),
+            _ => CanAccessAccountActions && !IsBusy);
         _logoutCommand = new AsyncRelayCommand(ExecuteLogoutAsync, () => _authorizationService.IsAuthenticated() && !IsBusy);
+
+        _lastAuthenticatedUserId = _authorizationService.IsAuthenticated() ? _sessionService.UserId : null;
+        _lastAuthenticatedRoleName = _authorizationService.IsAuthenticated() ? _sessionService.RoleName : null;
 
         RefreshAuthorizedNavigationItems();
 
@@ -108,7 +121,15 @@ public sealed class MainViewModel : BaseViewModel
 
     public ICommand OpenProfileCommand => _openProfileCommand;
 
+    public ICommand ChangePasswordCommand => _changePasswordCommand;
+
     public ICommand LogoutCommand => _logoutCommand;
+
+    public bool CanAccessAccountActions =>
+        _authorizationService.IsAuthenticated()
+        && _authorizationService.HasPermission(Permission.ManageOwnProfile);
+
+    public bool IsProfileSelected => _navigationService.CurrentKey == NavigationKey.Profile;
 
     public string PharmacyDisplayName =>
         string.IsNullOrWhiteSpace(_settingsService.CurrentSettings.PharmacyName)
@@ -172,6 +193,7 @@ public sealed class MainViewModel : BaseViewModel
     private async Task ExecuteLogoutAsync()
     {
         IsBusy = true;
+        _changePasswordCommand.RaiseCanExecuteChanged();
         _logoutCommand.RaiseCanExecuteChanged();
 
         try
@@ -181,8 +203,29 @@ public sealed class MainViewModel : BaseViewModel
         finally
         {
             IsBusy = false;
+            _changePasswordCommand.RaiseCanExecuteChanged();
             _logoutCommand.RaiseCanExecuteChanged();
         }
+    }
+
+    private void ExecuteChangePassword()
+    {
+        AccessDeniedFeedback = string.Empty;
+
+        if (!CanAccessAccountActions)
+        {
+            AccessDeniedFeedback = AuthorizationDeniedException.DefaultMessage;
+            _dialogService?.ShowAccessDenied(AuthorizationDeniedException.DefaultMessage);
+            return;
+        }
+
+        if (PendingOperationTracker.Shared.HasActiveOperations)
+        {
+            AccessDeniedFeedback = "A database transaction is currently in progress. Please wait for it to finish before changing your password.";
+            return;
+        }
+
+        _userDialogService.ShowChangePasswordDialog();
     }
 
     private bool CanExecuteNavigate(object? parameter)
@@ -276,6 +319,7 @@ public sealed class MainViewModel : BaseViewModel
         CurrentPageTitle = CurrentViewModel?.PageTitle ?? "MediCarePharmacy";
         CurrentPageSubtitle = CurrentViewModel?.PageSubtitle ?? string.Empty;
 
+        OnPropertyChanged(nameof(IsProfileSelected));
         UpdateSelectedNavigationState();
     }
 
@@ -309,14 +353,49 @@ public sealed class MainViewModel : BaseViewModel
 
     private void RefreshSessionAndPermissions()
     {
+        bool isAuthenticated = _authorizationService.IsAuthenticated();
+        uint? currentUserId = isAuthenticated ? _sessionService.UserId : null;
+        string? currentRoleName = isAuthenticated ? _sessionService.RoleName : null;
+
+        bool identityOrRoleChanged =
+            _lastAuthenticatedUserId != currentUserId
+            || !string.Equals(_lastAuthenticatedRoleName, currentRoleName, StringComparison.OrdinalIgnoreCase);
+
+        _lastAuthenticatedUserId = currentUserId;
+        _lastAuthenticatedRoleName = currentRoleName;
+
         OnPropertyChanged(nameof(CurrentUserInitials));
         OnPropertyChanged(nameof(CurrentUserDisplayName));
         OnPropertyChanged(nameof(CurrentUserRole));
+        OnPropertyChanged(nameof(CanAccessAccountActions));
+        OnPropertyChanged(nameof(IsProfileSelected));
 
         RefreshAuthorizedNavigationItems();
         _navigateCommand.RaiseCanExecuteChanged();
         _openProfileCommand.RaiseCanExecuteChanged();
+        _changePasswordCommand.RaiseCanExecuteChanged();
         _logoutCommand.RaiseCanExecuteChanged();
+
+        if (!isAuthenticated)
+        {
+            AccessDeniedFeedback = string.Empty;
+            _navigationService.ClearCurrentView();
+            return;
+        }
+
+        if (identityOrRoleChanged)
+        {
+            // Always clear previous user's view and sensitive cached state on login, user switch, or role change.
+            AccessDeniedFeedback = string.Empty;
+            _navigationService.ClearCurrentView();
+
+            if (_navigationService.CanNavigateTo(NavigationKey.Dashboard))
+            {
+                _navigationService.NavigateTo(NavigationKey.Dashboard);
+            }
+
+            return;
+        }
 
         NavigationKey? currentKey = _navigationService.CurrentKey;
         if (currentKey.HasValue && !_authorizationService.CanAccessNavigation(currentKey.Value))

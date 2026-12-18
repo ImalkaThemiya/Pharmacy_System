@@ -12,6 +12,7 @@ using MediCarePharmacy.Services.Purchasing.Auth;
 using MediCarePharmacy.Services.Purchasing.Contracts;
 using MediCarePharmacy.Services.Sales;
 using MediCarePharmacy.Services.Sales.Contracts;
+using MediCarePharmacy.ViewModels;
 using MediCarePharmacy.ViewModels.Admin;
 using MediCarePharmacy.ViewModels.Dashboard;
 using MediCarePharmacy.ViewModels.Inventory;
@@ -110,7 +111,9 @@ public static class NavigationBootstrapper
             SessionService.Shared);
 
         // Shared Shell — Dashboard & Cross-Module Reports
-        navigationService.Register(
+        RegisterProtected(
+            navigationService,
+            authorizationService,
             NavigationKey.Dashboard,
             () => new DashboardViewModel(
                 authorizationService,
@@ -130,7 +133,9 @@ public static class NavigationBootstrapper
                     navigationService: navigationService,
                     settingsService: SettingsService.Shared),
                 inventoryAlertSummaryService));
-        navigationService.Register(
+        RegisterProtected(
+            navigationService,
+            authorizationService,
             NavigationKey.Reports,
             () => new ReportsViewModel(
                 InventoryViewModel.CreateDefaultReportsViewModel(),
@@ -150,10 +155,14 @@ public static class NavigationBootstrapper
                 authorizationService));
 
         // Member 1 — Authentication, User Management, Administration & Settings
-        navigationService.Register(
+        RegisterProtected(
+            navigationService,
+            authorizationService,
             NavigationKey.Users,
             () => new UsersViewModel(userManagementService, authorizationService, dialogService, userDialogService));
-        navigationService.Register(
+        RegisterProtected(
+            navigationService,
+            authorizationService,
             NavigationKey.Settings,
             () => new SettingsViewModel(
                 SettingsService.Shared,
@@ -162,16 +171,20 @@ public static class NavigationBootstrapper
                 userDialogService,
                 dialogService,
                 databaseConnection));
-        navigationService.Register(
+        RegisterProtected(
+            navigationService,
+            authorizationService,
             NavigationKey.Profile,
             () => new UserProfileViewModel(userProfileService, authorizationService, userDialogService, dialogService));
 
         // Member 2 — Medicines, Categories, Inventory, Batches, Expiry & Alerts (wired to live RBAC adapter)
-        navigationService.Register(NavigationKey.Medicines, () => new MedicinesViewModel(purchasingInventoryAuth));
-        navigationService.Register(NavigationKey.Inventory, () => new InventoryViewModel(purchasingInventoryAuth));
+        RegisterProtected(navigationService, authorizationService, NavigationKey.Medicines, () => new MedicinesViewModel(purchasingInventoryAuth));
+        RegisterProtected(navigationService, authorizationService, NavigationKey.Inventory, () => new InventoryViewModel(purchasingInventoryAuth));
 
         // Member 3 — Suppliers, Purchases, Stock Receiving & Purchase Reports
-        navigationService.Register(
+        RegisterProtected(
+            navigationService,
+            authorizationService,
             NavigationKey.Suppliers,
             () => new SuppliersViewModel(
                 supplierService,
@@ -181,7 +194,9 @@ public static class NavigationBootstrapper
                 SettingsService.Shared,
                 purchaseService: purchaseService,
                 purchaseDialogService: purchaseDialogService));
-        navigationService.Register(
+        RegisterProtected(
+            navigationService,
+            authorizationService,
             NavigationKey.Purchases,
             () => new PurchasesViewModel(
                 supplierLookupService,
@@ -219,7 +234,9 @@ public static class NavigationBootstrapper
             SettingsService.Shared,
             salesCalculationService);
 
-        navigationService.Register(
+        RegisterProtected(
+            navigationService,
+            authorizationService,
             NavigationKey.SalesPos,
             () => new SalesPosViewModel(
                 medicineLookupService: medicineLookupService,
@@ -233,7 +250,9 @@ public static class NavigationBootstrapper
                 calculationService: salesCalculationService,
                 settingsService: SettingsService.Shared,
                 saleService: saleService));
-        navigationService.Register(
+        RegisterProtected(
+            navigationService,
+            authorizationService,
             NavigationKey.Customers,
             () => new CustomersViewModel(
                 customerService,
@@ -241,5 +260,26 @@ public static class NavigationBootstrapper
                 dialogService,
                 customerDialogService,
                 SettingsService.Shared));
+    }
+
+    /// <summary>
+    /// Wraps every ViewModel factory with a fail-closed authorization check so restricted views
+    /// cannot be instantiated even if a destination factory is invoked outside normal sidebar navigation.
+    /// </summary>
+    private static void RegisterProtected(
+        INavigationService navigationService,
+        IAuthorizationService authorizationService,
+        NavigationKey key,
+        Func<BaseViewModel> viewModelFactory)
+    {
+        navigationService.Register(key, () =>
+        {
+            if (!authorizationService.CanAccessNavigation(key))
+            {
+                throw new AuthorizationDeniedException(AuthorizationDeniedException.DefaultMessage);
+            }
+
+            return viewModelFactory();
+        });
     }
 }

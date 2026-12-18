@@ -3,6 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:helpers="clr-namespace:MediCarePharmacy.Helpers"
         mc:Ignorable="d"
         Title="MediCarePharmacy"
         Width="1280"
@@ -12,6 +13,42 @@
         WindowStartupLocation="CenterScreen"
         Background="{StaticResource MainBackgroundBrush}"
         FontFamily="{StaticResource PrimaryFontFamily}">
+
+    <Window.Resources>
+        <helpers:BoolToVisibilityConverter x:Key="BoolToVis" />
+
+        <Style x:Key="SidebarAccountButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="#CBD5E1" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="Padding" Value="14,8" />
+            <Setter Property="Margin" Value="10,1" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FontFamily" Value="{StaticResource PrimaryFontFamily}" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="NavBorder"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="4"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="NavBorder" Property="Background" Value="{StaticResource DarkNavyHoverBrush}" />
+                                <Setter Property="Foreground" Value="White" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
 
     <Grid>
         <Grid.ColumnDefinitions>
@@ -90,23 +127,89 @@
                     </ItemsControl>
                 </ScrollViewer>
 
-                <!-- Sidebar Footer -->
-                <Border Grid.Row="2"
-                        BorderBrush="{StaticResource DarkNavyBorderBrush}"
-                        BorderThickness="0,1,0,0"
-                        Padding="16,12">
-                    <StackPanel>
-                        <TextBlock Text="{Binding SessionTimeoutNotice}"
-                                   FontSize="11.5"
-                                   FontWeight="SemiBold"
-                                   Foreground="#CBD5E1" />
-                        <TextBlock Text="Role-based security active"
-                                   FontSize="11"
-                                   Foreground="{StaticResource SidebarMutedTextBrush}"
-                                   Margin="0,2,0,0"
-                                   TextWrapping="Wrap" />
-                    </StackPanel>
-                </Border>
+                <!-- Common Account Navigation & Sidebar Footer -->
+                <StackPanel Grid.Row="2">
+                    <Border BorderBrush="{StaticResource DarkNavyBorderBrush}"
+                            BorderThickness="0,1,0,0"
+                            Padding="0,8,0,6"
+                            Visibility="{Binding CanAccessAccountActions, Converter={StaticResource BoolToVis}}">
+                        <StackPanel>
+                            <TextBlock Text="ACCOUNT"
+                                       FontSize="10.5"
+                                       FontWeight="SemiBold"
+                                       Foreground="{StaticResource SidebarMutedTextBrush}"
+                                       Margin="24,0,14,4" />
+
+                            <Button Command="{Binding OpenProfileCommand}">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource SidebarAccountButtonStyle}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsProfileSelected}" Value="True">
+                                                <Setter Property="Background" Value="{StaticResource PrimaryTealBrush}" />
+                                                <Setter Property="Foreground" Value="White" />
+                                                <Setter Property="FontWeight" Value="SemiBold" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Path Width="15"
+                                          Height="15"
+                                          Margin="0,0,11,0"
+                                          Stretch="Uniform"
+                                          VerticalAlignment="Center"
+                                          Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          Data="M12,4A4,4 0 0,1 16,8A4,4 0 0,1 12,12A4,4 0 0,1 8,8A4,4 0 0,1 12,4M12,14C16.42,14 20,15.79 20,18V20H4V18C4,15.79 7.58,14 12,14Z" />
+                                    <TextBlock Text="My Profile" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+
+                            <Button Style="{StaticResource SidebarAccountButtonStyle}"
+                                    Command="{Binding ChangePasswordCommand}">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Path Width="15"
+                                          Height="15"
+                                          Margin="0,0,11,0"
+                                          Stretch="Uniform"
+                                          VerticalAlignment="Center"
+                                          Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          Data="M12.65,10C11.83,7.67 9.61,6 7,6A6,6 0 0,0 1,12A6,6 0 0,0 7,18C9.61,18 11.83,16.33 12.65,14H17V18H21V14H23V10H12.65M7,14A2,2 0 0,1 5,12A2,2 0 0,1 7,10A2,2 0 0,1 9,12A2,2 0 0,1 7,14Z" />
+                                    <TextBlock Text="Change Password" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+
+                            <Button Style="{StaticResource SidebarAccountButtonStyle}"
+                                    Command="{Binding LogoutCommand}">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Path Width="15"
+                                          Height="15"
+                                          Margin="0,0,11,0"
+                                          Stretch="Uniform"
+                                          VerticalAlignment="Center"
+                                          Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          Data="M16,17V14H9V10H16V7L21,12L16,17M14,2A2,2 0 0,1 16,4V6H14V4H5V20H14V18H16V20A2,2 0 0,1 14,22H5A2,2 0 0,1 3,20V4A2,2 0 0,1 5,2H14Z" />
+                                    <TextBlock Text="Logout" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </Border>
+
+                    <Border BorderBrush="{StaticResource DarkNavyBorderBrush}"
+                            BorderThickness="0,1,0,0"
+                            Padding="16,10">
+                        <StackPanel>
+                            <TextBlock Text="{Binding SessionTimeoutNotice}"
+                                       FontSize="11.5"
+                                       FontWeight="SemiBold"
+                                       Foreground="#CBD5E1" />
+                            <TextBlock Text="Role-based security active"
+                                       FontSize="11"
+                                       Foreground="{StaticResource SidebarMutedTextBrush}"
+                                       Margin="0,2,0,0"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
             </Grid>
         </Border>
 

@@ -314,11 +314,13 @@
                                                     CommandParameter="{Binding}" />
                                             <Button Content="Edit"
                                                     Style="{StaticResource RowActionButtonStyle}"
+                                                    Visibility="{Binding DataContext.CanManageBatches, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVis}}"
                                                     Command="{Binding DataContext.EditBatchCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                     CommandParameter="{Binding}" />
                                             <Button Content="Adjust"
                                                     Style="{StaticResource RowActionButtonStyle}"
                                                     Margin="0"
+                                                    Visibility="{Binding DataContext.CanAdjustStock, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVis}}"
                                                     Command="{Binding DataContext.AdjustStockCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                     CommandParameter="{Binding}" />
                                         </StackPanel>

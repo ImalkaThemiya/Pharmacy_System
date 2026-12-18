@@ -68,6 +68,7 @@
                                 Margin="0,0,8,0" />
                         <Button Content="Add Medicine"
                                 Command="{Binding AddMedicineCommand}"
+                                Visibility="{Binding CanManageMedicines, Converter={StaticResource BoolToVis}}"
                                 Style="{StaticResource PrimaryButtonStyle}" />
                     </StackPanel>
                 </Grid>
@@ -265,10 +266,12 @@
                                                     CommandParameter="{Binding}" />
                                             <Button Content="Edit"
                                                     Style="{StaticResource RowActionButtonStyle}"
+                                                    Visibility="{Binding DataContext.CanManageMedicines, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVis}}"
                                                     Command="{Binding DataContext.EditMedicineCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                     CommandParameter="{Binding}" />
                                             <Button Style="{StaticResource RowDeactivateButtonStyle}"
                                                     Margin="0"
+                                                    Visibility="{Binding DataContext.CanManageMedicines, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVis}}"
                                                     Command="{Binding DataContext.ToggleActiveStatusCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                     CommandParameter="{Binding}">
                                                 <Button.Content>

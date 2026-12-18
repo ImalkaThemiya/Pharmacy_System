@@ -349,6 +349,7 @@
                                     <DataTemplate>
                                         <Button Content="Adjust Stock"
                                                 Style="{StaticResource RowActionButtonStyle}"
+                                                Visibility="{Binding DataContext.CanAdjustStock, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVis}}"
                                                 Command="{Binding DataContext.AdjustBatchStockCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                 CommandParameter="{Binding}" />
                                     </DataTemplate>

@@ -64,7 +64,7 @@ public static class RolePermissionMatrix
         new Dictionary<NavigationKey, IReadOnlyList<Permission>>
         {
             [NavigationKey.Dashboard] = [Permission.AccessDashboard],
-            [NavigationKey.Medicines] = [Permission.ViewMedicines],
+            [NavigationKey.Medicines] = [Permission.ManageMedicines, Permission.ManageCategories],
             [NavigationKey.Inventory] = [Permission.ViewInventory],
             [NavigationKey.Suppliers] = [Permission.ManageSuppliers],
             [NavigationKey.Purchases] = [Permission.ManagePurchases],

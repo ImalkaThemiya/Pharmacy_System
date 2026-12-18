@@ -786,6 +786,7 @@ internal static class Program
                 AssertTrue(!auth.HasPermission(Permission.ManageUsers), "Cashier must NOT manage users.");
                 AssertTrue(!auth.HasPermission(Permission.ManageApplicationSettings), "Cashier must NOT manage settings.");
 
+                AssertTrue(!auth.CanAccessNavigation(NavigationKey.Medicines), "Cashier sidebar hides Medicines admin page (lookup via POS).");
                 AssertTrue(!auth.CanAccessNavigation(NavigationKey.Inventory), "Cashier sidebar hides Inventory.");
                 AssertTrue(!auth.CanAccessNavigation(NavigationKey.Suppliers), "Cashier sidebar hides Suppliers.");
                 AssertTrue(!auth.CanAccessNavigation(NavigationKey.Purchases), "Cashier sidebar hides Purchases.");
@@ -869,12 +870,14 @@ internal static class Program
                 AssertThrew<AuthorizationDeniedException>(() => nav.NavigateTo(NavigationKey.Users),
                     "Direct NavigateTo while unauthenticated must throw AuthorizationDeniedException.");
 
-                // Login as Cashier -> sidebar updates dynamically (Dashboard, Medicines, SalesPos, Customers)
+                // Login as Cashier -> sidebar updates dynamically (Dashboard, SalesPos, Customers)
                 ((ISessionInitializer)session).InitializeSession(CreateActiveUser(10, 3, SystemRoleNames.Cashier), DateTime.UtcNow);
-                AssertTrue(shell.NavigationItems.Count == 4, $"Cashier should see 4 nav items, got {shell.NavigationItems.Count}.");
+                AssertTrue(shell.NavigationItems.Count == 3, $"Cashier should see 3 nav items, got {shell.NavigationItems.Count}.");
                 AssertTrue(nav.CurrentKey == NavigationKey.Dashboard, "Shell should auto-navigate to Dashboard on login.");
 
-                // Attempt direct programmatic navigation to restricted Inventory & Users destinations
+                // Attempt direct programmatic navigation to restricted Medicines, Inventory & Users destinations
+                AssertThrew<AuthorizationDeniedException>(() => nav.NavigateTo(NavigationKey.Medicines),
+                    "Cashier direct NavigateTo(Medicines) must throw AuthorizationDeniedException.");
                 AssertThrew<AuthorizationDeniedException>(() => nav.NavigateTo(NavigationKey.Inventory),
                     "Cashier direct NavigateTo(Inventory) must throw AuthorizationDeniedException.");
                 AssertThrew<AuthorizationDeniedException>(() => nav.NavigateTo(NavigationKey.Users),

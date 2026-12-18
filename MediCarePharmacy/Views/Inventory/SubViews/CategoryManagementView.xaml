@@ -68,6 +68,7 @@
                                 Margin="0,0,8,0" />
                         <Button Content="Add Category"
                                 Command="{Binding AddCategoryCommand}"
+                                Visibility="{Binding CanManageCategories, Converter={StaticResource BoolToVis}}"
                                 Style="{StaticResource PrimaryButtonStyle}" />
                     </StackPanel>
                 </Grid>
@@ -227,10 +228,12 @@
                                                     CommandParameter="{Binding}" />
                                             <Button Content="Edit"
                                                     Style="{StaticResource RowActionButtonStyle}"
+                                                    Visibility="{Binding DataContext.CanManageCategories, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVis}}"
                                                     Command="{Binding DataContext.EditCategoryCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                     CommandParameter="{Binding}" />
                                             <Button Style="{StaticResource RowDeactivateButtonStyle}"
                                                     Margin="0"
+                                                    Visibility="{Binding DataContext.CanManageCategories, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVis}}"
                                                     Command="{Binding DataContext.ToggleActiveStatusCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                     CommandParameter="{Binding}">
                                                 <Button.Content>

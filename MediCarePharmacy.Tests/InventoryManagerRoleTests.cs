@@ -105,36 +105,73 @@ internal static class InventoryManagerRoleTests
             return Task.CompletedTask;
         }, record);
 
-        await RunCaseAsync("INVMGR-02: Navigation, Reports tab scoping & Dashboard visibility for Inventory Manager", () =>
+        await RunCaseAsync("INVMGR-02: Role-specific sidebar navigation, common account actions, protected factories & session-switch clearing for all 4 roles", () =>
         {
-            (AuthorizationService auth, SessionService session) = CreateInMemoryAuth(40, SystemRoleNames.InventoryManager, "inv_mgr_nav");
+            (AuthorizationService auth, SessionService session) = CreateInMemoryAuth(1, SystemRoleNames.Administrator, "nav_admin");
             INavigationService nav = NavigationBootstrapper.CreateConfiguredNavigationService(auth);
             MainViewModel shell = new(nav, session, auth);
 
             try
             {
-                // Authorized navigation
-                TestAssert.True(auth.CanAccessNavigation(NavigationKey.Dashboard), "Can access Dashboard.");
-                TestAssert.True(auth.CanAccessNavigation(NavigationKey.Medicines), "Can access Medicines (read-only lookup).");
-                TestAssert.True(auth.CanAccessNavigation(NavigationKey.Inventory), "Can access Inventory.");
-                TestAssert.True(auth.CanAccessNavigation(NavigationKey.Suppliers), "Can access Suppliers.");
-                TestAssert.True(auth.CanAccessNavigation(NavigationKey.Purchases), "Can access Purchases.");
-                TestAssert.True(auth.CanAccessNavigation(NavigationKey.Reports), "Can access Reports.");
-                TestAssert.True(auth.CanAccessNavigation(NavigationKey.Profile), "Can access Profile.");
+                // 1. Administrator: exact 10 sidebar items + common account navigation
+                NavigationKey[] adminExpected =
+                [
+                    NavigationKey.Dashboard, NavigationKey.Medicines, NavigationKey.Inventory,
+                    NavigationKey.Suppliers, NavigationKey.Purchases, NavigationKey.SalesPos,
+                    NavigationKey.Customers, NavigationKey.Users, NavigationKey.Reports, NavigationKey.Settings
+                ];
+                AssertExactSidebar(shell, auth, nav, adminExpected, "Administrator");
+                TestAssert.True(shell.CanAccessAccountActions && shell.OpenProfileCommand.CanExecute(null) && shell.ChangePasswordCommand.CanExecute(null) && shell.LogoutCommand.CanExecute(null),
+                    "Administrator has My Profile, Change Password, and Logout.");
+                BaseViewModel? adminDashVm = shell.CurrentViewModel;
+                TestAssert.True(adminDashVm is DashboardViewModel, "Admin lands on Dashboard.");
 
-                // Restricted navigation hidden & programmatically blocked
-                NavigationKey[] blocked = [NavigationKey.SalesPos, NavigationKey.Customers, NavigationKey.Users, NavigationKey.Settings];
-                foreach (NavigationKey key in blocked)
+                // 2. Switch to Pharmacist -> previous Admin ViewModel cleared & replaced; exact 6 sidebar items
+                ((ISessionInitializer)session).InitializeSession(new User
                 {
-                    TestAssert.True(!auth.CanAccessNavigation(key), $"Sidebar must hide {key}.");
-                    TestAssert.True(shell.NavigationItems.All(i => i.Key != key), $"NavigationItems must exclude {key}.");
-                    bool threw = false;
-                    try { nav.NavigateTo(key); }
-                    catch (AuthorizationDeniedException) { threw = true; }
-                    TestAssert.True(threw, $"Direct NavigateTo({key}) must throw AuthorizationDeniedException.");
-                }
+                    UserId = 20, RoleId = 2, RoleName = SystemRoleNames.Pharmacist, IsRoleActive = true,
+                    Username = "nav_pharm", FullName = "Nav Pharmacist", IsActive = true
+                }, DateTime.UtcNow);
+                TestAssert.True(!ReferenceEquals(adminDashVm, shell.CurrentViewModel),
+                    "Switching from Admin to Pharmacist must clear and replace previous user's DashboardViewModel.");
+                NavigationKey[] pharmExpected =
+                [
+                    NavigationKey.Dashboard, NavigationKey.Medicines, NavigationKey.Inventory,
+                    NavigationKey.SalesPos, NavigationKey.Customers, NavigationKey.Reports
+                ];
+                AssertExactSidebar(shell, auth, nav, pharmExpected, "Pharmacist");
+                TestAssert.True(shell.CanAccessAccountActions && shell.OpenProfileCommand.CanExecute(null) && shell.ChangePasswordCommand.CanExecute(null) && shell.LogoutCommand.CanExecute(null),
+                    "Pharmacist has My Profile, Change Password, and Logout.");
 
-                // ReportsViewModel shows ONLY Inventory & Purchase Reports; hides & blocks Financial Reports
+                // Pharmacist ReportsViewModel shows ONLY Inventory Reports
+                ReportsViewModel pharmReportsVm = new(
+                    MediCarePharmacy.ViewModels.Inventory.InventoryViewModel.CreateDefaultReportsViewModel(),
+                    authorizationService: auth);
+                TestAssert.True(pharmReportsVm.CanViewInventoryReports && !pharmReportsVm.CanViewPurchaseReports && !pharmReportsVm.CanViewFinancialReports,
+                    "Pharmacist sees Inventory Reports tab ONLY (Purchase and Financial hidden).");
+                TestAssert.True(!pharmReportsVm.SelectReportSectionCommand.CanExecute("Purchasing") && !pharmReportsVm.SelectReportSectionCommand.CanExecute("Financial"),
+                    "Pharmacist cannot switch to Purchasing or Financial report tabs.");
+                pharmReportsVm.FinancialReportsViewModel.Detach();
+
+                // 3. Switch to Inventory Manager -> previous Pharmacist ViewModel cleared & replaced; exact 5 sidebar items
+                BaseViewModel? pharmDashVm = shell.CurrentViewModel;
+                ((ISessionInitializer)session).InitializeSession(new User
+                {
+                    UserId = 40, RoleId = 4, RoleName = SystemRoleNames.InventoryManager, IsRoleActive = true,
+                    Username = "nav_invmgr", FullName = "Nav Inventory Manager", IsActive = true
+                }, DateTime.UtcNow);
+                TestAssert.True(!ReferenceEquals(pharmDashVm, shell.CurrentViewModel),
+                    "Switching from Pharmacist to Inventory Manager must clear previous ViewModel.");
+                NavigationKey[] invMgrExpected =
+                [
+                    NavigationKey.Dashboard, NavigationKey.Inventory, NavigationKey.Suppliers,
+                    NavigationKey.Purchases, NavigationKey.Reports
+                ];
+                AssertExactSidebar(shell, auth, nav, invMgrExpected, "Inventory Manager");
+                TestAssert.True(shell.CanAccessAccountActions && shell.OpenProfileCommand.CanExecute(null) && shell.ChangePasswordCommand.CanExecute(null) && shell.LogoutCommand.CanExecute(null),
+                    "Inventory Manager has My Profile, Change Password, and Logout.");
+
+                // Inventory Manager ReportsViewModel shows ONLY Inventory & Purchase Reports; hides & blocks Financial Reports
                 ReportsViewModel reportsVm = new(
                     MediCarePharmacy.ViewModels.Inventory.InventoryViewModel.CreateDefaultReportsViewModel(),
                     authorizationService: auth);
@@ -144,8 +181,9 @@ internal static class InventoryManagerRoleTests
                 TestAssert.True(!reportsVm.SelectReportSectionCommand.CanExecute("Financial"), "Financial Reports tab command blocked.");
                 reportsVm.SelectReportSectionCommand.Execute("Financial");
                 TestAssert.True(!reportsVm.IsFinancialSection, "Cannot switch to Financial section.");
+                reportsVm.FinancialReportsViewModel.Detach();
 
-                // DashboardViewModel shows inventory/purchasing, hides sales & financial summary
+                // Inventory Manager DashboardViewModel
                 DashboardViewModel dashVm = new(auth);
                 TestAssert.True(dashVm.CanViewMedicineCatalogSummary && dashVm.CanViewInventoryAlertsSummary && dashVm.CanViewPurchasingDashboard,
                     "Dashboard shows medicine count, inventory alerts, and purchasing overview.");
@@ -154,18 +192,33 @@ internal static class InventoryManagerRoleTests
                 TestAssert.True(dashVm.DashboardScopeMessage.Contains("Inventory Manager", StringComparison.OrdinalIgnoreCase),
                     "Dashboard displays Inventory Manager scope message.");
 
-                reportsVm.FinancialReportsViewModel.Detach();
+                // 4. Switch to Cashier -> previous Inventory Manager ViewModel cleared & replaced; exact 3 sidebar items
+                BaseViewModel? invDashVm = shell.CurrentViewModel;
+                ((ISessionInitializer)session).InitializeSession(new User
+                {
+                    UserId = 30, RoleId = 3, RoleName = SystemRoleNames.Cashier, IsRoleActive = true,
+                    Username = "nav_cashier", FullName = "Nav Cashier", IsActive = true
+                }, DateTime.UtcNow);
+                TestAssert.True(!ReferenceEquals(invDashVm, shell.CurrentViewModel),
+                    "Switching from Inventory Manager to Cashier must clear previous ViewModel.");
+                NavigationKey[] cashierExpected =
+                [
+                    NavigationKey.Dashboard, NavigationKey.SalesPos, NavigationKey.Customers
+                ];
+                AssertExactSidebar(shell, auth, nav, cashierExpected, "Cashier");
+                TestAssert.True(shell.CanAccessAccountActions && shell.OpenProfileCommand.CanExecute(null) && shell.ChangePasswordCommand.CanExecute(null) && shell.LogoutCommand.CanExecute(null),
+                    "Cashier has My Profile, Change Password, and Logout.");
 
-                // Pharmacist ReportsViewModel shows ONLY Inventory Reports (hides & blocks Purchase and Financial Reports)
-                (AuthorizationService pharmAuth, _) = CreateInMemoryAuth(20, SystemRoleNames.Pharmacist, "pharm_reports_check");
-                ReportsViewModel pharmReportsVm = new(
-                    MediCarePharmacy.ViewModels.Inventory.InventoryViewModel.CreateDefaultReportsViewModel(),
-                    authorizationService: pharmAuth);
-                TestAssert.True(pharmReportsVm.CanViewInventoryReports && !pharmReportsVm.CanViewPurchaseReports && !pharmReportsVm.CanViewFinancialReports,
-                    "Pharmacist sees Inventory Reports tab ONLY (Purchase and Financial hidden).");
-                TestAssert.True(!pharmReportsVm.SelectReportSectionCommand.CanExecute("Purchasing") && !pharmReportsVm.SelectReportSectionCommand.CanExecute("Financial"),
-                    "Pharmacist cannot switch to Purchasing or Financial report tabs.");
-                pharmReportsVm.FinancialReportsViewModel.Detach();
+                // 5. Common Profile navigation works for authenticated user & Logout clears sidebar + current view
+                shell.OpenProfileCommand.Execute(null);
+                TestAssert.Equal(NavigationKey.Profile, nav.CurrentKey, "My Profile opens NavigationKey.Profile.");
+                TestAssert.True(shell.IsProfileSelected, "IsProfileSelected highlights My Profile in sidebar.");
+
+                session.ClearSession(SessionEndReason.UserLogout);
+                TestAssert.Equal(0, shell.NavigationItems.Count, "Logout clears all sidebar navigation items.");
+                TestAssert.True(shell.CurrentViewModel is null && nav.CurrentKey is null, "Logout clears current ViewModel and sensitive state.");
+                TestAssert.True(!shell.CanAccessAccountActions && !shell.OpenProfileCommand.CanExecute(null) && !shell.ChangePasswordCommand.CanExecute(null),
+                    "Logout disables common account actions.");
             }
             finally
             {
@@ -483,6 +536,48 @@ internal static class InventoryManagerRoleTests
         finally
         {
             await DropIsolatedDatabaseAsync(baseConfig, password);
+        }
+    }
+
+    private static void AssertExactSidebar(
+        MainViewModel shell,
+        IAuthorizationService auth,
+        INavigationService nav,
+        NavigationKey[] expectedKeys,
+        string roleLabel)
+    {
+        NavigationKey[] actualKeys = shell.NavigationItems.Select(i => i.Key).ToArray();
+        TestAssert.Equal(expectedKeys.Length, actualKeys.Length,
+            $"{roleLabel} sidebar item count mismatch (expected: {string.Join(", ", expectedKeys)}; actual: {string.Join(", ", actualKeys)}).");
+
+        for (int i = 0; i < expectedKeys.Length; i++)
+        {
+            TestAssert.Equal(expectedKeys[i], actualKeys[i], $"{roleLabel} sidebar order mismatch at index {i}.");
+            TestAssert.True(auth.CanAccessNavigation(expectedKeys[i]), $"{roleLabel} must access {expectedKeys[i]}.");
+            TestAssert.True(shell.NavigateCommand.CanExecute(expectedKeys[i]), $"{roleLabel} NavigateCommand must allow {expectedKeys[i]}.");
+        }
+
+        NavigationKey[] allSidebarKeys =
+        [
+            NavigationKey.Dashboard, NavigationKey.Medicines, NavigationKey.Inventory,
+            NavigationKey.Suppliers, NavigationKey.Purchases, NavigationKey.SalesPos,
+            NavigationKey.Customers, NavigationKey.Users, NavigationKey.Reports, NavigationKey.Settings
+        ];
+
+        HashSet<NavigationKey> allowedSet = new(expectedKeys);
+        foreach (NavigationKey key in allSidebarKeys.Where(k => !allowedSet.Contains(k)))
+        {
+            TestAssert.True(!auth.CanAccessNavigation(key), $"{roleLabel} must NOT access {key}.");
+            TestAssert.True(!shell.NavigateCommand.CanExecute(key), $"{roleLabel} NavigateCommand must disable {key}.");
+
+            bool threw = false;
+            try { nav.NavigateTo(key); }
+            catch (AuthorizationDeniedException) { threw = true; }
+            TestAssert.True(threw, $"{roleLabel} direct NavigateTo({key}) must throw AuthorizationDeniedException.");
+
+            NavigationKey? beforeKey = nav.CurrentKey;
+            shell.NavigateCommand.Execute(key);
+            TestAssert.Equal(beforeKey, nav.CurrentKey, $"{roleLabel} unauthorized NavigateCommand({key}) must not navigate.");
         }
     }
 

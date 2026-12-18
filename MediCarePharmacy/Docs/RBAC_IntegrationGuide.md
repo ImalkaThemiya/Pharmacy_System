@@ -55,7 +55,7 @@ Roles are resolved by **name** (`SystemRoleNames`) from the MySQL `roles` tableâ
 | `NavigationKey` | Required Permission(s) | Admin | Pharmacist | Inventory Manager | Cashier |
 | :--- | :--- | :---: | :---: | :---: | :---: |
 | `Dashboard` | `AccessDashboard` | Visible | Visible | Visible | Visible |
-| `Medicines` | `ViewMedicines` | Visible | Visible | Visible (read-only) | Visible (read-only lookup) |
+| `Medicines` | `ManageMedicines` or `ManageCategories` | Visible | Visible | Hidden (lookup via Inventory/Purchases) | Hidden (lookup via Sales/POS) |
 | `Inventory` | `ViewInventory` | Visible | Visible (monitor + batch metadata) | Visible (full management) | Hidden |
 | `Suppliers` | `ManageSuppliers` | Visible | Hidden | Visible | Hidden |
 | `Purchases` | `ManagePurchases` | Visible | Hidden | Visible | Hidden |
