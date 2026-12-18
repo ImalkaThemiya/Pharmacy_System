@@ -46,6 +46,7 @@ public sealed class SalesPosViewModel : BaseViewModel, IUnsavedChangesAware
     private readonly IInventoryStockService _inventoryStockService;
     private readonly IMedicineCategoryRepository _categoryRepository;
     private readonly ICustomerLookupService _customerLookupService;
+    private readonly ISaleService? _saleService;
     private readonly PosCartService _posCartService;
     private readonly ISalesCalculationService _calculationService;
     private readonly ICashierDiscountPolicy _discountPolicy;
@@ -68,7 +69,7 @@ public sealed class SalesPosViewModel : BaseViewModel, IUnsavedChangesAware
     private readonly AsyncRelayCommand _searchCustomersCommand;
     private readonly AsyncRelayCommand _refreshCustomersCommand;
     private readonly RelayCommand _selectWalkInCommand;
-    private readonly RelayCommand _proceedToPaymentCommand;
+    private readonly AsyncRelayCommand _proceedToPaymentCommand;
 
     private CancellationTokenSource? _medicineDebounceCts;
     private CancellationTokenSource? _medicineLoadCts;
@@ -111,6 +112,7 @@ public sealed class SalesPosViewModel : BaseViewModel, IUnsavedChangesAware
          IInventoryStockService InventoryStock,
          IMedicineCategoryRepository CategoryRepo,
          ICustomerLookupService CustomerLookup,
+         ISaleService SaleService,
          ISalesCalculationService Calc,
          IAuthorizationService Auth,
          ISessionService Session,
@@ -127,7 +129,8 @@ public sealed class SalesPosViewModel : BaseViewModel, IUnsavedChangesAware
             deps.Dialog,
             deps.PosDialog,
             deps.Calc,
-            settingsService: deps.Settings)
+            settingsService: deps.Settings,
+            saleService: deps.SaleService)
     {
     }
 
@@ -144,12 +147,14 @@ public sealed class SalesPosViewModel : BaseViewModel, IUnsavedChangesAware
         ICashierDiscountPolicy? discountPolicy = null,
         IPrescriptionVerificationPolicy? prescriptionPolicy = null,
         ISettingsService? settingsService = null,
-        TimeSpan? searchDebounceDelay = null)
+        TimeSpan? searchDebounceDelay = null,
+        ISaleService? saleService = null)
     {
         _medicineLookupService = medicineLookupService ?? throw new ArgumentNullException(nameof(medicineLookupService));
         _inventoryStockService = inventoryStockService ?? throw new ArgumentNullException(nameof(inventoryStockService));
         _categoryRepository = categoryRepository ?? throw new ArgumentNullException(nameof(categoryRepository));
         _customerLookupService = customerLookupService ?? throw new ArgumentNullException(nameof(customerLookupService));
+        _saleService = saleService;
         _authorizationService = authorizationService ?? throw new ArgumentNullException(nameof(authorizationService));
         _sessionService = sessionService ?? throw new ArgumentNullException(nameof(sessionService));
         _dialogService = dialogService ?? throw new ArgumentNullException(nameof(dialogService));
@@ -194,7 +199,7 @@ public sealed class SalesPosViewModel : BaseViewModel, IUnsavedChangesAware
         _searchCustomersCommand = new AsyncRelayCommand(LoadCustomersAsync, () => CanProcessSales && !IsLoadingCustomers);
         _refreshCustomersCommand = new AsyncRelayCommand(RefreshCustomersAsync, () => CanProcessSales && !IsLoadingCustomers);
         _selectWalkInCommand = new RelayCommand(_ => SelectedCustomer = PosCustomerOption.WalkIn, _ => CanProcessSales);
-        _proceedToPaymentCommand = new RelayCommand(_ => OpenPaymentPreview(), _ => CanProceedToPayment);
+        _proceedToPaymentCommand = new AsyncRelayCommand(OpenPaymentAndCheckoutAsync, () => CanProceedToPayment);
 
         if (!CanProcessSales)
         {
@@ -886,6 +891,8 @@ public sealed class SalesPosViewModel : BaseViewModel, IUnsavedChangesAware
         await LoadCustomersAsync();
     }
 
+    public event EventHandler<SaleReceiptResult>? SaleCompleted;
+
     public PaymentPreviewViewModel? OpenPaymentPreview()
     {
         if (!CanProceedToPayment)
@@ -893,13 +900,115 @@ public sealed class SalesPosViewModel : BaseViewModel, IUnsavedChangesAware
             return null;
         }
 
+        SaleCartItemRequest[] snapshotItems = CartItems.Select(i => i.ToCartRequest()).ToArray();
         PaymentPreviewViewModel previewVm = new(
-            CurrentTotals,
-            SelectedCustomer.IsWalkIn ? "Walk-In Customer" : SelectedCustomer.DisplayName,
-            _calculationService);
+            totals: CurrentTotals,
+            customerDisplayName: SelectedCustomer.IsWalkIn ? "Walk-In Customer" : SelectedCustomer.DisplayName,
+            calculationService: _calculationService,
+            saleService: _saleService,
+            customerId: SelectedCustomer.CustomerId,
+            invoiceDiscountLkr: CurrentTotals.InvoiceDiscountAmountLkr,
+            cartItems: snapshotItems);
 
         _posDialogService.ShowPaymentPreviewDialog(previewVm);
         return previewVm;
+    }
+
+    public async Task<SaleReceiptResult?> OpenPaymentAndCheckoutAsync()
+    {
+        PaymentPreviewViewModel? dialogVm = OpenPaymentPreview();
+        if (dialogVm is null)
+        {
+            return null;
+        }
+
+        if (dialogVm.CommittedReceipt is not null)
+        {
+            SaleReceiptResult committed = dialogVm.CommittedReceipt;
+
+            // Generate customer invoice strictly from persisted sale data (never mutable cart state)
+            if (_saleService is not null)
+            {
+                try
+                {
+                    SaleInvoiceDto? persistedInvoice = await _saleService.GetSaleInvoiceAsync(committed.SaleId);
+                    if (persistedInvoice is not null)
+                    {
+                        _posDialogService.ShowInvoiceReceiptDialog(
+                            persistedInvoice,
+                            _settingsService.CurrentSettings.DateFormat);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    // Invoice display failure never duplicates or rolls back the committed sale.
+                    CartErrorMessage = $"Sale {committed.InvoiceNumber} committed, but invoice preview failed to open: {ex.Message}";
+                }
+            }
+
+            ClearCartInternal();
+            CartStatusMessage = $"Sale {committed.InvoiceNumber} completed ({SalesCalculationService.FormatCurrency(committed.TotalAmountLkr)}). Ready for next transaction.";
+            await LoadCatalogMedicinesAsync();
+            SaleCompleted?.Invoke(this, committed);
+            return committed;
+        }
+
+        if (dialogVm.RequiresCartRefresh)
+        {
+            await RefreshCartAllocationsAfterDriftAsync();
+        }
+
+        return null;
+    }
+
+    private async Task RefreshCartAllocationsAfterDriftAsync()
+    {
+        try
+        {
+            IsBusy = true;
+            await LoadCatalogMedicinesAsync();
+
+            List<CartItemViewModel> toRemove = new();
+            foreach (CartItemViewModel item in CartItems.ToList())
+            {
+                try
+                {
+                    decimal disc = ParseAuthorizedItemDiscount(item);
+                    (SaleLineCalculationResult refreshedLine, int liveSellable) =
+                        await _posCartService.PreviewCartLineAsync(item.MedicineId, item.Quantity, disc);
+                    item.UpdateCalculation(refreshedLine, liveSellable, syncDiscountText: false);
+                }
+                catch
+                {
+                    int liveStock = await _inventoryStockService.GetSellableStockAsync(item.MedicineId);
+                    if (liveStock <= 0)
+                    {
+                        toRemove.Add(item);
+                    }
+                    else
+                    {
+                        (SaleLineCalculationResult clamped, int stock) =
+                            await _posCartService.PreviewCartLineAsync(item.MedicineId, Math.Min(item.Quantity, liveStock), 0m);
+                        item.UpdateCalculation(clamped, stock, syncDiscountText: true);
+                    }
+                }
+            }
+
+            foreach (CartItemViewModel gone in toRemove)
+            {
+                CartItems.Remove(gone);
+            }
+
+            RecalculateCartTotals();
+            await EvaluatePrescriptionPolicyAsync();
+            NotifyCartChanged();
+            CartErrorMessage = "Stock quantities or batch selling prices changed concurrently. Cart totals have been refreshed — please review before proceeding to payment.";
+        }
+        finally
+        {
+            IsBusy = false;
+            RaiseCommandStates();
+        }
     }
 
     private async Task<bool> AddMedicineToCartCoreAsync(MedicineLookupItem medicine, int quantityToAdd)
@@ -1212,6 +1321,7 @@ public sealed class SalesPosViewModel : BaseViewModel, IUnsavedChangesAware
         IInventoryStockService InventoryStock,
         IMedicineCategoryRepository CategoryRepo,
         ICustomerLookupService CustomerLookup,
+        ISaleService SaleService,
         ISalesCalculationService Calc,
         IAuthorizationService Auth,
         ISessionService Session,
@@ -1225,14 +1335,28 @@ public sealed class SalesPosViewModel : BaseViewModel, IUnsavedChangesAware
         MedicineCategoryRepository catRepo = new(db);
         IMedicineLookupService medLookup = new MedicineService(new MedicineRepository(db), catRepo);
         IInventoryStockService stockSvc = new InventoryStockService(db, new MedicineBatchRepository(db), new StockMovementRepository(db));
-        ICustomerLookupService custLookup = new CustomerLookupService(new CustomerRepository(db), auth);
+        CustomerRepository custRepo = new(db);
+        ICustomerLookupService custLookup = new CustomerLookupService(custRepo, auth);
+        ISalesCalculationService calc = new SalesCalculationService();
+        ISaleService saleService = new SaleService(
+            db,
+            new SaleRepository(db),
+            custRepo,
+            medLookup,
+            stockSvc,
+            auth,
+            session,
+            PendingOperationTracker.Shared,
+            SettingsService.Shared,
+            calc);
 
         return (
             medLookup,
             stockSvc,
             catRepo,
             custLookup,
-            new SalesCalculationService(),
+            saleService,
+            calc,
             auth,
             session,
             new DialogService(),

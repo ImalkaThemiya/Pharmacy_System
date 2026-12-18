@@ -100,6 +100,7 @@ internal static class Program
         {
             Console.WriteLine("\n-- Member 04 Isolated MySQL Integration Tests (Database: medicare_pharmacy_test) --");
             CustomerIsolatedMySqlIntegrationTests.RunAllAsync(RecordMember4).GetAwaiter().GetResult();
+            SaleCheckoutIsolatedMySqlIntegrationTests.RunAllAsync(RecordMember4).GetAwaiter().GetResult();
         }
         else
         {

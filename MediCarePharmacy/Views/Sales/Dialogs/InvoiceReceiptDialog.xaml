@@ -1,0 +1,104 @@
+<Window x:Class="MediCarePharmacy.Views.Sales.Dialogs.InvoiceReceiptDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:components="clr-namespace:MediCarePharmacy.Views.Components"
+        xmlns:helpers="clr-namespace:MediCarePharmacy.Helpers"
+        Title="{Binding PageTitle}"
+        Width="740"
+        Height="640"
+        MinWidth="600"
+        MinHeight="500"
+        ResizeMode="CanResizeWithGrip"
+        WindowStartupLocation="CenterOwner"
+        Background="{StaticResource MainBackgroundBrush}"
+        FontFamily="{StaticResource PrimaryFontFamily}">
+
+    <Window.Resources>
+        <helpers:BoolToVisibilityConverter x:Key="BoolToVis" />
+    </Window.Resources>
+
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Success Header -->
+        <Border Grid.Row="0"
+                Background="{StaticResource SuccessSubtleBrush}"
+                BorderBrush="{StaticResource SuccessBorderBrush}"
+                BorderThickness="1"
+                CornerRadius="4"
+                Padding="14,12"
+                Margin="0,0,0,12">
+            <DockPanel LastChildFill="True">
+                <components:StatusBadge DockPanel.Dock="Right"
+                                        Text="Committed"
+                                        Status="Success"
+                                        VerticalAlignment="Center"
+                                        Margin="12,0,0,0" />
+                <StackPanel>
+                    <TextBlock Text="{Binding PageTitle}"
+                               Style="{StaticResource SectionHeadingTextStyle}"
+                               Foreground="{StaticResource SuccessTextBrush}" />
+                    <TextBlock Text="Sale recorded, FEFO stock deducted, and payment confirmed. Use Print / Save as PDF below."
+                               Style="{StaticResource BodyTextStyle}"
+                               FontSize="12"
+                               Foreground="{StaticResource SuccessTextBrush}"
+                               Margin="0,2,0,0" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- Print Feedback Banners -->
+        <StackPanel Grid.Row="1">
+            <Border Style="{StaticResource ValidationBannerStyle}"
+                    Margin="0,0,0,10"
+                    Visibility="{Binding HasPrintErrorMessage, Converter={StaticResource BoolToVis}}">
+                <TextBlock Text="{Binding PrintErrorMessage}"
+                           Style="{StaticResource ValidationMessageStyle}"
+                           Margin="0" />
+            </Border>
+
+            <Border Style="{StaticResource InfoBannerStyle}"
+                    Margin="0,0,0,10"
+                    Visibility="{Binding HasPrintStatusMessage, Converter={StaticResource BoolToVis}}">
+                <TextBlock Text="{Binding PrintStatusMessage}"
+                           Style="{StaticResource BodyTextStyle}"
+                           FontSize="12" />
+            </Border>
+        </StackPanel>
+
+        <!-- Live FlowDocument Invoice Print Preview -->
+        <Border Grid.Row="2" Style="{StaticResource SurfacePanelStyle}" Padding="4">
+            <FlowDocumentScrollViewer x:Name="InvoicePreviewViewer"
+                                      Document="{Binding Document}"
+                                      IsToolBarVisible="False"
+                                      VerticalScrollBarVisibility="Auto"
+                                      Background="White" />
+        </Border>
+
+        <!-- Footer Actions -->
+        <DockPanel Grid.Row="3" Margin="0,14,0,0" LastChildFill="False">
+            <TextBlock Text="Tip: Select 'Microsoft Print to PDF' in the print dialog to export a PDF invoice."
+                       Style="{StaticResource SecondaryTextStyle}"
+                       FontSize="11.5"
+                       VerticalAlignment="Center"
+                       DockPanel.Dock="Left" />
+
+            <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                <Button Content="Print / Save as PDF"
+                        Click="PrintButton_Click"
+                        Style="{StaticResource SecondaryButtonStyle}"
+                        Margin="0,0,8,0" />
+                <Button Content="Done / New Sale"
+                        Command="{Binding CloseCommand}"
+                        Style="{StaticResource PrimaryButtonStyle}"
+                        IsDefault="True"
+                        IsCancel="True" />
+            </StackPanel>
+        </DockPanel>
+    </Grid>
+</Window>

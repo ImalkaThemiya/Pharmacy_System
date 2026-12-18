@@ -176,6 +176,18 @@ public static class NavigationBootstrapper
         IPosDialogService posDialogService = new PosDialogService();
         IMedicineCategoryRepository posCategoryRepository = new MedicineCategoryRepository(databaseConnection);
         ISalesCalculationService salesCalculationService = new SalesCalculationService();
+        ISaleRepository saleRepository = new SaleRepository(databaseConnection);
+        ISaleService saleService = new SaleService(
+            databaseConnection,
+            saleRepository,
+            customerRepository,
+            medicineLookupService,
+            purchasingInventoryStockService,
+            authorizationService,
+            SessionService.Shared,
+            PendingOperationTracker.Shared,
+            SettingsService.Shared,
+            salesCalculationService);
 
         navigationService.Register(
             NavigationKey.SalesPos,
@@ -189,7 +201,8 @@ public static class NavigationBootstrapper
                 dialogService: dialogService,
                 posDialogService: posDialogService,
                 calculationService: salesCalculationService,
-                settingsService: SettingsService.Shared));
+                settingsService: SettingsService.Shared,
+                saleService: saleService));
         navigationService.Register(
             NavigationKey.Customers,
             () => new CustomersViewModel(

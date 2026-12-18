@@ -1,4 +1,5 @@
 using System.Windows;
+using MediCarePharmacy.Models.Sales;
 using MediCarePharmacy.Services.Sales.Contracts;
 using MediCarePharmacy.ViewModels.Sales;
 using MediCarePharmacy.Views.Sales.Dialogs;
@@ -6,7 +7,7 @@ using MediCarePharmacy.Views.Sales.Dialogs;
 namespace MediCarePharmacy.Services.Sales;
 
 /// <summary>
-/// WPF implementation of <see cref="IPosDialogService"/> opening the Payment Preview modal dialog.
+/// WPF implementation of <see cref="IPosDialogService"/> opening Payment Checkout and Customer Invoice dialogs.
 /// </summary>
 public sealed class PosDialogService : IPosDialogService
 {
@@ -15,6 +16,22 @@ public sealed class PosDialogService : IPosDialogService
         ArgumentNullException.ThrowIfNull(viewModel);
 
         PaymentPreviewDialog dialog = new(viewModel);
+        AttachOwner(dialog);
+        dialog.ShowDialog();
+    }
+
+    public void ShowInvoiceReceiptDialog(SaleInvoiceDto invoice, string? dateFormat = null)
+    {
+        ArgumentNullException.ThrowIfNull(invoice);
+
+        InvoiceReceiptViewModel viewModel = new(invoice, dateFormat);
+        InvoiceReceiptDialog dialog = new(viewModel);
+        AttachOwner(dialog);
+        dialog.ShowDialog();
+    }
+
+    private static void AttachOwner(Window dialog)
+    {
         Window? owner = Application.Current?.Windows
             .OfType<Window>()
             .FirstOrDefault(window => window.IsActive)
@@ -24,7 +41,5 @@ public sealed class PosDialogService : IPosDialogService
         {
             dialog.Owner = owner;
         }
-
-        dialog.ShowDialog();
     }
 }

@@ -371,7 +371,9 @@ internal static class PosCartAndBillingUnitTests
     private sealed class FakePosDialogService : IPosDialogService
     {
         public int OpenedCount { get; private set; }
+        public int InvoiceOpenedCount { get; private set; }
         public void ShowPaymentPreviewDialog(PaymentPreviewViewModel viewModel) => OpenedCount++;
+        public void ShowInvoiceReceiptDialog(SaleInvoiceDto invoice, string? dateFormat = null) => InvoiceOpenedCount++;
     }
 
     private sealed class FakeCategoryRepo : IMedicineCategoryRepository

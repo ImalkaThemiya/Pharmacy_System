@@ -504,8 +504,38 @@ internal static class WpfLayoutSmokeTests
 
                 SaleTotalsCalculationResult totals = calc.CalculateInvoiceTotals([lineCalc], 0m);
                 PaymentPreviewDialog previewDialog = new(new PaymentPreviewViewModel(totals, "Walk-In Customer", calc));
-                previewDialog.Measure(new Size(540, 600));
-                previewDialog.Arrange(new Rect(new Size(540, 600)));
+                previewDialog.Measure(new Size(620, 640));
+                previewDialog.Arrange(new Rect(new Size(620, 640)));
+
+                // Verify InvoiceReceiptDialog + FlowDocument generation (and verify NO acquisition cost leaks)
+                SaleDetailsDto sampleSaleDetails = new(
+                    SaleId: 1, InvoiceNumber: "INV-20261218-AABBCCDDEE", CashierUserId: 104,
+                    CashierUsername: "ui_pos_pharmacist", CashierFullName: "UI POS Pharmacist",
+                    CustomerId: null, CustomerName: null, CustomerPhone: null, CustomerIsActive: null,
+                    SaleDate: DateTime.Now, SubtotalAmountLkr: 35.00m, DiscountAmountLkr: 0.00m, TotalAmountLkr: 35.00m,
+                    Status: SaleStatus.Completed, Notes: null, CreatedAt: DateTime.Now, UpdatedAt: DateTime.Now,
+                    Items:
+                    [
+                        new SaleLineDetailsDto(1, 1, 101, 1, "MED-0001", "Paracetamol", "Panadol", "500 mg", "Tablet", "Tablet",
+                            "PCM-A1", exp1, 3, 3.77m, 7.00m, 0.50m, 20.50m, false, true),
+                        new SaleLineDetailsDto(2, 1, 102, 1, "MED-0001", "Paracetamol", "Panadol", "500 mg", "Tablet", "Tablet",
+                            "PCM-B2", exp2, 2, 4.13m, 7.50m, 0.50m, 14.50m, false, true)
+                    ],
+                    Payments:
+                    [
+                        new SalePaymentDetailsDto(1, 1, PaymentMethod.Cash, 35.00m, 50.00m, 15.00m, null, PaymentStatus.Paid, DateTime.Now, 104, "ui_pos_pharmacist")
+                    ]);
+                SaleInvoiceDto sampleInvoice = new("MediCarePharmacy", "100 Galle Rd, Colombo", "011-234-5678", "care@medicare.lk", "LKR", sampleSaleDetails);
+                InvoiceReceiptViewModel invVm = new(sampleInvoice, SupportedDateFormats.IsoDate);
+                string docText = new System.Windows.Documents.TextRange(invVm.Document.ContentStart, invVm.Document.ContentEnd).Text;
+                TestAssert.True(docText.Contains("INV-20261218-AABBCCDDEE") && docText.Contains("Walk-In Customer") && docText.Contains("LKR 35.00"),
+                    "Invoice FlowDocument renders invoice number, customer & payable total.");
+                TestAssert.True(!docText.Contains("3.77") && !docText.Contains("4.13") && !docText.Contains("Gross Profit", StringComparison.OrdinalIgnoreCase),
+                    "Customer invoice never exposes acquisition cost or gross profit.");
+
+                InvoiceReceiptDialog invoiceDialog = new(invVm);
+                invoiceDialog.Measure(new Size(740, 640));
+                invoiceDialog.Arrange(new Rect(new Size(740, 640)));
 
                 posVm.Detach();
             }

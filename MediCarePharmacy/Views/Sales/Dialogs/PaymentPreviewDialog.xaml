@@ -3,12 +3,13 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:components="clr-namespace:MediCarePharmacy.Views.Components"
         xmlns:helpers="clr-namespace:MediCarePharmacy.Helpers"
-        Title="MediCarePharmacy — Payment Preview"
-        Width="540"
-        MinWidth="460"
-        SizeToContent="Height"
-        MaxHeight="640"
-        ResizeMode="NoResize"
+        x:Name="PaymentDialogRoot"
+        Title="{Binding PageTitle}"
+        Width="620"
+        MinWidth="520"
+        Height="640"
+        MinHeight="520"
+        ResizeMode="CanResizeWithGrip"
         WindowStartupLocation="CenterOwner"
         Background="{StaticResource MainBackgroundBrush}"
         FontFamily="{StaticResource PrimaryFontFamily}">
@@ -17,162 +18,289 @@
         <helpers:BoolToVisibilityConverter x:Key="BoolToVis" />
     </Window.Resources>
 
-    <Grid Margin="20">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-        </Grid.RowDefinitions>
+    <Grid>
+        <Grid Margin="20">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
 
-        <!-- Header -->
-        <Border Grid.Row="0" Style="{StaticResource SurfacePanelStyle}" Padding="16,14" Margin="0,0,0,14">
-            <DockPanel LastChildFill="True">
-                <components:StatusBadge DockPanel.Dock="Right"
-                                        Text="Preview Only"
-                                        Status="Warning"
-                                        VerticalAlignment="Center"
-                                        Margin="12,0,0,0" />
+            <!-- Header -->
+            <Border Grid.Row="0" Style="{StaticResource SurfacePanelStyle}" Padding="16,14" Margin="0,0,0,12">
+                <DockPanel LastChildFill="True">
+                    <components:StatusBadge DockPanel.Dock="Right"
+                                            Text="{Binding StatusBadgeText}"
+                                            Status="{Binding StatusBadgeState}"
+                                            VerticalAlignment="Center"
+                                            Margin="12,0,0,0" />
+                    <StackPanel>
+                        <TextBlock Text="{Binding PageTitle}" Style="{StaticResource PageTitleTextStyle}" FontSize="18" />
+                        <TextBlock Text="{Binding PageSubtitle}" Style="{StaticResource PageSubtitleTextStyle}" Margin="0,2,0,0" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <!-- Scrollable Body -->
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel>
-                    <TextBlock Text="{Binding PageTitle}" Style="{StaticResource PageTitleTextStyle}" FontSize="18" />
-                    <TextBlock Text="{Binding PageSubtitle}" Style="{StaticResource PageSubtitleTextStyle}" Margin="0,2,0,0" />
+                    <!-- Checkout Error / Uncertain Commit Banner -->
+                    <Border Style="{StaticResource ValidationBannerStyle}"
+                            Margin="0,0,0,12"
+                            Visibility="{Binding HasCheckoutErrorMessage, Converter={StaticResource BoolToVis}}">
+                        <DockPanel LastChildFill="True">
+                            <Button DockPanel.Dock="Right"
+                                    Content="Verify Sale Status"
+                                    Command="{Binding VerifySaleStatusCommand}"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    MinHeight="28"
+                                    Padding="10,4"
+                                    Margin="10,0,0,0"
+                                    VerticalAlignment="Center"
+                                    Visibility="{Binding HasUncertainCommitOutcome, Converter={StaticResource BoolToVis}}" />
+                            <TextBlock Text="{Binding CheckoutErrorMessage}"
+                                       Style="{StaticResource ValidationMessageStyle}"
+                                       VerticalAlignment="Center"
+                                       Margin="0" />
+                        </DockPanel>
+                    </Border>
+
+                    <!-- Invoice Summary -->
+                    <Border Style="{StaticResource SurfacePanelStyle}" Padding="16" Margin="0,0,0,12">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,5">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Customer" Style="{StaticResource SecondaryTextStyle}" />
+                                <TextBlock Grid.Column="1" Text="{Binding CustomerDisplayName}" Style="{StaticResource BodyTextStyle}" FontWeight="SemiBold" />
+                            </Grid>
+
+                            <Grid Margin="0,0,0,5">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Cart Items" Style="{StaticResource SecondaryTextStyle}" />
+                                <TextBlock Grid.Column="1" Text="{Binding LineSummaryDisplay}" Style="{StaticResource BodyTextStyle}" />
+                            </Grid>
+
+                            <Grid Margin="0,0,0,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Subtotal / Discounts" Style="{StaticResource SecondaryTextStyle}" />
+                                <TextBlock Grid.Column="1" Style="{StaticResource BodyTextStyle}">
+                                    <Run Text="{Binding SubtotalDisplay, Mode=OneWay}" />
+                                    <Run Text=" / -" />
+                                    <Run Text="{Binding TotalDiscountsDisplay, Mode=OneWay}" />
+                                </TextBlock>
+                            </Grid>
+
+                            <Border BorderBrush="{StaticResource BorderBrushDefault}"
+                                    BorderThickness="0,1,0,0"
+                                    Padding="0,8,0,0">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="Final Amount Payable" Style="{StaticResource SectionHeadingTextStyle}" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1"
+                                               Text="{Binding FinalAmountPayableDisplay}"
+                                               Style="{StaticResource MetricValueTextStyle}"
+                                               FontSize="20"
+                                               Foreground="{StaticResource PrimaryTealBrush}"
+                                               VerticalAlignment="Center" />
+                                </Grid>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Payment Settlement Entries (Single or Split) -->
+                    <Border Style="{StaticResource SurfacePanelStyle}" Padding="16" Margin="0,0,0,12">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,10" LastChildFill="True">
+                                <Button DockPanel.Dock="Right"
+                                        Content="+ Add Split Payment"
+                                        Command="{Binding AddSplitPaymentCommand}"
+                                        Style="{StaticResource SecondaryButtonStyle}"
+                                        MinHeight="28"
+                                        Padding="10,4"
+                                        FontSize="11.5" />
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="Payment Settlement (LKR)" Style="{StaticResource SectionHeadingTextStyle}" />
+                                    <TextBlock Text="Allocate exact payable total across Cash, Card, Bank Transfer, or Mobile Payment."
+                                               Style="{StaticResource SecondaryTextStyle}"
+                                               FontSize="11.5" />
+                                </StackPanel>
+                            </DockPanel>
+
+                            <ItemsControl ItemsSource="{Binding PaymentRows}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="{StaticResource MainBackgroundBrush}"
+                                                BorderBrush="{StaticResource BorderBrushDefault}"
+                                                BorderThickness="1"
+                                                CornerRadius="4"
+                                                Padding="10"
+                                                Margin="0,0,0,10">
+                                            <StackPanel>
+                                                <Grid Margin="0,0,0,8">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <ComboBox Grid.Column="0"
+                                                              ItemsSource="{Binding Methods}"
+                                                              SelectedItem="{Binding SelectedMethod}"
+                                                              DisplayMemberPath="DisplayName"
+                                                              Style="{StaticResource StandardComboBoxStyle}" />
+                                                    <Button Grid.Column="1"
+                                                            Content="Remove"
+                                                            Command="{Binding DataContext.RemoveSplitPaymentCommand, ElementName=PaymentDialogRoot}"
+                                                            CommandParameter="{Binding}"
+                                                            Style="{StaticResource DangerButtonStyle}"
+                                                            MinHeight="28"
+                                                            Padding="8,3"
+                                                            FontSize="11"
+                                                            Margin="8,0,0,0"
+                                                            Visibility="{Binding DataContext.IsSplitPaymentMode, ElementName=PaymentDialogRoot, Converter={StaticResource BoolToVis}}" />
+                                                </Grid>
+
+                                                <Grid Margin="0,0,0,6">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="10" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="10" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+
+                                                    <StackPanel Grid.Column="0">
+                                                        <TextBlock Text="Amount Due (LKR)" Style="{StaticResource FormLabelStyle}" FontSize="11.5" />
+                                                        <TextBox Text="{Binding AmountDueText, UpdateSourceTrigger=PropertyChanged}"
+                                                                 Style="{StaticResource StandardTextBoxStyle}"
+                                                                 IsEnabled="{Binding DataContext.IsSplitPaymentMode, ElementName=PaymentDialogRoot}" />
+                                                    </StackPanel>
+
+                                                    <StackPanel Grid.Column="2">
+                                                        <TextBlock Text="Amount Received" Style="{StaticResource FormLabelStyle}" FontSize="11.5" />
+                                                        <TextBox Text="{Binding AmountPaidText, UpdateSourceTrigger=PropertyChanged}"
+                                                                 Style="{StaticResource StandardTextBoxStyle}"
+                                                                 IsEnabled="{Binding IsCash}" />
+                                                    </StackPanel>
+
+                                                    <StackPanel Grid.Column="4">
+                                                        <TextBlock Text="Change Due" Style="{StaticResource FormLabelStyle}" FontSize="11.5" />
+                                                        <Border Background="{StaticResource SubtleSurfaceBrush}"
+                                                                BorderBrush="{StaticResource BorderBrushDefault}"
+                                                                BorderThickness="1"
+                                                                CornerRadius="4"
+                                                                Padding="8,7"
+                                                                MinHeight="36">
+                                                            <TextBlock Text="{Binding ChangeDisplay}"
+                                                                       Style="{StaticResource BodyTextStyle}"
+                                                                       FontWeight="SemiBold"
+                                                                       Foreground="{StaticResource PrimaryTealBrush}"
+                                                                       VerticalAlignment="Center" />
+                                                        </Border>
+                                                    </StackPanel>
+                                                </Grid>
+
+                                                <StackPanel Visibility="{Binding IsNonCash, Converter={StaticResource BoolToVis}}">
+                                                    <TextBlock Text="Approval / Receipt Reference (Optional — Never Enter Card # or CVV)"
+                                                               Style="{StaticResource FormHintStyle}"
+                                                               Margin="0,2,0,3" />
+                                                    <TextBox Text="{Binding ReferenceNumber, UpdateSourceTrigger=PropertyChanged}"
+                                                             Style="{StaticResource StandardTextBoxStyle}"
+                                                             MaxLength="80" />
+                                                </StackPanel>
+
+                                                <TextBlock Text="{Binding RowError}"
+                                                           Style="{StaticResource ValidationMessageStyle}"
+                                                           FontSize="11"
+                                                           Visibility="{Binding HasRowError, Converter={StaticResource BoolToVis}}" />
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <!-- Reconciliation Summary Strip -->
+                            <Grid Margin="0,2,0,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0">
+                                    <TextBlock Text="Allocated Due" Style="{StaticResource SecondaryTextStyle}" FontSize="11.5" />
+                                    <TextBlock Text="{Binding TotalAllocatedDueDisplay}" Style="{StaticResource BodyTextStyle}" FontWeight="SemiBold" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1">
+                                    <TextBlock Text="Total Received" Style="{StaticResource SecondaryTextStyle}" FontSize="11.5" />
+                                    <TextBlock Text="{Binding TotalAmountPaidDisplay}" Style="{StaticResource BodyTextStyle}" FontWeight="SemiBold" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="Total Change Due" Style="{StaticResource SecondaryTextStyle}" FontSize="11.5" />
+                                    <TextBlock Text="{Binding ChangeAmountDisplay}"
+                                               Style="{StaticResource BodyTextStyle}"
+                                               FontWeight="Bold"
+                                               Foreground="{StaticResource PrimaryTealBrush}" />
+                                </StackPanel>
+                            </Grid>
+
+                            <TextBlock Text="{Binding PaymentValidationError}"
+                                       Style="{StaticResource ValidationMessageStyle}"
+                                       Visibility="{Binding HasPaymentValidationError, Converter={StaticResource BoolToVis}}" />
+
+                            <TextBlock Text="{Binding ReferenceValidationError}"
+                                       Style="{StaticResource ValidationMessageStyle}"
+                                       Visibility="{Binding HasReferenceValidationError, Converter={StaticResource BoolToVis}}" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Optional Sale Notes -->
+                    <Border Style="{StaticResource SurfacePanelStyle}" Padding="16" Margin="0,0,0,12">
+                        <StackPanel>
+                            <TextBlock Text="Invoice Notes (Optional, max 500 characters)" Style="{StaticResource FormLabelStyle}" />
+                            <TextBox Text="{Binding Notes, UpdateSourceTrigger=PropertyChanged}"
+                                     Style="{StaticResource StandardTextBoxStyle}"
+                                     MaxLength="500"
+                                     AcceptsReturn="True"
+                                     TextWrapping="Wrap"
+                                     MinHeight="56"
+                                     VerticalContentAlignment="Top" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Preview-Only Notice (hidden when live ISaleService is wired) -->
+                    <Border Style="{StaticResource InfoBannerStyle}"
+                            Visibility="{Binding ShowCheckoutUnavailableNotice, Converter={StaticResource BoolToVis}}">
+                        <TextBlock Text="{Binding CheckoutUnavailableNotice}"
+                                   Style="{StaticResource SecondaryTextStyle}"
+                                   FontSize="11.5" />
+                    </Border>
                 </StackPanel>
-            </DockPanel>
-        </Border>
+            </ScrollViewer>
 
-        <!-- Body -->
-        <Border Grid.Row="1" Style="{StaticResource SurfacePanelStyle}" Padding="18" Margin="0,0,0,14">
-            <StackPanel>
-                <!-- Invoice Summary -->
-                <Grid Margin="0,0,0,6">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <TextBlock Grid.Column="0" Text="Customer" Style="{StaticResource SecondaryTextStyle}" />
-                    <TextBlock Grid.Column="1" Text="{Binding CustomerDisplayName}" Style="{StaticResource BodyTextStyle}" FontWeight="SemiBold" />
-                </Grid>
+            <!-- Footer Actions -->
+            <WrapPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
+                <Button Content="Back to Cart"
+                        Command="{Binding CloseCommand}"
+                        Style="{StaticResource SecondaryButtonStyle}"
+                        IsCancel="True"
+                        Margin="0,0,8,0" />
+                <Button Content="{Binding PrimaryActionButtonText}"
+                        Command="{Binding CompleteSaleCommand}"
+                        Style="{StaticResource PrimaryButtonStyle}" />
+            </WrapPanel>
+        </Grid>
 
-                <Grid Margin="0,0,0,6">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <TextBlock Grid.Column="0" Text="Cart Items" Style="{StaticResource SecondaryTextStyle}" />
-                    <TextBlock Grid.Column="1" Text="{Binding LineSummaryDisplay}" Style="{StaticResource BodyTextStyle}" />
-                </Grid>
-
-                <Grid Margin="0,0,0,6">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <TextBlock Grid.Column="0" Text="Subtotal / Discounts" Style="{StaticResource SecondaryTextStyle}" />
-                    <TextBlock Grid.Column="1" Style="{StaticResource BodyTextStyle}">
-                        <Run Text="{Binding SubtotalDisplay, Mode=OneWay}" />
-                        <Run Text=" / -" />
-                        <Run Text="{Binding TotalDiscountsDisplay, Mode=OneWay}" />
-                    </TextBlock>
-                </Grid>
-
-                <Border BorderBrush="{StaticResource BorderBrushDefault}"
-                        BorderThickness="0,1,0,1"
-                        Padding="0,10,0,10"
-                        Margin="0,4,0,14">
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="Final Amount Payable" Style="{StaticResource SectionHeadingTextStyle}" VerticalAlignment="Center" />
-                        <TextBlock Grid.Column="1"
-                                   Text="{Binding FinalAmountPayableDisplay}"
-                                   Style="{StaticResource MetricValueTextStyle}"
-                                   FontSize="20"
-                                   Foreground="{StaticResource PrimaryTealBrush}"
-                                   VerticalAlignment="Center" />
-                    </Grid>
-                </Border>
-
-                <!-- Payment Method Selector -->
-                <StackPanel Margin="0,0,0,12">
-                    <TextBlock Text="Payment Method" Style="{StaticResource FormLabelStyle}" />
-                    <ComboBox ItemsSource="{Binding PaymentMethods}"
-                              SelectedItem="{Binding SelectedPaymentMethod}"
-                              DisplayMemberPath="DisplayName"
-                              Style="{StaticResource StandardComboBoxStyle}" />
-                </StackPanel>
-
-                <!-- Amount Received & Change -->
-                <Grid Margin="0,0,0,12">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="14" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-
-                    <StackPanel Grid.Column="0">
-                        <TextBlock Text="Amount Received (LKR)" Style="{StaticResource FormLabelStyle}" />
-                        <TextBox Text="{Binding AmountReceivedText, UpdateSourceTrigger=PropertyChanged}"
-                                 Style="{StaticResource StandardTextBoxStyle}"
-                                 IsEnabled="{Binding IsCashSelected}" />
-                        <TextBlock Text="{Binding PaymentValidationError}"
-                                   Style="{StaticResource ValidationMessageStyle}"
-                                   Visibility="{Binding HasPaymentValidationError, Converter={StaticResource BoolToVis}}" />
-                    </StackPanel>
-
-                    <StackPanel Grid.Column="2">
-                        <TextBlock Text="Change Due (LKR)" Style="{StaticResource FormLabelStyle}" />
-                        <Border Background="{StaticResource SubtleSurfaceBrush}"
-                                BorderBrush="{StaticResource BorderBrushDefault}"
-                                BorderThickness="1"
-                                CornerRadius="4"
-                                Padding="12,8"
-                                MinHeight="38">
-                            <TextBlock Text="{Binding ChangeAmountDisplay}"
-                                       Style="{StaticResource MetricValueTextStyle}"
-                                       FontSize="17"
-                                       Foreground="{StaticResource PrimaryTealBrush}"
-                                       VerticalAlignment="Center" />
-                        </Border>
-                        <TextBlock Text="Non-cash payments settle exact amount (zero change)."
-                                   Style="{StaticResource FormHintStyle}"
-                                   Visibility="{Binding IsNonCashSelected, Converter={StaticResource BoolToVis}}" />
-                    </StackPanel>
-                </Grid>
-
-                <!-- Optional Non-Sensitive Reference Number -->
-                <StackPanel Margin="0,0,0,12" Visibility="{Binding IsNonCashSelected, Converter={StaticResource BoolToVis}}">
-                    <TextBlock Text="Terminal Approval / Receipt Reference (Optional)" Style="{StaticResource FormLabelStyle}" />
-                    <TextBox Text="{Binding ReferenceNumber, UpdateSourceTrigger=PropertyChanged}"
-                             Style="{StaticResource StandardTextBoxStyle}"
-                             MaxLength="80" />
-                    <TextBlock Text="Never enter card numbers (PAN), CVV codes, or PINs."
-                               Style="{StaticResource FormHintStyle}" />
-                    <TextBlock Text="{Binding ReferenceValidationError}"
-                               Style="{StaticResource ValidationMessageStyle}"
-                               Visibility="{Binding HasReferenceValidationError, Converter={StaticResource BoolToVis}}" />
-                </StackPanel>
-
-                <!-- Prompt 04 Availability Notice -->
-                <Border Style="{StaticResource InfoBannerStyle}">
-                    <TextBlock Text="{Binding CheckoutUnavailableNotice}"
-                               Style="{StaticResource SecondaryTextStyle}"
-                               FontSize="11.5" />
-                </Border>
-            </StackPanel>
-        </Border>
-
-        <!-- Actions -->
-        <WrapPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right">
-            <Button Content="Back to Cart"
-                    Command="{Binding CloseCommand}"
-                    Style="{StaticResource SecondaryButtonStyle}"
-                    IsCancel="True"
-                    Margin="0,0,8,0" />
-            <Button Content="Complete Sale (Available in Prompt 04)"
-                    Command="{Binding CompleteSaleCommand}"
-                    Style="{StaticResource PrimaryButtonStyle}"
-                    ToolTip="{Binding CheckoutUnavailableNotice}" />
-        </WrapPanel>
+        <components:LoadingOverlay IsLoading="{Binding IsBusy}"
+                                   Message="Processing atomic sale &amp; FEFO stock deduction..." />
     </Grid>
 </Window>
