@@ -7,6 +7,7 @@ using MediCarePharmacy.Services.Admin;
 using MediCarePharmacy.Services.Auth;
 using MediCarePharmacy.Services.Inventory;
 using MediCarePharmacy.Services.Sales;
+using MediCarePharmacy.ViewModels.Dashboard;
 using MediCarePharmacy.ViewModels.Sales;
 
 namespace MediCarePharmacy.Tests;
@@ -207,6 +208,37 @@ internal static class FinancialReportsUnitTests
             TestAssert.Equal(77u, shift.CashierUserId, "Cashier shift summary uses authenticated cashier ID.");
             TestAssert.Equal(77u, repo.LastCashierShiftUserId, "Repository called with authenticated cashier ID.");
         }, record);
+
+        await RunCaseAsync("SDASH-01: SalesDashboardService & SalesDashboardWidgetViewModel enforce Admin vs Cashier role scoping", async () =>
+        {
+            CountingReportRepository repo = new();
+
+            // Admin loads store-wide revenue, GP & trend
+            (AuthorizationService adminAuth, SessionService adminSession) = CreateAuth(1, SystemRoleNames.Administrator, "dash_admin");
+            SalesDashboardService adminDashSvc = new(repo, adminAuth, adminSession);
+            SalesDashboardWidgetViewModel adminWidget = new(adminAuth, adminDashSvc);
+            DashboardViewModel adminDash = new(adminAuth, salesDashboard: adminWidget);
+            await adminWidget.LoadAsync();
+
+            TestAssert.True(adminWidget.CanViewStoreWideSales && !adminWidget.CanViewOwnShiftSummary, "Admin sees store-wide widget.");
+            TestAssert.Equal("LKR 1,000.00", adminDash.TodaysSalesDisplay, "DashboardViewModel reflects live Admin today's sales.");
+            TestAssert.Equal("LKR 400.00", adminWidget.TodayGrossProfitDisplay, "Admin widget shows today's Gross Profit.");
+            TestAssert.True(adminWidget.HasDailyTrend, "Admin widget builds 7-day trend bars.");
+
+            // Cashier denied store-wide summary, loads strictly own-shift counter summary
+            (AuthorizationService cashierAuth, SessionService cashierSession) = CreateAuth(44, SystemRoleNames.Cashier, "dash_cashier");
+            SalesDashboardService cashierDashSvc = new(repo, cashierAuth, cashierSession);
+            await CatchAsync<AuthorizationDeniedException>(() => cashierDashSvc.GetAdminDashboardSummaryAsync(), "Cashier denied Admin dashboard summary.");
+
+            SalesDashboardWidgetViewModel cashierWidget = new(cashierAuth, cashierDashSvc);
+            DashboardViewModel cashierDash = new(cashierAuth, salesDashboard: cashierWidget);
+            await cashierWidget.LoadAsync();
+
+            TestAssert.True(!cashierWidget.CanViewStoreWideSales && cashierWidget.CanViewOwnShiftSummary, "Cashier sees own-shift widget only.");
+            TestAssert.Equal("Restricted", cashierDash.TodaysSalesDisplay, "Store-wide Today's Sales remains 'Restricted' for Cashier.");
+            TestAssert.Equal("LKR 250.00", cashierWidget.OwnShiftCollectedDisplay, "Cashier sees own shift collected LKR.");
+            TestAssert.True(!cashierWidget.HasDailyTrend, "Store-wide trend chart hidden/empty for Cashier.");
+        }, record);
     }
 
     private static (AuthorizationService Auth, SessionService Session) CreateAuth(uint userId, string roleName, string username)
@@ -350,8 +382,25 @@ internal static class FinancialReportsUnitTests
                 [new VoidedSaleReportItem(99, "INV-VOID-01", DateTime.Now, DateTime.Now, "Walk-In Customer", "Admin User", 2, 80m, 0m, 80m, 1, 80m, "[VOIDED] Test")]));
         }
 
-        public Task<SalesDashboardSummary> GetAdminDashboardSummaryAsync(DateOnly today, CancellationToken ct = default) =>
-            throw new NotImplementedException();
+        public Task<SalesDashboardSummary> GetAdminDashboardSummaryAsync(DateOnly today, CancellationToken ct = default)
+        {
+            QueryCount++;
+            return Task.FromResult(new SalesDashboardSummary(
+                TodayCompletedSaleCount: 5,
+                TodayNetRevenueLkr: 1000.00m,
+                TodayGrossProfitLkr: 400.00m,
+                MonthCompletedSaleCount: 12,
+                MonthNetRevenueLkr: 3200.00m,
+                MonthGrossProfitLkr: 1280.00m,
+                RecentCompletedSales:
+                [
+                    new(1, "INV-DASH-01", 1, "dash_admin", "Test Administrator", null, null, DateTime.Now, 2, 5, 1000m, 0m, 1000m, SaleStatus.Completed, "Cash")
+                ],
+                RecentDailyTrend:
+                [
+                    new(today.ToString("yyyy-MM-dd"), today, today, 5, 25, 1100m, 100m, 1000m, 600m, 400m, 40m, 60m)
+                ]));
+        }
 
         public Task<CashierShiftSummaryDto> GetCashierShiftSummaryAsync(uint cashierUserId, string cashierDisplayName, DateOnly shiftDate, CancellationToken ct = default)
         {

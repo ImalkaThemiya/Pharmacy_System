@@ -657,6 +657,26 @@ internal static class WpfLayoutSmokeTests
                 reportsView.Measure(new Size(740, 560));
                 reportsView.Arrange(new Rect(new Size(740, 560)));
 
+                // Verify DashboardView with Member 04 SalesDashboardWidgetView measures cleanly in Cashier (own-shift) & Admin modes
+                DashboardView cashierDashView = new() { DataContext = new DashboardViewModel(AuthorizationService.Shared) };
+                foreach (Size size in new[] { new Size(740, 560), new Size(1160, 760) })
+                {
+                    cashierDashView.Measure(size);
+                    cashierDashView.Arrange(new Rect(size));
+                }
+
+                ((ISessionInitializer)SessionService.Shared).InitializeSession(new User
+                {
+                    UserId = 106, RoleId = 1, RoleName = SystemRoleNames.Administrator, IsRoleActive = true,
+                    Username = "ui_fin_admin", FullName = "UI Financial Admin", IsActive = true
+                }, DateTime.UtcNow);
+                DashboardView adminDashView = new() { DataContext = new DashboardViewModel(AuthorizationService.Shared) };
+                foreach (Size size in new[] { new Size(740, 560), new Size(1160, 760) })
+                {
+                    adminDashView.Measure(size);
+                    adminDashView.Arrange(new Rect(size));
+                }
+
                 reportsVm.FinancialReportsViewModel.Detach();
             }
             finally

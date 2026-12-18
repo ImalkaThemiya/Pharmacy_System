@@ -1,6 +1,7 @@
 using MediCarePharmacy.Models;
 using MediCarePharmacy.Services.Auth;
 using MediCarePharmacy.ViewModels.Purchasing;
+using MediCarePharmacy.ViewModels.Sales;
 
 namespace MediCarePharmacy.ViewModels.Dashboard;
 
@@ -19,10 +20,21 @@ public sealed class DashboardViewModel : BaseViewModel
 
     public DashboardViewModel(
         IAuthorizationService authorizationService,
-        PurchaseDashboardWidgetViewModel? purchaseDashboard = null)
+        PurchaseDashboardWidgetViewModel? purchaseDashboard = null,
+        SalesDashboardWidgetViewModel? salesDashboard = null)
     {
         _authorizationService = authorizationService ?? throw new ArgumentNullException(nameof(authorizationService));
         PurchaseDashboard = purchaseDashboard ?? new PurchaseDashboardWidgetViewModel(_authorizationService);
+        SalesDashboard = salesDashboard ?? new SalesDashboardWidgetViewModel(_authorizationService);
+        SalesDashboard.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(SalesDashboardWidgetViewModel.TodaysSalesDisplay)
+                or nameof(SalesDashboardWidgetViewModel.TodaysSalesSubtitle))
+            {
+                OnPropertyChanged(nameof(TodaysSalesDisplay));
+                OnPropertyChanged(nameof(TodaysSalesSubtitle));
+            }
+        };
 
         PageTitle = "Dashboard";
         PageSubtitle = "Role-scoped operational overview and pharmacy indicators";
@@ -30,9 +42,13 @@ public sealed class DashboardViewModel : BaseViewModel
 
     public PurchaseDashboardWidgetViewModel PurchaseDashboard { get; }
 
+    public SalesDashboardWidgetViewModel SalesDashboard { get; }
+
     public bool CanViewPurchasingDashboard => PurchaseDashboard.HasAnyPurchasingAccess;
 
-    public Task InitializeAsync() => PurchaseDashboard.LoadAsync();
+    public bool CanViewSalesDashboard => SalesDashboard.HasAnySalesAccess;
+
+    public Task InitializeAsync() => Task.WhenAll(PurchaseDashboard.LoadAsync(), SalesDashboard.LoadAsync());
 
     public bool CanViewFinancialSummary =>
         _authorizationService.HasPermission(Permission.ViewFinancialReports);
@@ -48,7 +64,10 @@ public sealed class DashboardViewModel : BaseViewModel
         && !CanViewFinancialSummary;
 
     public string TodaysSalesDisplay =>
-        CanViewFinancialSummary ? "LKR —" : "Restricted";
+        CanViewFinancialSummary ? SalesDashboard.TodaysSalesDisplay : "Restricted";
+
+    public string TodaysSalesSubtitle =>
+        CanViewFinancialSummary ? SalesDashboard.TodaysSalesSubtitle : "Restricted";
 
     public string TotalMedicinesDisplay =>
         CanViewMedicineCatalogSummary ? "—" : "Restricted";

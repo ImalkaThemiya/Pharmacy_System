@@ -2,13 +2,18 @@ using System.IO;
 using System.Security.Cryptography;
 using MediCarePharmacy.Data;
 using MediCarePharmacy.Models;
+using MediCarePharmacy.Models.Inventory;
+using MediCarePharmacy.Models.Purchasing;
 using MediCarePharmacy.Models.Sales;
 using MediCarePharmacy.Repositories.Inventory;
+using MediCarePharmacy.Repositories.Purchasing;
 using MediCarePharmacy.Repositories.Sales;
 using MediCarePharmacy.Services.Admin;
 using MediCarePharmacy.Services.Auth;
 using MediCarePharmacy.Services.Common;
 using MediCarePharmacy.Services.Inventory;
+using MediCarePharmacy.Services.Purchasing;
+using MediCarePharmacy.Services.Purchasing.Auth;
 using MediCarePharmacy.Services.Sales;
 using MySqlConnector;
 
@@ -276,6 +281,75 @@ internal static class FinancialReportsIsolatedMySqlIntegrationTests
                     "Cashier denied store-wide payment method report.");
                 await CatchAsync<AuthorizationDeniedException>(() => cashierReportSvc.GetVoidedTransactionsReportAsync(new SalesReportFilter()),
                     "Cashier denied voided transactions report.");
+            }, record);
+
+            await RunCaseAsync("FREP-INT-07: End-to-end cross-module workflow (M1 Auth -> M3 Purchase Receive -> M2 FEFO Stock -> M4 Sale/Dashboard -> M2 0-Variance Ledger)", async () =>
+            {
+                // Restore sane selling price on existing batches before receiving a brand-new earliest-expiry batch via Member 03
+                PurchasingSessionAuthorizationAdapter purchAuthAdapter = new(adminAuth, adminSession);
+                InventoryStockService m3StockSvc = new(db, batchRepo, moveRepo, purchAuthAdapter);
+                PurchaseService m3PurchaseSvc = new(db, new PurchaseRepository(db), m3StockSvc, adminAuth, adminSession, new PendingOperationTracker());
+                InventoryReportService m2ReportSvc = new(new InventoryReportRepository(db), moveRepo);
+
+                int stockBeforePurchase = await stockSvc.GetSellableStockAsync(3); // MED-0003 Cetirizine
+                DateOnly earliestExpiry = DateOnly.FromDateTime(DateTime.Today.AddDays(30));
+
+                // 1) Member 03 receives 25 units of MED-0003 at purchase 8.00 / selling 14.00 with earliest expiry (+30d)
+                PurchaseReceiptResult purchaseReceipt = await m3PurchaseSvc.RecordAndReceivePurchaseAsync(new PurchaseCreateRequest(
+                    SupplierId: 1,
+                    SupplierInvoiceNumber: "SUP-XMOD-001",
+                    PurchaseDate: DateTime.Today,
+                    DiscountAmount: 0.00m,
+                    Notes: "Cross-module end-to-end purchase batch",
+                    Items:
+                    [
+                        new PurchaseLineRequest(
+                            MedicineId: 3,
+                            BatchNumber: "CTZ-XMOD-FEFO1",
+                            ManufactureDate: DateOnly.FromDateTime(DateTime.Today.AddDays(-10)),
+                            ExpiryDate: earliestExpiry,
+                            Quantity: 25,
+                            UnitPurchasePrice: 8.00m,
+                            UnitSellingPrice: 14.00m)
+                    ]));
+
+                TestAssert.True(purchaseReceipt.PurchaseId > 0, "Member 03 purchase committed.");
+                TestAssert.Equal(stockBeforePurchase + 25, await stockSvc.GetSellableStockAsync(3),
+                    "Member 02 sellable stock increased by exact 25 units after Member 03 purchase.");
+
+                // 2) Member 04 Cashier sells 10 units of MED-0003 -> FEFO MUST consume CTZ-XMOD-FEFO1 (earliest expiry @ 8.00 cost / 14.00 sell)
+                SaleReceiptResult saleReceipt = await cashierSaleSvc.ProcessSaleAsync(new SaleCreateRequest(
+                    CustomerId: 1,
+                    InvoiceDiscountAmount: 0.00m,
+                    Notes: "Cross-module FEFO sale",
+                    Items: [new SaleCartItemRequest(3, 10, 0.00m)], // 10 * 14.00 = 140.00
+                    Payments: [new PaymentSettlementRequest(PaymentMethod.Cash, 140.00m, 150.00m, null)],
+                    ExpectedTotalAmountLkr: 140.00m));
+
+                TestAssert.Equal(stockBeforePurchase + 15, await stockSvc.GetSellableStockAsync(3),
+                    "Member 02 sellable stock reflects +25 PURCHASE_IN and -10 SALE_OUT.");
+
+                SaleDetailsDto adminSaleDetails = (await adminSaleSvc.GetSaleDetailsAsync(saleReceipt.SaleId))!;
+                TestAssert.Equal("CTZ-XMOD-FEFO1", adminSaleDetails.Items[0].BatchNumber, "FEFO selected newly purchased earliest-expiry batch.");
+                TestAssert.Equal(8.00m, adminSaleDetails.Items[0].UnitPurchasePriceLkr, "Historical acquisition cost 8.00 preserved from M3 purchase.");
+                TestAssert.Equal(14.00m, adminSaleDetails.Items[0].UnitSellingPriceLkr, "Historical selling price 14.00 preserved from M3 purchase.");
+
+                // 3) Member 04 Dashboard Service: Admin sees today's revenue 140.00 & GP 60.00; Cashier sees own shift 140.00 without COGS
+                SalesDashboardService adminDashSvc = new(reportRepo, adminAuth, adminSession);
+                SalesDashboardSummary adminDash = await adminDashSvc.GetAdminDashboardSummaryAsync();
+                TestAssert.Equal(140.00m, adminDash.TodayNetRevenueLkr, "Admin dashboard today revenue == 140.00.");
+                TestAssert.Equal(60.00m, adminDash.TodayGrossProfitLkr, "Admin dashboard today Gross Profit == 140.00 - 80.00 = 60.00.");
+
+                SalesDashboardService cashierDashSvc = new(reportRepo, cashierAuth, cashierSession);
+                await CatchAsync<AuthorizationDeniedException>(() => cashierDashSvc.GetAdminDashboardSummaryAsync(),
+                    "Cashier denied Admin store-wide dashboard summary.");
+                CashierShiftSummaryDto cashierShift = await cashierDashSvc.GetOwnShiftSummaryAsync(DateOnly.FromDateTime(DateTime.Today));
+                TestAssert.Equal(1, cashierShift.OwnCompletedSaleCount, "Cashier shift shows 1 sale today.");
+                TestAssert.Equal(140.00m, cashierShift.OwnNetSalesCollectedLkr, "Cashier shift collected == 140.00.");
+
+                // 4) Member 02 Stock Ledger Reconciliation across ALL batches (including CTZ-XMOD-FEFO1): ZERO variance!
+                IReadOnlyList<StockReconciliationItem> recon = await m2ReportSvc.GetLedgerReconciliationAsync();
+                TestAssert.Equal(0, recon.Count(r => !r.IsReconciled), "Zero ledger variance across PURCHASE_IN + SALE_OUT + RETURN_IN.");
             }, record);
         }
         finally

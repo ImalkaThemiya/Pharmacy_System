@@ -93,6 +93,17 @@ public static class NavigationBootstrapper
             PendingOperationTracker.Shared);
         IPurchaseDialogService purchaseDialogService = new PurchaseDialogService();
 
+        // Member 4 shared reporting & dashboard services
+        ISalesReportRepository salesReportRepository = new SalesReportRepository(databaseConnection);
+        ISalesReportService salesReportService = new SalesReportService(
+            salesReportRepository,
+            authorizationService,
+            SessionService.Shared);
+        ISalesDashboardService salesDashboardService = new SalesDashboardService(
+            salesReportRepository,
+            authorizationService,
+            SessionService.Shared);
+
         // Shared Shell — Dashboard & Cross-Module Reports
         navigationService.Register(
             NavigationKey.Dashboard,
@@ -107,6 +118,11 @@ public static class NavigationBootstrapper
                     purchaseService: purchaseService,
                     purchaseDialogService: purchaseDialogService,
                     dialogService: dialogService,
+                    settingsService: SettingsService.Shared),
+                new SalesDashboardWidgetViewModel(
+                    authorizationService: authorizationService,
+                    dashboardService: salesDashboardService,
+                    navigationService: navigationService,
                     settingsService: SettingsService.Shared)));
         navigationService.Register(
             NavigationKey.Reports,
@@ -115,6 +131,13 @@ public static class NavigationBootstrapper
                 new PurchaseReportsViewModel(
                     purchaseReportService,
                     authorizationService,
+                    csvExportService,
+                    reportExportDialogService,
+                    SettingsService.Shared),
+                new FinancialReportsViewModel(
+                    salesReportService,
+                    authorizationService,
+                    SessionService.Shared,
                     csvExportService,
                     reportExportDialogService,
                     SettingsService.Shared)));
