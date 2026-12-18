@@ -84,7 +84,21 @@ internal static class Program
         int member3Failed = member3Results.Count(r => !r.Passed);
         Console.WriteLine($"Member 03 Summary: {member3Passed} passed, {member3Failed} failed, {member3Results.Count} total executed.");
 
-        return (member1Exit == 0 && failedCount == 0 && member3Failed == 0) ? 0 : 1;
+        List<(string Name, bool Passed, string Details)> member4Results = new();
+        void RecordMember4(string name, bool passed, string details)
+        {
+            member4Results.Add((name, passed, details));
+            Console.WriteLine($"  [{(passed ? "PASS" : "FAIL")}] {name}{(passed ? string.Empty : $" -> {details}")}");
+        }
+
+        Console.WriteLine("\n=== MediCarePharmacy Member 04 (Sales, Billing & Financial Foundation) Automated Test Suite ===");
+        SalesFoundationUnitTests.RunAllAsync(RecordMember4).GetAwaiter().GetResult();
+
+        int member4Passed = member4Results.Count(r => r.Passed);
+        int member4Failed = member4Results.Count(r => !r.Passed);
+        Console.WriteLine($"Member 04 Summary: {member4Passed} passed, {member4Failed} failed, {member4Results.Count} total executed.");
+
+        return (member1Exit == 0 && failedCount == 0 && member3Failed == 0 && member4Failed == 0) ? 0 : 1;
     }
 
     private static async Task<int> RunMember1TestsAsync()
