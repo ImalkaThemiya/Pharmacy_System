@@ -13,10 +13,12 @@ using MediCarePharmacy.Services.Navigation;
 using MediCarePharmacy.Services.Purchasing;
 using MediCarePharmacy.Services.Purchasing.Contracts;
 using MediCarePharmacy.ViewModels;
+using MediCarePharmacy.ViewModels.Dashboard;
 using MediCarePharmacy.ViewModels.Inventory;
 using MediCarePharmacy.ViewModels.Purchasing;
 using MediCarePharmacy.ViewModels.Reports;
 using MediCarePharmacy.Views;
+using MediCarePharmacy.Views.Dashboard;
 using MediCarePharmacy.Views.Inventory;
 using MediCarePharmacy.Views.Inventory.Dialogs;
 using MediCarePharmacy.Views.Inventory.SubViews;
@@ -353,6 +355,14 @@ internal static class WpfLayoutSmokeTests
                 {
                     reportsHost.Measure(size);
                     reportsHost.Arrange(new Rect(size));
+                }
+
+                // Verify DashboardView with Member 03 PurchaseDashboardWidgetView measures cleanly at 740px & 1160px
+                DashboardView dashView = new() { DataContext = new DashboardViewModel(auth) };
+                foreach (Size size in new[] { new Size(740, 560), new Size(1160, 760) })
+                {
+                    dashView.Measure(size);
+                    dashView.Arrange(new Rect(size));
                 }
 
                 // Verify unsaved-change confirmation dialog on Cancel

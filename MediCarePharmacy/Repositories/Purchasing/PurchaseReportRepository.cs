@@ -336,9 +336,11 @@ public sealed class PurchaseReportRepository : IPurchaseReportRepository
         DateTime tomorrowStart = today.AddDays(1).ToDateTime(TimeOnly.MinValue);
         DateTime monthStart = new DateOnly(today.Year, today.Month, 1).ToDateTime(TimeOnly.MinValue);
         DateTime nextMonthStart = new DateOnly(today.Year, today.Month, 1).AddMonths(1).ToDateTime(TimeOnly.MinValue);
+        DateTime trendStart = new DateOnly(today.Year, today.Month, 1).AddMonths(-5).ToDateTime(TimeOnly.MinValue);
 
-        const string sql = """
+        const string kpiSql = """
             SELECT
+                (SELECT COUNT(*) FROM purchases WHERE status = 'RECEIVED') AS total_received_count,
                 (SELECT COUNT(*) FROM purchases WHERE status = 'RECEIVED' AND purchase_date >= @todayStart AND purchase_date < @tomorrowStart) AS today_count,
                 (SELECT COALESCE(SUM(total_amount), 0.00) FROM purchases WHERE status = 'RECEIVED' AND purchase_date >= @todayStart AND purchase_date < @tomorrowStart) AS today_net,
                 (SELECT COUNT(*) FROM purchases WHERE status = 'RECEIVED' AND purchase_date >= @monthStart AND purchase_date < @nextMonthStart) AS month_count,
@@ -346,30 +348,152 @@ public sealed class PurchaseReportRepository : IPurchaseReportRepository
                 (SELECT COUNT(*) FROM suppliers WHERE is_active = 1) AS active_suppliers;
             """;
 
+        const string recentSql = """
+            SELECT
+                p.purchase_id,
+                p.purchase_number,
+                p.supplier_id,
+                s.supplier_code,
+                s.supplier_name,
+                p.supplier_invoice_number,
+                p.purchase_date,
+                COALESCE(pi_agg.line_count, 0) AS line_count,
+                COALESCE(pi_agg.total_units, 0) AS total_units,
+                p.subtotal_amount,
+                p.discount_amount,
+                p.total_amount,
+                p.status,
+                u.username AS recorded_by_username
+            FROM purchases p
+            INNER JOIN suppliers s ON s.supplier_id = p.supplier_id
+            INNER JOIN users u ON u.user_id = p.recorded_by_user_id
+            LEFT JOIN (
+                SELECT purchase_id, COUNT(*) AS line_count, COALESCE(SUM(quantity), 0) AS total_units
+                FROM purchase_items
+                GROUP BY purchase_id
+            ) pi_agg ON pi_agg.purchase_id = p.purchase_id
+            WHERE p.status = 'RECEIVED'
+            ORDER BY p.purchase_date DESC, p.purchase_id DESC
+            LIMIT 5;
+            """;
+
+        const string trendSql = """
+            SELECT
+                DATE_FORMAT(p.purchase_date, '%Y-%m') AS period_label,
+                MIN(DATE(p.purchase_date)) AS period_start,
+                MAX(DATE(p.purchase_date)) AS period_end,
+                COUNT(p.purchase_id) AS purchase_count,
+                COALESCE(SUM(COALESCE(pi_agg.total_units, 0)), 0) AS total_units_purchased,
+                COALESCE(SUM(p.subtotal_amount), 0.00) AS gross_line_expenditure,
+                COALESCE(SUM(p.discount_amount), 0.00) AS total_discounts,
+                COALESCE(SUM(p.total_amount), 0.00) AS net_purchase_expenditure
+            FROM purchases p
+            LEFT JOIN (
+                SELECT purchase_id, COALESCE(SUM(quantity), 0) AS total_units
+                FROM purchase_items
+                GROUP BY purchase_id
+            ) pi_agg ON pi_agg.purchase_id = p.purchase_id
+            WHERE p.status = 'RECEIVED'
+              AND p.purchase_date >= @trendStart
+              AND p.purchase_date < @nextMonthStart
+            GROUP BY DATE_FORMAT(p.purchase_date, '%Y-%m')
+            ORDER BY period_label ASC;
+            """;
+
         await using MySqlConnection connection = await _databaseConnection
             .OpenConnectionAsync(cancellationToken)
             .ConfigureAwait(false);
-        await using MySqlCommand command = new(sql, connection);
-        command.Parameters.AddWithValue("@todayStart", todayStart);
-        command.Parameters.AddWithValue("@tomorrowStart", tomorrowStart);
-        command.Parameters.AddWithValue("@monthStart", monthStart);
-        command.Parameters.AddWithValue("@nextMonthStart", nextMonthStart);
 
-        await using MySqlDataReader reader = await command
-            .ExecuteReaderAsync(cancellationToken)
-            .ConfigureAwait(false);
+        int totalReceivedCount = 0;
+        int todayCount = 0;
+        decimal todayNet = 0.00m;
+        int monthCount = 0;
+        decimal monthNet = 0.00m;
+        int activeSuppliers = 0;
 
-        if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        await using (MySqlCommand kpiCmd = new(kpiSql, connection))
         {
-            return new PurchaseDashboardSummary(0, 0.00m, 0, 0.00m, 0);
+            kpiCmd.Parameters.AddWithValue("@todayStart", todayStart);
+            kpiCmd.Parameters.AddWithValue("@tomorrowStart", tomorrowStart);
+            kpiCmd.Parameters.AddWithValue("@monthStart", monthStart);
+            kpiCmd.Parameters.AddWithValue("@nextMonthStart", nextMonthStart);
+
+            await using MySqlDataReader reader = await kpiCmd
+                .ExecuteReaderAsync(cancellationToken)
+                .ConfigureAwait(false);
+
+            if (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                totalReceivedCount = reader.GetInt32("total_received_count");
+                todayCount = reader.GetInt32("today_count");
+                todayNet = reader.GetDecimal("today_net");
+                monthCount = reader.GetInt32("month_count");
+                monthNet = reader.GetDecimal("month_net");
+                activeSuppliers = reader.GetInt32("active_suppliers");
+            }
+        }
+
+        List<PurchaseListItem> recentPurchases = new();
+        await using (MySqlCommand recentCmd = new(recentSql, connection))
+        {
+            await using MySqlDataReader reader = await recentCmd
+                .ExecuteReaderAsync(cancellationToken)
+                .ConfigureAwait(false);
+
+            int invoiceOrdinal = reader.GetOrdinal("supplier_invoice_number");
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                recentPurchases.Add(new PurchaseListItem(
+                    PurchaseId: reader.GetUInt32("purchase_id"),
+                    PurchaseNumber: reader.GetString("purchase_number"),
+                    SupplierId: reader.GetUInt32("supplier_id"),
+                    SupplierCode: reader.GetString("supplier_code"),
+                    SupplierName: reader.GetString("supplier_name"),
+                    SupplierInvoiceNumber: reader.IsDBNull(invoiceOrdinal) ? null : reader.GetString(invoiceOrdinal),
+                    PurchaseDate: reader.GetDateTime("purchase_date"),
+                    LineCount: reader.GetInt32("line_count"),
+                    TotalUnits: reader.GetInt32("total_units"),
+                    SubtotalAmountLkr: reader.GetDecimal("subtotal_amount"),
+                    DiscountAmountLkr: reader.GetDecimal("discount_amount"),
+                    TotalAmountLkr: reader.GetDecimal("total_amount"),
+                    Status: PurchaseStatusMapper.Parse(reader.GetString("status")),
+                    RecordedByUsername: reader.GetString("recorded_by_username")));
+            }
+        }
+
+        List<PurchasePeriodReportItem> monthlyTrend = new();
+        await using (MySqlCommand trendCmd = new(trendSql, connection))
+        {
+            trendCmd.Parameters.AddWithValue("@trendStart", trendStart);
+            trendCmd.Parameters.AddWithValue("@nextMonthStart", nextMonthStart);
+
+            await using MySqlDataReader reader = await trendCmd
+                .ExecuteReaderAsync(cancellationToken)
+                .ConfigureAwait(false);
+
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                monthlyTrend.Add(new PurchasePeriodReportItem(
+                    PeriodLabel: reader.GetString("period_label"),
+                    PeriodStartDate: DateOnly.FromDateTime(reader.GetDateTime("period_start")),
+                    PeriodEndDate: DateOnly.FromDateTime(reader.GetDateTime("period_end")),
+                    PurchaseCount: reader.GetInt32("purchase_count"),
+                    TotalUnitsPurchased: reader.GetInt32("total_units_purchased"),
+                    GrossLineExpenditureLkr: reader.GetDecimal("gross_line_expenditure"),
+                    TotalDiscountsLkr: reader.GetDecimal("total_discounts"),
+                    NetPurchaseExpenditureLkr: reader.GetDecimal("net_purchase_expenditure")));
+            }
         }
 
         return new PurchaseDashboardSummary(
-            TodayPurchaseCount: reader.GetInt32("today_count"),
-            TodayNetExpenditureLkr: reader.GetDecimal("today_net"),
-            MonthPurchaseCount: reader.GetInt32("month_count"),
-            MonthNetExpenditureLkr: reader.GetDecimal("month_net"),
-            ActiveSuppliersCount: reader.GetInt32("active_suppliers"));
+            TodayPurchaseCount: todayCount,
+            TodayNetExpenditureLkr: todayNet,
+            MonthPurchaseCount: monthCount,
+            MonthNetExpenditureLkr: monthNet,
+            ActiveSuppliersCount: activeSuppliers,
+            TotalReceivedPurchasesCount: totalReceivedCount,
+            RecentReceivedPurchases: recentPurchases,
+            MonthlyExpenditureTrend: monthlyTrend);
     }
 
     public async Task<IReadOnlyList<PurchaseSupplierFilterItem>> GetReportFilterSuppliersAsync(

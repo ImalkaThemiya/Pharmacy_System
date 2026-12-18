@@ -1,5 +1,6 @@
 using MediCarePharmacy.Models;
 using MediCarePharmacy.Services.Auth;
+using MediCarePharmacy.ViewModels.Purchasing;
 
 namespace MediCarePharmacy.ViewModels.Dashboard;
 
@@ -16,13 +17,22 @@ public sealed class DashboardViewModel : BaseViewModel
     {
     }
 
-    public DashboardViewModel(IAuthorizationService authorizationService)
+    public DashboardViewModel(
+        IAuthorizationService authorizationService,
+        PurchaseDashboardWidgetViewModel? purchaseDashboard = null)
     {
         _authorizationService = authorizationService ?? throw new ArgumentNullException(nameof(authorizationService));
+        PurchaseDashboard = purchaseDashboard ?? new PurchaseDashboardWidgetViewModel(_authorizationService);
 
         PageTitle = "Dashboard";
         PageSubtitle = "Role-scoped operational overview and pharmacy indicators";
     }
+
+    public PurchaseDashboardWidgetViewModel PurchaseDashboard { get; }
+
+    public bool CanViewPurchasingDashboard => PurchaseDashboard.HasAnyPurchasingAccess;
+
+    public Task InitializeAsync() => PurchaseDashboard.LoadAsync();
 
     public bool CanViewFinancialSummary =>
         _authorizationService.HasPermission(Permission.ViewFinancialReports);

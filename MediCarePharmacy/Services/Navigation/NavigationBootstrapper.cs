@@ -48,14 +48,63 @@ public static class NavigationBootstrapper
         IDialogService dialogService = new DialogService();
         IUserDialogService userDialogService = new UserDialogService(userManagementService, userProfileService);
 
+        IPurchaseReportRepository purchaseReportRepository = new PurchaseReportRepository(databaseConnection);
         IPurchaseReportService purchaseReportService = new PurchaseReportService(
-            new PurchaseReportRepository(databaseConnection),
+            purchaseReportRepository,
+            authorizationService);
+        IPurchaseSummaryService purchaseSummaryService = new PurchaseSummaryService(
+            purchaseReportRepository,
             authorizationService);
         ICsvExportService csvExportService = new CsvExportService();
         IReportExportDialogService reportExportDialogService = new ReportExportDialogService();
 
+        // Member 3 shared purchasing services (also consumed by Dashboard quick actions & Suppliers View Details)
+        ISupplierRepository supplierRepository = new SupplierRepository(databaseConnection);
+        ISupplierService supplierService = new SupplierService(
+            supplierRepository,
+            authorizationService,
+            PendingOperationTracker.Shared);
+        ISupplierLookupService supplierLookupService = new SupplierLookupService(
+            supplierRepository,
+            authorizationService);
+        ISupplierDialogService supplierDialogService = new SupplierDialogService(dialogService);
+        PurchasingSessionAuthorizationAdapter purchasingInventoryAuth = new(
+            authorizationService,
+            SessionService.Shared);
+        IMedicineLookupService medicineLookupService = new MedicineService(
+            new MedicineRepository(databaseConnection),
+            new MedicineCategoryRepository(databaseConnection),
+            purchasingInventoryAuth);
+        IPurchaseRepository purchaseRepository = new PurchaseRepository(databaseConnection);
+        IInventoryStockService purchasingInventoryStockService = new InventoryStockService(
+            databaseConnection,
+            new MedicineBatchRepository(databaseConnection),
+            new StockMovementRepository(databaseConnection),
+            purchasingInventoryAuth);
+        IPurchaseService purchaseService = new PurchaseService(
+            databaseConnection,
+            purchaseRepository,
+            purchasingInventoryStockService,
+            authorizationService,
+            SessionService.Shared,
+            PendingOperationTracker.Shared);
+        IPurchaseDialogService purchaseDialogService = new PurchaseDialogService();
+
         // Shared Shell — Dashboard & Cross-Module Reports
-        navigationService.Register(NavigationKey.Dashboard, () => new DashboardViewModel(authorizationService));
+        navigationService.Register(
+            NavigationKey.Dashboard,
+            () => new DashboardViewModel(
+                authorizationService,
+                new PurchaseDashboardWidgetViewModel(
+                    authorizationService: authorizationService,
+                    summaryService: purchaseSummaryService,
+                    navigationService: navigationService,
+                    supplierService: supplierService,
+                    supplierDialogService: supplierDialogService,
+                    purchaseService: purchaseService,
+                    purchaseDialogService: purchaseDialogService,
+                    dialogService: dialogService,
+                    settingsService: SettingsService.Shared)));
         navigationService.Register(
             NavigationKey.Reports,
             () => new ReportsViewModel(
@@ -89,37 +138,6 @@ public static class NavigationBootstrapper
         navigationService.Register(NavigationKey.Inventory, () => new InventoryViewModel());
 
         // Member 3 — Suppliers, Purchases, Stock Receiving & Purchase Reports
-        ISupplierRepository supplierRepository = new SupplierRepository(databaseConnection);
-        ISupplierService supplierService = new SupplierService(
-            supplierRepository,
-            authorizationService,
-            PendingOperationTracker.Shared);
-        ISupplierLookupService supplierLookupService = new SupplierLookupService(
-            supplierRepository,
-            authorizationService);
-        ISupplierDialogService supplierDialogService = new SupplierDialogService(dialogService);
-        PurchasingSessionAuthorizationAdapter purchasingInventoryAuth = new(
-            authorizationService,
-            SessionService.Shared);
-        IMedicineLookupService medicineLookupService = new MedicineService(
-            new MedicineRepository(databaseConnection),
-            new MedicineCategoryRepository(databaseConnection),
-            purchasingInventoryAuth);
-        IPurchaseRepository purchaseRepository = new PurchaseRepository(databaseConnection);
-        IInventoryStockService purchasingInventoryStockService = new InventoryStockService(
-            databaseConnection,
-            new MedicineBatchRepository(databaseConnection),
-            new StockMovementRepository(databaseConnection),
-            purchasingInventoryAuth);
-        IPurchaseService purchaseService = new PurchaseService(
-            databaseConnection,
-            purchaseRepository,
-            purchasingInventoryStockService,
-            authorizationService,
-            SessionService.Shared,
-            PendingOperationTracker.Shared);
-        IPurchaseDialogService purchaseDialogService = new PurchaseDialogService();
-
         navigationService.Register(
             NavigationKey.Suppliers,
             () => new SuppliersViewModel(

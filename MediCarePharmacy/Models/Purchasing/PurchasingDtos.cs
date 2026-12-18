@@ -491,11 +491,16 @@ public sealed record PurchaseMedicineFilterItem(
 }
 
 /// <summary>
-/// Compact purchase KPI summary for authorized Dashboard consumption.
+/// Compact purchase KPI summary, recently received purchases, and monthly expenditure trend
+/// for authorized Dashboard consumption (<c>Permission.ViewPurchaseReports</c>).
+/// Expenditure calculations include <c>RECEIVED</c> purchases only.
 /// </summary>
 public sealed record PurchaseDashboardSummary(
     int TodayPurchaseCount,
     decimal TodayNetExpenditureLkr,
     int MonthPurchaseCount,
     decimal MonthNetExpenditureLkr,
-    int ActiveSuppliersCount);
+    int ActiveSuppliersCount,
+    int TotalReceivedPurchasesCount = 0,
+    IReadOnlyList<PurchaseListItem>? RecentReceivedPurchases = null,
+    IReadOnlyList<PurchasePeriodReportItem>? MonthlyExpenditureTrend = null);

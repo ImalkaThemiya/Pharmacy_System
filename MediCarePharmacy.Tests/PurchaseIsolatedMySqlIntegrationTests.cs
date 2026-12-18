@@ -560,6 +560,120 @@ internal static class PurchaseIsolatedMySqlIntegrationTests
                     new PurchaseReportFilter(StartDate: emptyDay, EndDate: emptyDay));
                 TestAssert.Equal(0, emptyMed.Count, "Empty date range returns 0 medicine rows.");
             }, record);
+
+            // Prompt 07 Cross-Module Integration Tests — Dashboard, Supplier & Member 02 Inventory Consistency + Rollback Isolation
+            PurchaseSummaryService summaryService = new(reportRepo, auth);
+            SupplierRepository supplierRepo = new(db);
+            SupplierService supplierService = new(supplierRepo, auth, new PendingOperationTracker());
+            SupplierLookupService supplierLookupSvc = new(supplierRepo, auth);
+            MedicineBatchService batchService = new(batchRepo, invAuth);
+            InventoryReportService inventoryReportService = new(new InventoryReportRepository(db), movementRepo);
+            IMedicineLookupService medicineLookupSvc = new MedicineService(new MedicineRepository(db), new MedicineCategoryRepository(db), invAuth);
+
+            await RunCaseAsync("PUR-INT-16: Successful purchase updates Dashboard KPIs, Supplier history/reports, and Member 02 Inventory (stock, batch, movements, reports, alerts)", async () =>
+            {
+                PurchaseDashboardSummary dashBefore = await summaryService.GetDashboardSummaryAsync();
+                SupplierDetailsDto supBefore = (await supplierService.GetDetailsAsync(3))!;
+                int med3StockBefore = await inventoryStockService.GetSellableStockAsync(3);
+                InventoryAlertSummary alertBefore = await inventoryReportService.GetDashboardAlertSummaryAsync();
+
+                DateOnly exp = DateOnly.FromDateTime(DateTime.Today.AddMonths(14));
+                PurchaseReceiptResult receipt = await purchaseService.RecordAndReceivePurchaseAsync(new PurchaseCreateRequest(
+                    SupplierId: 3,
+                    SupplierInvoiceNumber: "CROSS-MOD-001",
+                    PurchaseDate: DateTime.Today,
+                    DiscountAmount: 100.00m,
+                    Notes: "Cross-module consistency verification",
+                    Items: [new PurchaseLineRequest(3, "INT-XMOD-B1", DateOnly.FromDateTime(DateTime.Today.AddDays(-15)), exp, 25, 80.00m, 120.00m)]));
+
+                // 1. Dashboard summary updates accurately (net +1,900.00, count +1, recent receipt present, monthly trend updated)
+                PurchaseDashboardSummary dashAfter = await summaryService.GetDashboardSummaryAsync();
+                TestAssert.Equal(dashBefore.TotalReceivedPurchasesCount + 1, dashAfter.TotalReceivedPurchasesCount, "Dashboard total received count +1.");
+                TestAssert.Equal(dashBefore.TodayPurchaseCount + 1, dashAfter.TodayPurchaseCount, "Dashboard today count +1.");
+                TestAssert.Equal(dashBefore.TodayNetExpenditureLkr + 1900.00m, dashAfter.TodayNetExpenditureLkr, "Dashboard today spend +1900.00.");
+                TestAssert.Equal(dashBefore.MonthNetExpenditureLkr + 1900.00m, dashAfter.MonthNetExpenditureLkr, "Dashboard month spend +1900.00.");
+                TestAssert.True(dashAfter.RecentReceivedPurchases!.Any(p => p.PurchaseId == receipt.PurchaseId), "New PO appears in Dashboard recent receipts.");
+                TestAssert.True(dashAfter.MonthlyExpenditureTrend!.Count >= 1, "Dashboard monthly trend populated.");
+
+                // 2. Supplier Management & Reports update accurately
+                SupplierDetailsDto supAfter = (await supplierService.GetDetailsAsync(3))!;
+                IReadOnlyList<PurchaseListItem> supHistory = await supplierService.GetPurchaseHistoryAsync(3);
+                IReadOnlyList<SupplierPurchaseReportItem> supReport = await reportService.GetSupplierPurchaseReportAsync(new PurchaseReportFilter(SupplierId: 3));
+                TestAssert.Equal(supBefore.PurchaseSummary.ReceivedPurchaseCount + 1, supAfter.PurchaseSummary.ReceivedPurchaseCount, "Supplier received count +1.");
+                TestAssert.Equal(supBefore.PurchaseSummary.TotalExpenditureLkr + 1900.00m, supAfter.PurchaseSummary.TotalExpenditureLkr, "Supplier expenditure +1900.00.");
+                TestAssert.True(supAfter.PurchaseSummary.LastPurchaseDate.HasValue, "Supplier last purchase date set.");
+                TestAssert.True(supHistory.Any(p => p.PurchaseId == receipt.PurchaseId), "Supplier history lists new purchase.");
+                TestAssert.Equal(supAfter.PurchaseSummary.TotalExpenditureLkr, supReport[0].NetPurchaseExpenditureLkr, "Supplier report matches supplier summary.");
+
+                // Deactivate supplier 3 -> still visible in historical records/reports, excluded from active new-purchase selector
+                await supplierService.DeactivateAsync(3);
+                try
+                {
+                    IReadOnlyList<SupplierLookupItem> activeOnly = await supplierLookupSvc.GetActiveSuppliersAsync();
+                    TestAssert.True(activeOnly.All(s => s.SupplierId != 3), "Inactive supplier excluded from active purchase selector.");
+                    IReadOnlyList<SupplierPurchaseReportItem> histReport = await reportService.GetSupplierPurchaseReportAsync(new PurchaseReportFilter(SupplierId: 3));
+                    TestAssert.Equal(1, histReport.Count, "Inactive supplier remains visible in supplier report.");
+                    TestAssert.True(!histReport[0].IsActive, "Supplier report marks deactivated supplier inactive.");
+                }
+                finally
+                {
+                    await supplierService.ActivateAsync(3);
+                }
+
+                // 3. Member 02 Inventory consistency (medicine lookup, sellable stock, batch details, stock movements, current stock report, dashboard alerts)
+                int med3StockAfter = await inventoryStockService.GetSellableStockAsync(3);
+                MedicineLookupItem? med3Lookup = await medicineLookupSvc.GetByIdAsync(3);
+                BatchDetailItem? batchDetail = await batchService.GetBatchDetailAsync(receipt.CreatedBatchIds[0]);
+                IReadOnlyList<StockMovementHistoryItem> movements = await movementRepo.GetHistoryAsync(batchId: receipt.CreatedBatchIds[0], medicineId: 3);
+                IReadOnlyList<InventorySummaryItem> stockReport = await inventoryReportService.GetInventorySummaryAsync();
+                InventoryAlertSummary alertAfter = await inventoryReportService.GetDashboardAlertSummaryAsync();
+
+                TestAssert.Equal(med3StockBefore + 25, med3StockAfter, "Inventory sellable stock increased by exact 25 units.");
+                TestAssert.Equal(med3StockAfter, med3Lookup!.SellableQuantity, "IMedicineLookupService reflects updated sellable stock.");
+                TestAssert.True(batchDetail is not null && batchDetail.Batch.BatchNumber == "INT-XMOD-B1" && batchDetail.Batch.AvailableQuantity == 25 && batchDetail.Batch.PurchasePrice == 80.00m && batchDetail.Batch.SellingPrice == 120.00m,
+                    "MedicineBatchService returns accurate newly received batch details.");
+                TestAssert.Equal(1, movements.Count, "Exactly 1 PURCHASE_IN stock movement recorded for new batch.");
+                TestAssert.Equal(StockMovementType.PurchaseIn, movements[0].MovementType, "Movement type is PURCHASE_IN.");
+                TestAssert.Equal(25, movements[0].QuantityChange, "Movement quantity change == 25.");
+                InventorySummaryItem? med3ReportRow = stockReport.FirstOrDefault(r => r.MedicineId == 3);
+                TestAssert.True(med3ReportRow is not null && med3ReportRow.SellableQuantity == med3StockAfter, "Inventory Current Stock Report reflects newly received stock.");
+                TestAssert.True(alertAfter.TotalActiveMedicines == alertBefore.TotalActiveMedicines, "Inventory alert summary remains consistent.");
+            }, record);
+
+            await RunCaseAsync("PUR-INT-17: Rolled-back purchase leaves Dashboard KPIs, Supplier totals & Inventory stock completely unchanged", async () =>
+            {
+                PurchaseDashboardSummary dashBefore = await summaryService.GetDashboardSummaryAsync();
+                SupplierDetailsDto supBefore = (await supplierService.GetDetailsAsync(1))!;
+                int med1StockBefore = await inventoryStockService.GetSellableStockAsync(1);
+
+                FailingOnSecondLineInventoryStockService failingInv = new(inventoryStockService);
+                PurchaseService rollbackSvc = new(db, purchaseRepo, failingInv, auth, session, new PendingOperationTracker());
+
+                DateOnly exp = DateOnly.FromDateTime(DateTime.Today.AddMonths(10));
+                await CatchAsync<InvalidOperationException>(() => rollbackSvc.RecordAndReceivePurchaseAsync(new PurchaseCreateRequest(
+                    SupplierId: 1,
+                    SupplierInvoiceNumber: "ROLLBACK-XMOD",
+                    PurchaseDate: DateTime.Today,
+                    DiscountAmount: 0m,
+                    Notes: null,
+                    Items:
+                    [
+                        new PurchaseLineRequest(1, "INT-XRB-1", null, exp, 15, 50m, 75m),
+                        new PurchaseLineRequest(2, "INT-XRB-2", null, exp, 10, 60m, 90m)
+                    ])),
+                    "Controlled rollback purchase must throw.");
+
+                PurchaseDashboardSummary dashAfter = await summaryService.GetDashboardSummaryAsync();
+                SupplierDetailsDto supAfter = (await supplierService.GetDetailsAsync(1))!;
+                int med1StockAfter = await inventoryStockService.GetSellableStockAsync(1);
+
+                TestAssert.Equal(dashBefore.TotalReceivedPurchasesCount, dashAfter.TotalReceivedPurchasesCount, "Dashboard total count unchanged.");
+                TestAssert.Equal(dashBefore.TodayNetExpenditureLkr, dashAfter.TodayNetExpenditureLkr, "Dashboard today spend unchanged.");
+                TestAssert.Equal(dashBefore.MonthNetExpenditureLkr, dashAfter.MonthNetExpenditureLkr, "Dashboard month spend unchanged.");
+                TestAssert.Equal(supBefore.PurchaseSummary.ReceivedPurchaseCount, supAfter.PurchaseSummary.ReceivedPurchaseCount, "Supplier count unchanged.");
+                TestAssert.Equal(supBefore.PurchaseSummary.TotalExpenditureLkr, supAfter.PurchaseSummary.TotalExpenditureLkr, "Supplier spend unchanged.");
+                TestAssert.Equal(med1StockBefore, med1StockAfter, "Inventory sellable stock unchanged.");
+            }, record);
         }
         finally
         {

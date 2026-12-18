@@ -2,7 +2,9 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:components="clr-namespace:MediCarePharmacy.Views.Components"
-             xmlns:helpers="clr-namespace:MediCarePharmacy.Helpers">
+             xmlns:helpers="clr-namespace:MediCarePharmacy.Helpers"
+             xmlns:purchasingSubViews="clr-namespace:MediCarePharmacy.Views.Purchasing.SubViews"
+             x:Name="DashboardRoot">
 
     <UserControl.Resources>
         <helpers:BoolToVisibilityConverter x:Key="BoolToVis" />
@@ -155,6 +157,11 @@
                     </StackPanel>
                 </Border>
             </Grid>
+
+            <!-- Member 3: Suppliers & Purchasing Dashboard Overview + Permission-Controlled Quick Actions -->
+            <purchasingSubViews:PurchaseDashboardWidgetView DataContext="{Binding PurchaseDashboard}"
+                                                            Margin="0,16,0,16"
+                                                            Visibility="{Binding DataContext.CanViewPurchasingDashboard, ElementName=DashboardRoot, Converter={StaticResource BoolToVis}}" />
         </StackPanel>
     </ScrollViewer>
 </UserControl>
