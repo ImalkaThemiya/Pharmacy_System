@@ -1,0 +1,220 @@
+<UserControl x:Class="MediCarePharmacy.Views.Sales.SubViews.SalesDashboardWidgetView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:components="clr-namespace:MediCarePharmacy.Views.Components"
+             xmlns:helpers="clr-namespace:MediCarePharmacy.Helpers">
+
+    <UserControl.Resources>
+        <helpers:BoolToVisibilityConverter x:Key="BoolToVis" />
+    </UserControl.Resources>
+
+    <StackPanel>
+        <!-- Quick Actions Header -->
+        <Border Style="{StaticResource SurfacePanelStyle}" Padding="14,12" Margin="0,0,0,12">
+            <DockPanel LastChildFill="True">
+                <WrapPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
+                    <Button Content="Open POS"
+                            Command="{Binding OpenPosCommand}"
+                            Style="{StaticResource PrimaryButtonStyle}"
+                            MinHeight="30"
+                            Padding="11,4"
+                            FontSize="12"
+                            Margin="0,0,6,2"
+                            Visibility="{Binding CanOpenPos, Converter={StaticResource BoolToVis}}" />
+                    <Button Content="Customers"
+                            Command="{Binding OpenCustomersCommand}"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            MinHeight="30"
+                            Padding="10,4"
+                            FontSize="12"
+                            Margin="0,0,6,2"
+                            Visibility="{Binding CanOpenCustomers, Converter={StaticResource BoolToVis}}" />
+                    <Button Content="Financial Reports"
+                            Command="{Binding OpenFinancialReportsCommand}"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            MinHeight="30"
+                            Padding="10,4"
+                            FontSize="12"
+                            Margin="0,0,6,2"
+                            Visibility="{Binding CanViewStoreWideSales, Converter={StaticResource BoolToVis}}" />
+                    <Button Content="Refresh"
+                            Command="{Binding RefreshCommand}"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            MinHeight="30"
+                            Padding="10,4"
+                            FontSize="12"
+                            Margin="0,0,0,2" />
+                </WrapPanel>
+
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Sales Overview &amp; Recent Transactions"
+                               Style="{StaticResource SectionHeadingTextStyle}"
+                               Visibility="{Binding CanViewStoreWideSales, Converter={StaticResource BoolToVis}}" />
+                    <TextBlock Text="Your Today's POS Counter Summary (Own Shift)"
+                               Style="{StaticResource SectionHeadingTextStyle}"
+                               Visibility="{Binding CanViewOwnShiftSummary, Converter={StaticResource BoolToVis}}" />
+                    <TextBlock Text="Live MySQL completed sales data (LKR). Voided sales excluded."
+                               Style="{StaticResource SecondaryTextStyle}"
+                               FontSize="11.5"
+                               Margin="0,2,0,0" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- Error Banner -->
+        <Border Style="{StaticResource ValidationBannerStyle}"
+                Margin="0,0,0,12"
+                Visibility="{Binding HasError, Converter={StaticResource BoolToVis}}">
+            <TextBlock Text="{Binding ErrorMessage}"
+                       Style="{StaticResource ValidationMessageStyle}"
+                       Margin="0" />
+        </Border>
+
+        <!-- ADMINISTRATOR SCOPE: Store-Wide Revenue, Gross Profit & 7-Day Trend -->
+        <StackPanel Visibility="{Binding CanViewStoreWideSales, Converter={StaticResource BoolToVis}}">
+            <UniformGrid Columns="3" Margin="0,0,0,12">
+                <Border Style="{StaticResource SurfacePanelStyle}" Padding="14,12" Margin="0,0,6,0">
+                    <StackPanel>
+                        <TextBlock Text="This Month Revenue" Style="{StaticResource MetricLabelTextStyle}" />
+                        <TextBlock Text="{Binding MonthRevenueDisplay}"
+                                   ToolTip="{Binding MonthRevenueDisplay}"
+                                   Style="{StaticResource MetricValueTextStyle}"
+                                   FontSize="18"
+                                   TextTrimming="CharacterEllipsis"
+                                   Foreground="{StaticResource PrimaryTealBrush}"
+                                   Margin="0,4,0,2" />
+                        <TextBlock Style="{StaticResource SecondaryTextStyle}" FontSize="11">
+                            <Run Text="{Binding MonthCompletedCount, Mode=OneWay}" FontWeight="SemiBold" />
+                            <Run Text=" completed sale(s)" />
+                        </TextBlock>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource SurfacePanelStyle}" Padding="14,12" Margin="3,0,3,0">
+                    <StackPanel>
+                        <TextBlock Text="This Month Gross Profit" Style="{StaticResource MetricLabelTextStyle}" />
+                        <TextBlock Text="{Binding MonthGrossProfitDisplay}"
+                                   ToolTip="{Binding MonthGrossProfitDisplay}"
+                                   Style="{StaticResource MetricValueTextStyle}"
+                                   FontSize="18"
+                                   TextTrimming="CharacterEllipsis"
+                                   Foreground="{StaticResource SuccessTextBrush}"
+                                   Margin="0,4,0,2" />
+                        <TextBlock Text="Revenue − historical COGS" Style="{StaticResource SecondaryTextStyle}" FontSize="11" />
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource SurfacePanelStyle}" Padding="14,12" Margin="6,0,0,0">
+                    <StackPanel>
+                        <TextBlock Text="Today's Gross Profit" Style="{StaticResource MetricLabelTextStyle}" />
+                        <TextBlock Text="{Binding TodayGrossProfitDisplay}"
+                                   ToolTip="{Binding TodayGrossProfitDisplay}"
+                                   Style="{StaticResource MetricValueTextStyle}"
+                                   FontSize="18"
+                                   TextTrimming="CharacterEllipsis"
+                                   Margin="0,4,0,2" />
+                        <TextBlock Style="{StaticResource SecondaryTextStyle}" FontSize="11">
+                            <Run Text="{Binding TodayCompletedCount, Mode=OneWay}" FontWeight="SemiBold" />
+                            <Run Text=" invoice(s) today" />
+                        </TextBlock>
+                    </StackPanel>
+                </Border>
+            </UniformGrid>
+
+            <!-- 7-Day Daily Sales Trend -->
+            <Border Style="{StaticResource SurfacePanelStyle}" Padding="14" Margin="0,0,0,12">
+                <StackPanel>
+                    <DockPanel Margin="0,0,0,8">
+                        <TextBlock DockPanel.Dock="Right" Text="Last 7 Days · LKR" Style="{StaticResource SecondaryTextStyle}" FontSize="11.5" VerticalAlignment="Center" />
+                        <TextBlock Text="Daily Completed Sales Trend" Style="{StaticResource SectionHeadingTextStyle}" VerticalAlignment="Center" />
+                    </DockPanel>
+
+                    <ItemsControl ItemsSource="{Binding RecentDailyTrend}"
+                                  Visibility="{Binding HasDailyTrend, Converter={StaticResource BoolToVis}}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Margin="0,0,0,6">
+                                    <DockPanel Margin="0,0,0,2">
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding AmountDisplay}" Style="{StaticResource BodyTextStyle}" FontSize="11.5" FontWeight="SemiBold" />
+                                        <TextBlock Style="{StaticResource SecondaryTextStyle}" FontSize="11.5">
+                                            <Run Text="{Binding Label, Mode=OneWay}" FontWeight="SemiBold" Foreground="{StaticResource PrimaryTextBrush}" />
+                                            <Run Text=" · " />
+                                            <Run Text="{Binding SecondaryMeta, Mode=OneWay}" />
+                                        </TextBlock>
+                                    </DockPanel>
+                                    <Border Background="{StaticResource SubtleSurfaceBrush}" Height="8" CornerRadius="3" ClipToBounds="True">
+                                        <Border Background="{StaticResource PrimaryTealBrush}" Width="{Binding BarWidth}" Height="8" CornerRadius="3" HorizontalAlignment="Left" />
+                                    </Border>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <TextBlock Text="No completed sales recorded in the past 7 days."
+                               Style="{StaticResource SecondaryTextStyle}"
+                               FontSize="12"
+                               Visibility="{Binding HasDailyTrend, Converter={StaticResource BoolToVis}, ConverterParameter=Invert}" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+
+        <!-- CASHIER / PHARMACIST SCOPE: Own-Shift Counter Summary (Strictly No COGS / Gross Profit / Other Staff) -->
+        <Border Style="{StaticResource SurfacePanelStyle}"
+                Padding="14"
+                Margin="0,0,0,12"
+                Visibility="{Binding CanViewOwnShiftSummary, Converter={StaticResource BoolToVis}}">
+            <StackPanel>
+                <UniformGrid Columns="3" Margin="0,0,0,8">
+                    <StackPanel>
+                        <TextBlock Text="Your Completed Sales Today" Style="{StaticResource MetricLabelTextStyle}" />
+                        <TextBlock Text="{Binding OwnShiftSaleCount}" Style="{StaticResource MetricValueTextStyle}" FontSize="19" Margin="0,4,0,0" />
+                    </StackPanel>
+                    <StackPanel>
+                        <TextBlock Text="Units Dispensed Today" Style="{StaticResource MetricLabelTextStyle}" />
+                        <TextBlock Text="{Binding OwnShiftUnitsSold}" Style="{StaticResource MetricValueTextStyle}" FontSize="19" Margin="0,4,0,0" />
+                    </StackPanel>
+                    <StackPanel>
+                        <TextBlock Text="Your Shift Collected (LKR)" Style="{StaticResource MetricLabelTextStyle}" />
+                        <TextBlock Text="{Binding OwnShiftCollectedDisplay}"
+                                   Style="{StaticResource MetricValueTextStyle}"
+                                   FontSize="18"
+                                   Foreground="{StaticResource PrimaryTealBrush}"
+                                   Margin="0,4,0,0" />
+                    </StackPanel>
+                </UniformGrid>
+                <TextBlock Text="{Binding OwnShiftPaymentSummary}"
+                           Style="{StaticResource SecondaryTextStyle}"
+                           FontSize="11.5" />
+            </StackPanel>
+        </Border>
+
+        <!-- Recent Completed Transactions Table (Store-Wide for Admin, Own-Shift for Cashier/Pharmacist) -->
+        <Border Style="{StaticResource SurfacePanelStyle}" Padding="14">
+            <StackPanel>
+                <DockPanel Margin="0,0,0,10">
+                    <components:StatusBadge DockPanel.Dock="Right" Text="Completed" Status="Success" />
+                    <TextBlock Text="Recent Completed Transactions" Style="{StaticResource SectionHeadingTextStyle}" VerticalAlignment="Center" />
+                </DockPanel>
+
+                <DataGrid ItemsSource="{Binding RecentSales}"
+                          Style="{StaticResource StandardDataGridStyle}"
+                          MaxHeight="220"
+                          HorizontalScrollBarVisibility="Auto"
+                          VerticalScrollBarVisibility="Auto"
+                          Visibility="{Binding HasRecentSales, Converter={StaticResource BoolToVis}}">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Invoice No" Binding="{Binding InvoiceNumber}" Width="155" />
+                        <DataGridTextColumn Header="Date &amp; Time" Binding="{Binding SaleDateDisplay}" Width="125" />
+                        <DataGridTextColumn Header="Customer" Binding="{Binding CustomerDisplayName}" Width="*" MinWidth="120" />
+                        <DataGridTextColumn Header="Payment" Binding="{Binding PaymentMethodsSummary}" Width="115" />
+                        <DataGridTextColumn Header="Total (LKR)" Binding="{Binding TotalDisplay}" Width="115" />
+                    </DataGrid.Columns>
+                </DataGrid>
+
+                <components:EmptyStateView Title="No Completed Transactions Yet"
+                                           Description="Completed POS invoices will appear here automatically."
+                                           Visibility="{Binding IsRecentSalesEmpty, Converter={StaticResource BoolToVis}}" />
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</UserControl>

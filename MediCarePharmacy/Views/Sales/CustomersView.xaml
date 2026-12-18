@@ -1,9 +1,281 @@
 <UserControl x:Class="MediCarePharmacy.Views.Sales.CustomersView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:components="clr-namespace:MediCarePharmacy.Views.Components">
-    <components:ModulePlaceholderView ModuleTitle="Customer Management"
-                                      OwnerLabel="Member 4"
-                                      ScopeSummary="Optional customer profiles, phone lookup for POS checkout, active status management, and purchase history."
-                                      PlaceholderNote="This view is a development placeholder for Member 4. Implement UI controls inside Views/Sales/ and bind to ViewModels/Sales/CustomersViewModel.cs." />
+             xmlns:components="clr-namespace:MediCarePharmacy.Views.Components"
+             xmlns:helpers="clr-namespace:MediCarePharmacy.Helpers">
+
+    <UserControl.Resources>
+        <helpers:BoolToVisibilityConverter x:Key="BoolToVis" />
+
+        <Style x:Key="RowActionButtonStyle" TargetType="Button" BasedOn="{StaticResource SecondaryButtonStyle}">
+            <Setter Property="MinHeight" Value="26" />
+            <Setter Property="Padding" Value="8,3" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="Margin" Value="0,0,4,0" />
+        </Style>
+
+        <Style x:Key="RowDangerButtonStyle" TargetType="Button" BasedOn="{StaticResource DangerButtonStyle}">
+            <Setter Property="MinHeight" Value="26" />
+            <Setter Property="Padding" Value="8,3" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="Margin" Value="0" />
+        </Style>
+
+        <Style x:Key="RowSuccessButtonStyle" TargetType="Button" BasedOn="{StaticResource PrimaryButtonStyle}">
+            <Setter Property="MinHeight" Value="26" />
+            <Setter Property="Padding" Value="8,3" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="Margin" Value="0" />
+        </Style>
+    </UserControl.Resources>
+
+    <Grid>
+        <!-- Authorization Denied State -->
+        <Border Style="{StaticResource SurfacePanelStyle}"
+                VerticalAlignment="Top"
+                Visibility="{Binding IsAccessDenied, Converter={StaticResource BoolToVis}}">
+            <StackPanel>
+                <components:StatusBadge Text="Access Restricted" Status="Error" HorizontalAlignment="Left" Margin="0,0,0,10" />
+                <TextBlock Text="Customer Management Access Denied" Style="{StaticResource SectionHeadingTextStyle}" Margin="0,0,0,6" />
+                <TextBlock Text="{Binding AccessDeniedMessage}" Style="{StaticResource BodyTextStyle}" />
+            </StackPanel>
+        </Border>
+
+        <!-- Authorized Customer Management Workspace -->
+        <Grid Visibility="{Binding CanManageCustomers, Converter={StaticResource BoolToVis}}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <!-- Page Heading & Primary Action -->
+            <Border Grid.Row="0" Style="{StaticResource SurfacePanelStyle}" Padding="14,12" Margin="0,0,0,12">
+                <DockPanel LastChildFill="True">
+                    <Button DockPanel.Dock="Right"
+                            Content="+ Add Customer"
+                            Command="{Binding AddCustomerCommand}"
+                            Style="{StaticResource PrimaryButtonStyle}"
+                            VerticalAlignment="Center"
+                            Margin="12,0,0,0" />
+
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="Customer Management" Style="{StaticResource SectionHeadingTextStyle}" />
+                        <TextBlock Text="Manage registered customer profiles for POS lookup and purchase history. Walk-in customers require no profile."
+                                   Style="{StaticResource SecondaryTextStyle}"
+                                   FontSize="12"
+                                   Margin="0,2,0,0" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <!-- Summary KPI Cards (All Customers) -->
+            <UniformGrid Grid.Row="1" Columns="3" Margin="0,0,0,12">
+                <Border Style="{StaticResource SurfacePanelStyle}" Margin="0,0,8,0">
+                    <StackPanel>
+                        <TextBlock Text="Total Customers" Style="{StaticResource MetricLabelTextStyle}" />
+                        <TextBlock Text="{Binding TotalCustomerCount}" Style="{StaticResource MetricValueTextStyle}" Margin="0,6,0,2" />
+                        <TextBlock Text="All registered customer profiles" Style="{StaticResource SecondaryTextStyle}" FontSize="11.5" />
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource SurfacePanelStyle}" Margin="4,0,4,0">
+                    <StackPanel>
+                        <DockPanel LastChildFill="True">
+                            <components:StatusBadge DockPanel.Dock="Right" Text="Active" Status="Success" Margin="6,0,0,0" />
+                            <TextBlock Text="Active Customers" Style="{StaticResource MetricLabelTextStyle}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        </DockPanel>
+                        <TextBlock Text="{Binding ActiveCustomerCount}" Style="{StaticResource MetricValueTextStyle}" Margin="0,6,0,2" />
+                        <TextBlock Text="Available for POS checkout lookup" Style="{StaticResource SecondaryTextStyle}" FontSize="11.5" />
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource SurfacePanelStyle}" Margin="8,0,0,0">
+                    <StackPanel>
+                        <DockPanel LastChildFill="True">
+                            <components:StatusBadge DockPanel.Dock="Right" Text="Inactive" Status="Neutral" Margin="6,0,0,0" />
+                            <TextBlock Text="Inactive Customers" Style="{StaticResource MetricLabelTextStyle}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        </DockPanel>
+                        <TextBlock Text="{Binding InactiveCustomerCount}" Style="{StaticResource MetricValueTextStyle}" Margin="0,6,0,2" />
+                        <TextBlock Text="Excluded from POS; sales history preserved" Style="{StaticResource SecondaryTextStyle}" FontSize="11.5" />
+                    </StackPanel>
+                </Border>
+            </UniformGrid>
+
+            <!-- Search & Filter Toolbar (Responsive WrapPanel for 1024x680) -->
+            <Border Grid.Row="2" Style="{StaticResource SurfacePanelStyle}" Padding="14,10" Margin="0,0,0,12">
+                <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                             Tag="Search by customer name, phone, or email..."
+                             Style="{StaticResource SearchTextBoxStyle}"
+                             Width="250"
+                             MinWidth="190"
+                             Margin="0,0,8,4">
+                        <TextBox.InputBindings>
+                            <KeyBinding Key="Return" Command="{Binding SearchCommand}" />
+                        </TextBox.InputBindings>
+                    </TextBox>
+
+                    <ComboBox ItemsSource="{Binding StatusFilters}"
+                              SelectedItem="{Binding SelectedStatusFilter}"
+                              DisplayMemberPath="DisplayName"
+                              Style="{StaticResource StandardComboBoxStyle}"
+                              MinWidth="148"
+                              Margin="0,0,8,4" />
+
+                    <Button Content="Search"
+                            Command="{Binding SearchCommand}"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Padding="12,7"
+                            Margin="0,0,8,4" />
+
+                    <Button Content="Clear"
+                            Command="{Binding ClearFiltersCommand}"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Padding="12,7"
+                            Margin="0,0,8,4"
+                            Visibility="{Binding HasActiveFilters, Converter={StaticResource BoolToVis}}" />
+
+                    <Button Content="Refresh"
+                            Command="{Binding RefreshCommand}"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Padding="12,7"
+                            Margin="0,0,0,4" />
+                </WrapPanel>
+            </Border>
+
+            <!-- Feedback Banners -->
+            <StackPanel Grid.Row="3">
+                <Border Style="{StaticResource ValidationBannerStyle}"
+                        Margin="0,0,0,12"
+                        Visibility="{Binding HasError, Converter={StaticResource BoolToVis}}">
+                    <DockPanel LastChildFill="True">
+                        <Button DockPanel.Dock="Right"
+                                Content="Retry"
+                                Command="{Binding RefreshCommand}"
+                                Style="{StaticResource SecondaryButtonStyle}"
+                                MinHeight="28"
+                                Padding="10,4"
+                                Margin="12,0,0,0"
+                                VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding ErrorMessage}"
+                                   Style="{StaticResource ValidationMessageStyle}"
+                                   VerticalAlignment="Center"
+                                   Margin="0" />
+                    </DockPanel>
+                </Border>
+
+                <Border Background="{StaticResource SuccessSubtleBrush}"
+                        BorderBrush="{StaticResource SuccessBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="4"
+                        Padding="12,10"
+                        Margin="0,0,0,12"
+                        Visibility="{Binding HasSuccess, Converter={StaticResource BoolToVis}}">
+                    <TextBlock Text="{Binding SuccessMessage}"
+                               Style="{StaticResource BodyTextStyle}"
+                               Foreground="{StaticResource SuccessTextBrush}" />
+                </Border>
+            </StackPanel>
+
+            <!-- Customers DataGrid + Empty State -->
+            <Border Grid.Row="4" Style="{StaticResource SurfacePanelStyle}" Padding="0">
+                <Grid>
+                    <DataGrid ItemsSource="{Binding Customers}"
+                              SelectedItem="{Binding SelectedCustomer}"
+                              Style="{StaticResource StandardDataGridStyle}"
+                              BorderThickness="0"
+                              CanUserSortColumns="True"
+                              HorizontalScrollBarVisibility="Auto"
+                              VerticalScrollBarVisibility="Auto"
+                              Visibility="{Binding HasCustomers, Converter={StaticResource BoolToVis}}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Customer Name"
+                                                Binding="{Binding FullName}"
+                                                Width="1.6*"
+                                                MinWidth="150"
+                                                SortMemberPath="FullName" />
+
+                            <DataGridTextColumn Header="Phone Number"
+                                                Binding="{Binding Phone, TargetNullValue='—'}"
+                                                Width="125"
+                                                SortMemberPath="Phone" />
+
+                            <DataGridTextColumn Header="Email Address"
+                                                Binding="{Binding Email, TargetNullValue='—'}"
+                                                Width="1.3*"
+                                                MinWidth="140"
+                                                SortMemberPath="Email" />
+
+                            <DataGridTemplateColumn Header="Status" Width="88" SortMemberPath="IsActive">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <components:StatusBadge Text="{Binding StatusLabel}"
+                                                                Status="{Binding StatusBadgeState}" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+
+                            <DataGridTemplateColumn Header="Actions" Width="210" CanUserSort="False">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Button Content="View"
+                                                    Style="{StaticResource RowActionButtonStyle}"
+                                                    Command="{Binding DataContext.ViewCustomerCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                    CommandParameter="{Binding}" />
+
+                                            <Button Content="Edit"
+                                                    Style="{StaticResource RowActionButtonStyle}"
+                                                    Command="{Binding DataContext.EditCustomerCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                    CommandParameter="{Binding}" />
+
+                                            <Button Content="Deactivate"
+                                                    Style="{StaticResource RowDangerButtonStyle}"
+                                                    Command="{Binding DataContext.DeactivateCustomerCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                    CommandParameter="{Binding}"
+                                                    Visibility="{Binding IsActive, Converter={StaticResource BoolToVis}}" />
+
+                                            <Button Content="Reactivate"
+                                                    Style="{StaticResource RowSuccessButtonStyle}"
+                                                    Command="{Binding DataContext.ActivateCustomerCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                    CommandParameter="{Binding}"
+                                                    Visibility="{Binding IsActive, Converter={StaticResource BoolToVis}, ConverterParameter=Invert}" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                        </DataGrid.Columns>
+                    </DataGrid>
+
+                    <components:EmptyStateView Title="{Binding EmptyStateTitle}"
+                                               Description="{Binding EmptyStateDescription}"
+                                               ActionText="{Binding EmptyStateActionText}"
+                                               ActionCommand="{Binding EmptyStateActionCommand}"
+                                               Visibility="{Binding IsEmptyStateVisible, Converter={StaticResource BoolToVis}}"
+                                               Margin="16" />
+                </Grid>
+            </Border>
+
+            <!-- Footer -->
+            <DockPanel Grid.Row="5" Margin="0,10,0,0" LastChildFill="False">
+                <TextBlock Text="{Binding RecordsSummary}"
+                           Style="{StaticResource SecondaryTextStyle}"
+                           FontSize="12"
+                           DockPanel.Dock="Left" />
+                <TextBlock Text="Customers are never physically deleted; use Deactivate to retire profiles while preserving invoices."
+                           Style="{StaticResource SecondaryTextStyle}"
+                           FontSize="11.5"
+                           DockPanel.Dock="Right" />
+            </DockPanel>
+
+            <components:LoadingOverlay Grid.Row="0"
+                                       Grid.RowSpan="6"
+                                       IsLoading="{Binding IsBusy}"
+                                       Message="{Binding LoadingMessage}" />
+        </Grid>
+    </Grid>
 </UserControl>

@@ -1,0 +1,163 @@
+<Window x:Class="MediCarePharmacy.Views.Sales.Dialogs.CustomerFormDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:components="clr-namespace:MediCarePharmacy.Views.Components"
+        xmlns:helpers="clr-namespace:MediCarePharmacy.Helpers"
+        Title="{Binding PageTitle}"
+        Width="580"
+        Height="560"
+        MinWidth="500"
+        MinHeight="490"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner"
+        Background="{StaticResource MainBackgroundBrush}"
+        FontFamily="{StaticResource PrimaryFontFamily}">
+
+    <Window.Resources>
+        <helpers:BoolToVisibilityConverter x:Key="BoolToVis" />
+    </Window.Resources>
+
+    <Grid>
+        <Grid Margin="20">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <!-- Dialog Header -->
+            <Border Grid.Row="0" Style="{StaticResource SurfacePanelStyle}" Padding="16,14" Margin="0,0,0,14">
+                <DockPanel LastChildFill="True">
+                    <components:StatusBadge DockPanel.Dock="Right"
+                                            Text="{Binding StatusBadgeText}"
+                                            Status="{Binding StatusBadgeState}"
+                                            VerticalAlignment="Center"
+                                            Margin="12,0,0,0" />
+                    <StackPanel>
+                        <TextBlock Text="{Binding PageTitle}" Style="{StaticResource PageTitleTextStyle}" FontSize="18" />
+                        <TextBlock Text="{Binding PageSubtitle}" Style="{StaticResource PageSubtitleTextStyle}" Margin="0,3,0,0" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <!-- Form Body -->
+            <Border Grid.Row="1" Style="{StaticResource SurfacePanelStyle}" Padding="18">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel>
+                        <Border Style="{StaticResource ValidationBannerStyle}"
+                                Margin="0,0,0,14"
+                                Visibility="{Binding HasFormError, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="{Binding FormError}"
+                                       Style="{StaticResource ValidationMessageStyle}"
+                                       Margin="0" />
+                        </Border>
+
+                        <!-- Full Name -->
+                        <StackPanel Margin="0,0,0,12">
+                            <TextBlock Text="Full Name *" Style="{StaticResource FormLabelStyle}" />
+                            <TextBox Text="{Binding FullName, UpdateSourceTrigger=PropertyChanged}"
+                                     Style="{StaticResource StandardTextBoxStyle}"
+                                     MaxLength="120"
+                                     TabIndex="0" />
+                            <TextBlock Text="Customer's full name (required, max 120 characters)."
+                                       Style="{StaticResource FormHintStyle}" />
+                            <TextBlock Text="{Binding FullNameError}"
+                                       Style="{StaticResource ValidationMessageStyle}"
+                                       Visibility="{Binding FullNameError, Converter={StaticResource BoolToVis}}" />
+                        </StackPanel>
+
+                        <!-- Phone & Email -->
+                        <Grid Margin="0,0,0,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="14" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="Phone Number (Optional)" Style="{StaticResource FormLabelStyle}" />
+                                <TextBox Text="{Binding Phone, UpdateSourceTrigger=PropertyChanged}"
+                                         Style="{StaticResource StandardTextBoxStyle}"
+                                         MaxLength="25"
+                                         TabIndex="1" />
+                                <TextBlock Text="Unique when provided (max 25 chars; e.g., 077-123-4567)."
+                                           Style="{StaticResource FormHintStyle}" />
+                                <TextBlock Text="{Binding PhoneError}"
+                                           Style="{StaticResource ValidationMessageStyle}"
+                                           Visibility="{Binding PhoneError, Converter={StaticResource BoolToVis}}" />
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="Email Address (Optional)" Style="{StaticResource FormLabelStyle}" />
+                                <TextBox Text="{Binding Email, UpdateSourceTrigger=PropertyChanged}"
+                                         Style="{StaticResource StandardTextBoxStyle}"
+                                         MaxLength="150"
+                                         TabIndex="2" />
+                                <TextBlock Text="Optional valid email address (max 150 characters)."
+                                           Style="{StaticResource FormHintStyle}" />
+                                <TextBlock Text="{Binding EmailError}"
+                                           Style="{StaticResource ValidationMessageStyle}"
+                                           Visibility="{Binding EmailError, Converter={StaticResource BoolToVis}}" />
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- Address -->
+                        <StackPanel Margin="0,0,0,12">
+                            <TextBlock Text="Address (Optional)" Style="{StaticResource FormLabelStyle}" />
+                            <TextBox Text="{Binding Address, UpdateSourceTrigger=PropertyChanged}"
+                                     Style="{StaticResource StandardTextBoxStyle}"
+                                     MaxLength="255"
+                                     AcceptsReturn="True"
+                                     TextWrapping="Wrap"
+                                     VerticalContentAlignment="Top"
+                                     MinHeight="72"
+                                     MaxHeight="104"
+                                     VerticalScrollBarVisibility="Auto"
+                                     TabIndex="3" />
+                            <TextBlock Text="Optional street address (max 255 characters)."
+                                       Style="{StaticResource FormHintStyle}" />
+                            <TextBlock Text="{Binding AddressError}"
+                                       Style="{StaticResource ValidationMessageStyle}"
+                                       Visibility="{Binding AddressError, Converter={StaticResource BoolToVis}}" />
+                        </StackPanel>
+
+                        <Border Background="{StaticResource MainBackgroundBrush}"
+                                BorderBrush="{StaticResource BorderBrushDefault}"
+                                BorderThickness="1"
+                                CornerRadius="4"
+                                Padding="12,10">
+                            <TextBlock Text="{Binding StatusHelpNote}"
+                                       Style="{StaticResource SecondaryTextStyle}"
+                                       FontSize="12" />
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+
+            <!-- Dialog Footer -->
+            <DockPanel Grid.Row="2" Margin="0,14,0,0" LastChildFill="False">
+                <TextBlock Text="* Required fields"
+                           Style="{StaticResource SecondaryTextStyle}"
+                           FontSize="12"
+                           VerticalAlignment="Center"
+                           DockPanel.Dock="Left" />
+
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                    <Button Content="Cancel"
+                            Command="{Binding CancelCommand}"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Margin="0,0,8,0"
+                            TabIndex="5" />
+                    <Button Content="Save Customer"
+                            Command="{Binding SaveCommand}"
+                            Style="{StaticResource PrimaryButtonStyle}"
+                            IsDefault="True"
+                            TabIndex="4" />
+                </StackPanel>
+            </DockPanel>
+        </Grid>
+
+        <components:LoadingOverlay IsLoading="{Binding IsBusy}"
+                                   Message="{Binding LoadingMessage}" />
+    </Grid>
+</Window>

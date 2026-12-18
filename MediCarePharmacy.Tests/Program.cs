@@ -84,7 +84,37 @@ internal static class Program
         int member3Failed = member3Results.Count(r => !r.Passed);
         Console.WriteLine($"Member 03 Summary: {member3Passed} passed, {member3Failed} failed, {member3Results.Count} total executed.");
 
-        return (member1Exit == 0 && failedCount == 0 && member3Failed == 0) ? 0 : 1;
+        List<(string Name, bool Passed, string Details)> member4Results = new();
+        void RecordMember4(string name, bool passed, string details)
+        {
+            member4Results.Add((name, passed, details));
+            Console.WriteLine($"  [{(passed ? "PASS" : "FAIL")}] {name}{(passed ? string.Empty : $" -> {details}")}");
+        }
+
+        Console.WriteLine("\n=== MediCarePharmacy Member 04 (Sales Foundation, Customers, POS, Checkout, History/Void & Financial Reports) Automated Test Suite ===");
+        SalesFoundationUnitTests.RunAllAsync(RecordMember4).GetAwaiter().GetResult();
+        CustomerManagementUnitTests.RunAllAsync(RecordMember4).GetAwaiter().GetResult();
+        PosCartAndBillingUnitTests.RunAllAsync(RecordMember4).GetAwaiter().GetResult();
+        SalesHistoryAndVoidUnitTests.RunAllAsync(RecordMember4).GetAwaiter().GetResult();
+        FinancialReportsUnitTests.RunAllAsync(RecordMember4).GetAwaiter().GetResult();
+
+        if (runIntegration)
+        {
+            Console.WriteLine("\n-- Member 04 Isolated MySQL Integration Tests (Database: medicare_pharmacy_test) --");
+            CustomerIsolatedMySqlIntegrationTests.RunAllAsync(RecordMember4).GetAwaiter().GetResult();
+            SaleCheckoutIsolatedMySqlIntegrationTests.RunAllAsync(RecordMember4).GetAwaiter().GetResult();
+            FinancialReportsIsolatedMySqlIntegrationTests.RunAllAsync(RecordMember4).GetAwaiter().GetResult();
+        }
+        else
+        {
+            Console.WriteLine("\n-- Member 04 Isolated MySQL Integration Tests: SKIPPED (pass --integration to run against medicare_pharmacy_test) --");
+        }
+
+        int member4Passed = member4Results.Count(r => r.Passed);
+        int member4Failed = member4Results.Count(r => !r.Passed);
+        Console.WriteLine($"Member 04 Summary: {member4Passed} passed, {member4Failed} failed, {member4Results.Count} total executed.");
+
+        return (member1Exit == 0 && failedCount == 0 && member3Failed == 0 && member4Failed == 0) ? 0 : 1;
     }
 
     private static async Task<int> RunMember1TestsAsync()

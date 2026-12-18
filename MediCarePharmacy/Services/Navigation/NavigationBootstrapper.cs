@@ -1,6 +1,7 @@
 using MediCarePharmacy.Data;
 using MediCarePharmacy.Repositories.Inventory;
 using MediCarePharmacy.Repositories.Purchasing;
+using MediCarePharmacy.Repositories.Sales;
 using MediCarePharmacy.Services.Admin;
 using MediCarePharmacy.Services.Auth;
 using MediCarePharmacy.Services.Common;
@@ -9,6 +10,8 @@ using MediCarePharmacy.Services.Inventory.Contracts;
 using MediCarePharmacy.Services.Purchasing;
 using MediCarePharmacy.Services.Purchasing.Auth;
 using MediCarePharmacy.Services.Purchasing.Contracts;
+using MediCarePharmacy.Services.Sales;
+using MediCarePharmacy.Services.Sales.Contracts;
 using MediCarePharmacy.ViewModels.Admin;
 using MediCarePharmacy.ViewModels.Dashboard;
 using MediCarePharmacy.ViewModels.Inventory;
@@ -90,6 +93,17 @@ public static class NavigationBootstrapper
             PendingOperationTracker.Shared);
         IPurchaseDialogService purchaseDialogService = new PurchaseDialogService();
 
+        // Member 4 shared reporting & dashboard services
+        ISalesReportRepository salesReportRepository = new SalesReportRepository(databaseConnection);
+        ISalesReportService salesReportService = new SalesReportService(
+            salesReportRepository,
+            authorizationService,
+            SessionService.Shared);
+        ISalesDashboardService salesDashboardService = new SalesDashboardService(
+            salesReportRepository,
+            authorizationService,
+            SessionService.Shared);
+
         // Shared Shell — Dashboard & Cross-Module Reports
         navigationService.Register(
             NavigationKey.Dashboard,
@@ -104,6 +118,11 @@ public static class NavigationBootstrapper
                     purchaseService: purchaseService,
                     purchaseDialogService: purchaseDialogService,
                     dialogService: dialogService,
+                    settingsService: SettingsService.Shared),
+                new SalesDashboardWidgetViewModel(
+                    authorizationService: authorizationService,
+                    dashboardService: salesDashboardService,
+                    navigationService: navigationService,
                     settingsService: SettingsService.Shared)));
         navigationService.Register(
             NavigationKey.Reports,
@@ -112,6 +131,13 @@ public static class NavigationBootstrapper
                 new PurchaseReportsViewModel(
                     purchaseReportService,
                     authorizationService,
+                    csvExportService,
+                    reportExportDialogService,
+                    SettingsService.Shared),
+                new FinancialReportsViewModel(
+                    salesReportService,
+                    authorizationService,
+                    SessionService.Shared,
                     csvExportService,
                     reportExportDialogService,
                     SettingsService.Shared)));
@@ -161,7 +187,52 @@ public static class NavigationBootstrapper
                 pendingOperationTracker: PendingOperationTracker.Shared));
 
         // Member 4 — Sales/POS, Billing, Customers, Payments & Financial Reports
-        navigationService.Register(NavigationKey.SalesPos, () => new SalesPosViewModel());
-        navigationService.Register(NavigationKey.Customers, () => new CustomersViewModel());
+        ICustomerRepository customerRepository = new CustomerRepository(databaseConnection);
+        ICustomerService customerService = new CustomerService(
+            customerRepository,
+            authorizationService,
+            PendingOperationTracker.Shared);
+        ICustomerLookupService customerLookupService = new CustomerLookupService(
+            customerRepository,
+            authorizationService);
+        ICustomerDialogService customerDialogService = new CustomerDialogService(dialogService);
+        IPosDialogService posDialogService = new PosDialogService();
+        IMedicineCategoryRepository posCategoryRepository = new MedicineCategoryRepository(databaseConnection);
+        ISalesCalculationService salesCalculationService = new SalesCalculationService();
+        ISaleRepository saleRepository = new SaleRepository(databaseConnection);
+        ISaleService saleService = new SaleService(
+            databaseConnection,
+            saleRepository,
+            customerRepository,
+            medicineLookupService,
+            purchasingInventoryStockService,
+            authorizationService,
+            SessionService.Shared,
+            PendingOperationTracker.Shared,
+            SettingsService.Shared,
+            salesCalculationService);
+
+        navigationService.Register(
+            NavigationKey.SalesPos,
+            () => new SalesPosViewModel(
+                medicineLookupService: medicineLookupService,
+                inventoryStockService: purchasingInventoryStockService,
+                categoryRepository: posCategoryRepository,
+                customerLookupService: customerLookupService,
+                authorizationService: authorizationService,
+                sessionService: SessionService.Shared,
+                dialogService: dialogService,
+                posDialogService: posDialogService,
+                calculationService: salesCalculationService,
+                settingsService: SettingsService.Shared,
+                saleService: saleService));
+        navigationService.Register(
+            NavigationKey.Customers,
+            () => new CustomersViewModel(
+                customerService,
+                authorizationService,
+                dialogService,
+                customerDialogService,
+                SettingsService.Shared));
     }
 }

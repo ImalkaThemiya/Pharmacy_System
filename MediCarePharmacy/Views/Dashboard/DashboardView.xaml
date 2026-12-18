@@ -4,6 +4,7 @@
              xmlns:components="clr-namespace:MediCarePharmacy.Views.Components"
              xmlns:helpers="clr-namespace:MediCarePharmacy.Helpers"
              xmlns:purchasingSubViews="clr-namespace:MediCarePharmacy.Views.Purchasing.SubViews"
+             xmlns:salesSubViews="clr-namespace:MediCarePharmacy.Views.Sales.SubViews"
              x:Name="DashboardRoot">
 
     <UserControl.Resources>
@@ -29,14 +30,19 @@
 
             <!-- KPI Summary Row -->
             <UniformGrid Columns="4" Margin="0,0,0,16">
-                <!-- Today's Sales (Financial Reports permission required) -->
+                <!-- Today's Sales (Financial Reports permission required — live Member 4 data) -->
                 <Border Style="{StaticResource SurfacePanelStyle}"
                         Margin="0,0,8,0"
                         Visibility="{Binding CanViewFinancialSummary, Converter={StaticResource BoolToVis}}">
                     <StackPanel>
                         <TextBlock Text="Today's Sales" Style="{StaticResource MetricLabelTextStyle}" />
-                        <TextBlock Text="{Binding TodaysSalesDisplay}" Style="{StaticResource MetricValueTextStyle}" Margin="0,8,0,6" />
-                        <TextBlock Text="Awaiting Sales/POS module (Member 4)" Style="{StaticResource SecondaryTextStyle}" FontSize="11.5" />
+                        <TextBlock Text="{Binding TodaysSalesDisplay}"
+                                   ToolTip="{Binding TodaysSalesDisplay}"
+                                   Style="{StaticResource MetricValueTextStyle}"
+                                   Foreground="{StaticResource PrimaryTealBrush}"
+                                   TextTrimming="CharacterEllipsis"
+                                   Margin="0,8,0,6" />
+                        <TextBlock Text="{Binding TodaysSalesSubtitle}" Style="{StaticResource SecondaryTextStyle}" FontSize="11.5" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                 </Border>
 
@@ -88,52 +94,16 @@
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
 
-                <!-- Left Column: Financial Sales Overview + Recent Transactions (Administrator only) OR Cashier Operations Notice -->
+                <!-- Left Column: Live Role-Scoped Member 4 Sales Overview (Store-Wide for Admin; Own-Shift Counter for Cashier/Pharmacist) -->
                 <StackPanel Grid.Column="0">
-                    <StackPanel Visibility="{Binding CanViewFinancialSummary, Converter={StaticResource BoolToVis}}">
-                        <!-- Sales Overview Panel -->
-                        <Border Style="{StaticResource SurfacePanelStyle}" Margin="0,0,0,16">
-                            <StackPanel>
-                                <DockPanel Margin="0,0,0,12">
-                                    <TextBlock Text="Sales Overview" Style="{StaticResource SectionHeadingTextStyle}" VerticalAlignment="Center" />
-                                    <TextBlock DockPanel.Dock="Right" Text="Currency: LKR" Style="{StaticResource SecondaryTextStyle}" VerticalAlignment="Center" />
-                                </DockPanel>
-                                <components:EmptyStateView Title="Sales Overview Unavailable"
-                                                           Description="Daily and weekly sales summaries in LKR will appear here after the Sales/POS and Financial Reports module is implemented." />
-                            </StackPanel>
-                        </Border>
+                    <salesSubViews:SalesDashboardWidgetView DataContext="{Binding SalesDashboard}"
+                                                            Visibility="{Binding DataContext.CanViewSalesDashboard, ElementName=DashboardRoot, Converter={StaticResource BoolToVis}}" />
 
-                        <!-- Recent Transactions Panel -->
-                        <Border Style="{StaticResource SurfacePanelStyle}">
-                            <StackPanel>
-                                <DockPanel Margin="0,0,0,12">
-                                    <TextBlock Text="Recent Transactions" Style="{StaticResource SectionHeadingTextStyle}" VerticalAlignment="Center" />
-                                    <components:StatusBadge DockPanel.Dock="Right" Text="No Live Records" Status="Neutral" />
-                                </DockPanel>
-
-                                <DataGrid Style="{StaticResource StandardDataGridStyle}"
-                                          Height="76"
-                                          Margin="0,0,0,12">
-                                    <DataGrid.Columns>
-                                        <DataGridTextColumn Header="Invoice No" Width="130" />
-                                        <DataGridTextColumn Header="Date &amp; Time" Width="140" />
-                                        <DataGridTextColumn Header="Customer" Width="*" />
-                                        <DataGridTextColumn Header="Payment" Width="100" />
-                                        <DataGridTextColumn Header="Total (LKR)" Width="110" />
-                                    </DataGrid.Columns>
-                                </DataGrid>
-
-                                <components:EmptyStateView Title="No Transactions Loaded"
-                                                           Description="Completed POS invoices will be listed here once Member 4 implements the Sales/POS and Payments module." />
-                            </StackPanel>
-                        </Border>
-                    </StackPanel>
-
-                    <!-- Non-Financial Role Notice (Pharmacist / Cashier) -->
+                    <!-- Fallback Notice when user has no sales permissions -->
                     <Border Style="{StaticResource SurfacePanelStyle}"
-                            Visibility="{Binding CanViewFinancialSummary, Converter={StaticResource BoolToVis}, ConverterParameter=Invert}">
-                        <components:EmptyStateView Title="Store-Wide Financial Summaries Restricted"
-                                                   Description="All-cashier revenue, profit margins, and valuation totals are restricted to Administrator accounts. Use your authorized sidebar modules for daily operations." />
+                            Visibility="{Binding CanViewSalesDashboard, Converter={StaticResource BoolToVis}, ConverterParameter=Invert}">
+                        <components:EmptyStateView Title="Sales Dashboard Restricted"
+                                                   Description="Sign in with an authorized pharmacy role to view operational sales summaries." />
                     </Border>
                 </StackPanel>
 
