@@ -7,7 +7,7 @@ namespace MediCarePharmacy.Data;
 public sealed class DatabaseConfiguration
 {
     public const string DefaultServer = "localhost";
-    public const uint DefaultPort = 3306;
+    public const uint DefaultPort = 3307;
     public const string DefaultDatabase = "medicare_pharmacy";
     public const string DefaultUsername = "root";
     public const string DefaultPasswordEnvironmentVariable = "MEDICARE_DB_PASSWORD";
