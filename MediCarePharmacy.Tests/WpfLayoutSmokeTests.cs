@@ -544,6 +544,126 @@ internal static class WpfLayoutSmokeTests
                 SessionService.Shared.ClearSession(SessionEndReason.UserLogout);
             }
         }, record);
+
+        RunCase("UI-07: Member 04 SalesHistoryView, SaleDetailsDialog (Admin & Cashier) & VoidSaleDialog measure cleanly", () =>
+        {
+            ((ISessionInitializer)SessionService.Shared).InitializeSession(new User
+            {
+                UserId = 105,
+                RoleId = 1,
+                RoleName = SystemRoleNames.Administrator,
+                IsRoleActive = true,
+                Username = "ui_sales_admin",
+                FullName = "UI Sales Admin",
+                IsActive = true
+            }, DateTime.UtcNow);
+
+            try
+            {
+                SalesPosViewModel posVm = new();
+                SalesPosView posView = new() { DataContext = posVm };
+
+                // Switch to Sales History tab and verify layout at 1024x680 & 1440x900
+                TestAssert.True(posVm.HasSalesHistory && posVm.SalesHistory is not null, "SalesPosViewModel hosts SalesHistoryViewModel.");
+                posVm.SalesHistory!.Sales.Add(new SaleHistoryRowViewModel(
+                    new SaleListItem(99, "INV-20261218-HIST01", 105, "ui_sales_admin", "UI Sales Admin", 1, "Nimal Perera",
+                        DateTime.Now, 2, 5, 100.00m, 0.00m, 100.00m, SaleStatus.Completed, "Cash, Card"),
+                    canVoidSales: true,
+                    dateFormat: SupportedDateFormats.IsoDate));
+
+                MediCarePharmacy.Views.Sales.SubViews.SalesHistoryView histView = new() { DataContext = posVm.SalesHistory };
+                foreach (Size size in new[] { new Size(740, 560), new Size(1160, 760) })
+                {
+                    histView.Measure(size);
+                    histView.Arrange(new Rect(size));
+                }
+
+                // Verify SaleDetailsDialog in Admin mode (Cost/COGS/Profit visible) and Cashier mode (collapsed)
+                DateOnly exp = DateOnly.FromDateTime(DateTime.Today.AddDays(120));
+                SaleDetailsDto sampleDetails = new(
+                    99, "INV-20261218-HIST01", 105, "ui_sales_admin", "UI Sales Admin", 1, "Nimal Perera", "0771234567", true,
+                    DateTime.Now, 100.00m, 0.00m, 100.00m, SaleStatus.Completed, "Sample historical sale", DateTime.Now, DateTime.Now,
+                    [new SaleLineDetailsDto(1, 99, 101, 1, "MED-0001", "Paracetamol", "Panadol", "500 mg", "Tablet", "Tablet", "PCM-A1", exp, 5, 10.00m, 20.00m, 0.00m, 100.00m, false, true)],
+                    [new SalePaymentDetailsDto(1, 99, PaymentMethod.Cash, 100.00m, 100.00m, 0.00m, null, PaymentStatus.Paid, DateTime.Now, 105, "ui_sales_admin")]);
+
+                SaleDetailsDialog adminDetailsDialog = new(new SaleDetailsViewModel(sampleDetails, canViewFinancialMargins: true));
+                adminDetailsDialog.Measure(new Size(900, 660));
+                adminDetailsDialog.Arrange(new Rect(new Size(900, 660)));
+
+                SaleDetailsDialog cashierDetailsDialog = new(new SaleDetailsViewModel(sampleDetails, canViewFinancialMargins: false));
+                cashierDetailsDialog.Measure(new Size(900, 660));
+                cashierDetailsDialog.Arrange(new Rect(new Size(900, 660)));
+
+                DatabaseConnection db = new();
+                SaleService saleService = new(
+                    db, new SaleRepository(db), new CustomerRepository(db),
+                    new MedicineService(new MedicineRepository(db), new MedicineCategoryRepository(db)),
+                    new InventoryStockService(db, new MedicineBatchRepository(db), new StockMovementRepository(db)),
+                    AuthorizationService.Shared, SessionService.Shared, PendingOperationTracker.Shared, MediCarePharmacy.Services.Admin.SettingsService.Shared);
+
+                VoidSaleDialog voidDialog = new(new VoidSaleViewModel(sampleDetails, saleService));
+                voidDialog.Measure(new Size(640, 610));
+                voidDialog.Arrange(new Rect(new Size(640, 610)));
+
+                posVm.Detach();
+            }
+            finally
+            {
+                SessionService.Shared.ClearSession(SessionEndReason.UserLogout);
+            }
+        }, record);
+
+        RunCase("UI-08: Member 04 FinancialReportsView hosted in shared ReportsView measures cleanly (Admin & Cashier)", () =>
+        {
+            ((ISessionInitializer)SessionService.Shared).InitializeSession(new User
+            {
+                UserId = 106,
+                RoleId = 1,
+                RoleName = SystemRoleNames.Administrator,
+                IsRoleActive = true,
+                Username = "ui_fin_admin",
+                FullName = "UI Financial Admin",
+                IsActive = true
+            }, DateTime.UtcNow);
+
+            try
+            {
+                ReportsViewModel reportsVm = new();
+                reportsVm.SelectReportSectionCommand.Execute("Financial");
+                TestAssert.True(reportsVm.IsFinancialSection, "ReportsViewModel switches to Financial section.");
+                TestAssert.True(reportsVm.InventoryReportsViewModel is not null && reportsVm.PurchaseReportsViewModel is not null,
+                    "Member 02 and Member 03 report ViewModels preserved intact.");
+
+                ReportsView reportsView = new() { DataContext = reportsVm };
+                foreach (Size size in new[] { new Size(740, 560), new Size(1160, 760) })
+                {
+                    reportsView.Measure(size);
+                    reportsView.Arrange(new Rect(size));
+                }
+
+                // Verify switching to Cashier revokes financial reports view without crashing
+                ((ISessionInitializer)SessionService.Shared).InitializeSession(new User
+                {
+                    UserId = 107,
+                    RoleId = 3,
+                    RoleName = SystemRoleNames.Cashier,
+                    IsRoleActive = true,
+                    Username = "ui_fin_cashier",
+                    FullName = "UI Financial Cashier",
+                    IsActive = true
+                }, DateTime.UtcNow);
+
+                TestAssert.True(reportsVm.FinancialReportsViewModel.IsAccessDenied, "Cashier sees Access Restricted state in FinancialReportsView.");
+                reportsView.Measure(new Size(740, 560));
+                reportsView.Arrange(new Rect(new Size(740, 560)));
+
+                reportsVm.FinancialReportsViewModel.Detach();
+            }
+            finally
+            {
+                SessionService.Shared.ClearSession(SessionEndReason.UserLogout);
+            }
+        }, record);
     }
 
     private sealed class SmokeAccountRevalidator : IAccountStatusRevalidator

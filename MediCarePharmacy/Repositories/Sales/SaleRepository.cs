@@ -537,6 +537,100 @@ public sealed class SaleRepository : ISaleRepository
                 ToDate: toDate?.ToDateTime(TimeOnly.MinValue)),
             cancellationToken);
 
+    public async Task<IReadOnlyList<SaleCustomerFilterItem>> GetFilterCustomersAsync(
+        uint? scopedCashierUserId = null,
+        CancellationToken cancellationToken = default)
+    {
+        const string sql = """
+            SELECT DISTINCT
+                c.customer_id,
+                c.full_name,
+                c.is_active
+            FROM customers c
+            WHERE (
+                @scopedCashierUserId IS NULL
+                AND (c.is_active = 1 OR EXISTS (SELECT 1 FROM sales s WHERE s.customer_id = c.customer_id))
+            )
+            OR (
+                @scopedCashierUserId IS NOT NULL
+                AND EXISTS (
+                    SELECT 1 FROM sales s
+                    WHERE s.customer_id = c.customer_id
+                      AND s.cashier_user_id = @scopedCashierUserId
+                )
+            )
+            ORDER BY c.full_name ASC, c.customer_id ASC;
+            """;
+
+        await using MySqlConnection connection = await _databaseConnection
+            .OpenConnectionAsync(cancellationToken)
+            .ConfigureAwait(false);
+        await using MySqlCommand command = new(sql, connection);
+        command.Parameters.AddWithValue(
+            "@scopedCashierUserId",
+            scopedCashierUserId.HasValue ? scopedCashierUserId.Value : DBNull.Value);
+
+        await using MySqlDataReader reader = await command
+            .ExecuteReaderAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        List<SaleCustomerFilterItem> rows = new();
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            uint id = reader.GetUInt32("customer_id");
+            string name = reader.GetString("full_name");
+            bool isActive = reader.GetBoolean("is_active");
+            string display = isActive ? name : $"{name} (Inactive)";
+            rows.Add(new SaleCustomerFilterItem(id, display));
+        }
+
+        return rows;
+    }
+
+    public async Task<IReadOnlyList<SaleCashierFilterItem>> GetFilterCashiersAsync(
+        CancellationToken cancellationToken = default)
+    {
+        const string sql = """
+            SELECT DISTINCT
+                u.user_id,
+                u.username,
+                u.full_name,
+                u.is_active
+            FROM users u
+            INNER JOIN sales s ON s.cashier_user_id = u.user_id
+            ORDER BY u.full_name ASC, u.username ASC;
+            """;
+
+        await using MySqlConnection connection = await _databaseConnection
+            .OpenConnectionAsync(cancellationToken)
+            .ConfigureAwait(false);
+        await using MySqlCommand command = new(sql, connection);
+
+        await using MySqlDataReader reader = await command
+            .ExecuteReaderAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        List<SaleCashierFilterItem> rows = new();
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            uint id = reader.GetUInt32("user_id");
+            string username = reader.GetString("username");
+            string fullName = reader.GetString("full_name");
+            bool isActive = reader.GetBoolean("is_active");
+            string label = string.IsNullOrWhiteSpace(fullName)
+                ? username
+                : $"{fullName} ({username})";
+            if (!isActive)
+            {
+                label += " [Inactive]";
+            }
+
+            rows.Add(new SaleCashierFilterItem(id, label));
+        }
+
+        return rows;
+    }
+
     private async Task<SaleDetailsDto?> LoadSaleDetailsInternalAsync(
         string wherePredicate,
         string paramName,

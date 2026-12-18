@@ -36,8 +36,13 @@ public interface ISalesReportService
         SalesReportFilter filter,
         CancellationToken cancellationToken = default);
 
-    /// <summary>Payment method collection breakdown for completed paid sales (Administrator only).</summary>
+    /// <summary>Payment method collection breakdown distinguishing paid receipts from refunded payments (Administrator only).</summary>
     Task<IReadOnlyList<PaymentMethodSummaryItem>> GetPaymentMethodSummaryAsync(
+        SalesReportFilter filter,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Voided transaction summary and itemized audit listing excluded from completed sales revenue (Administrator only).</summary>
+    Task<VoidedTransactionsReportDto> GetVoidedTransactionsReportAsync(
         SalesReportFilter filter,
         CancellationToken cancellationToken = default);
 

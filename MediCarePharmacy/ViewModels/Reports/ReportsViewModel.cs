@@ -2,37 +2,45 @@ using System.Windows.Input;
 using MediCarePharmacy.Helpers;
 using MediCarePharmacy.ViewModels.Inventory;
 using MediCarePharmacy.ViewModels.Purchasing;
+using MediCarePharmacy.ViewModels.Sales;
 
 namespace MediCarePharmacy.ViewModels.Reports;
 
 /// <summary>
 /// Shared cross-module Reports host coordinating Member 2 (Inventory Reports),
-/// Member 3 (Supplier &amp; Purchase Reports), and Member 4 (Sales &amp; Financial Reports slot).
+/// Member 3 (Supplier &amp; Purchase Reports), and Member 4 (Sales &amp; Financial Reports).
 /// </summary>
 public sealed class ReportsViewModel : BaseViewModel
 {
     private string _activeReportSection = "Inventory";
 
     public ReportsViewModel()
-        : this(InventoryViewModel.CreateDefaultReportsViewModel(), new PurchaseReportsViewModel())
+        : this(
+            InventoryViewModel.CreateDefaultReportsViewModel(),
+            new PurchaseReportsViewModel(),
+            new FinancialReportsViewModel())
     {
     }
 
     public ReportsViewModel(
         InventoryReportsViewModel inventoryReportsViewModel,
-        PurchaseReportsViewModel? purchaseReportsViewModel = null)
+        PurchaseReportsViewModel? purchaseReportsViewModel = null,
+        FinancialReportsViewModel? financialReportsViewModel = null)
     {
         PageTitle = "Reports";
         PageSubtitle = "Inventory valuation, expiry alerts, purchase summaries, and LKR financial reports";
 
         InventoryReportsViewModel = inventoryReportsViewModel ?? throw new ArgumentNullException(nameof(inventoryReportsViewModel));
         PurchaseReportsViewModel = purchaseReportsViewModel ?? new PurchaseReportsViewModel();
+        FinancialReportsViewModel = financialReportsViewModel ?? new FinancialReportsViewModel();
         SelectReportSectionCommand = new RelayCommand(SelectReportSection);
     }
 
     public InventoryReportsViewModel InventoryReportsViewModel { get; }
 
     public PurchaseReportsViewModel PurchaseReportsViewModel { get; }
+
+    public FinancialReportsViewModel FinancialReportsViewModel { get; }
 
     public ICommand SelectReportSectionCommand { get; }
 

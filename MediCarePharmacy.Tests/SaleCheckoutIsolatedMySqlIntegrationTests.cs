@@ -13,6 +13,7 @@ using MediCarePharmacy.Services.Common;
 using MediCarePharmacy.Services.Inventory;
 using MediCarePharmacy.Services.Inventory.Contracts;
 using MediCarePharmacy.Services.Sales;
+using MediCarePharmacy.Services.Sales.Contracts;
 using MySqlConnector;
 
 namespace MediCarePharmacy.Tests;
@@ -334,8 +335,11 @@ internal static class SaleCheckoutIsolatedMySqlIntegrationTests
 
                 SaleInvoiceDto invoice = (await cashierSaleSvc.GetSaleInvoiceAsync(receipt.SaleId))!;
                 TestAssert.Equal(15.00m, invoice.Sale.Items[0].UnitSellingPriceLkr, "Historical selling price 15.00 unaffected by later batch price update.");
-                TestAssert.Equal(8.50m, invoice.Sale.Items[0].UnitPurchasePriceLkr, "Historical acquisition cost 8.50 preserved.");
+                TestAssert.Equal(0.00m, invoice.Sale.Items[0].UnitPurchasePriceLkr, "Acquisition cost redacted from Cashier DTO.");
                 TestAssert.Equal(30.00m, invoice.Sale.TotalAmountLkr, "Historical total 30.00 unchanged.");
+
+                SaleDetailsDto adminHistorical = (await adminSaleSvc.GetSaleDetailsAsync(receipt.SaleId))!;
+                TestAssert.Equal(8.50m, adminHistorical.Items[0].UnitPurchasePriceLkr, "Historical acquisition cost 8.50 preserved for Administrator.");
 
                 // Member 02 Stock Ledger Reconciliation across ALL batches must have 0 variance!
                 IReadOnlyList<StockReconciliationItem> recon = await invReportSvc.GetLedgerReconciliationAsync();
@@ -371,6 +375,231 @@ internal static class SaleCheckoutIsolatedMySqlIntegrationTests
                     null, 0m, null, [new SaleCartItemRequest(8, 2, 0m)], [new PaymentSettlementRequest(PaymentMethod.Cash, 198.00m, 200.00m)])),
                     "Session expiration mid-checkout must throw AuthorizationDeniedException and roll back.");
                 TestAssert.Equal(med8Before, await stockSvc.GetSellableStockAsync(8), "Stock untouched after mid-checkout session expiry rollback.");
+            }, record);
+
+            await RunCaseAsync("SALE-INT-11: Sales history search, filters, cashier filter lookups & row-level Cashier isolation", async () =>
+            {
+                // Admin sees all sales (both Admin's and Cashier's); Cashier sees ONLY Cashier's own sales
+                IReadOnlyList<SaleListItem> adminAll = await adminSaleSvc.SearchSalesAsync();
+                IReadOnlyList<SaleListItem> cashierAll = await cashierSaleSvc.SearchSalesAsync();
+
+                TestAssert.True(adminAll.Count > cashierAll.Count, "Admin sees store-wide sales while Cashier sees own subset.");
+                TestAssert.True(cashierAll.Count >= 2 && cashierAll.All(s => s.CashierUserId == cashierUserId),
+                    "Every row returned to Cashier belongs strictly to cashierUserId.");
+
+                // Even if Cashier tries to explicitly request Admin's CashierUserId, SQL/service forces cashierUserId
+                IReadOnlyList<SaleListItem> cashierAttemptOther = await cashierSaleSvc.SearchSalesAsync(
+                    new SaleSearchCriteria(CashierUserId: adminUserId));
+                TestAssert.True(cashierAttemptOther.All(s => s.CashierUserId == cashierUserId),
+                    "Cashier cannot bypass row-level scope by supplying another CashierUserId.");
+
+                // Cashier cannot open Admin's sale details
+                SaleListItem adminOwnedSale = adminAll.First(s => s.CashierUserId == adminUserId);
+                await CatchAsync<AuthorizationDeniedException>(() => cashierSaleSvc.GetSaleDetailsAsync(adminOwnedSale.SaleId),
+                    "Cashier must be denied GetSaleDetailsAsync on another employee's sale.");
+
+                // Cashier viewing OWN sale receives redacted UnitPurchasePriceLkr == 0.00 (no acquisition cost leak)
+                SaleListItem cashierOwnedSale = cashierAll[0];
+                SaleDetailsDto cashierOwnDetails = (await cashierSaleSvc.GetSaleDetailsAsync(cashierOwnedSale.SaleId))!;
+                TestAssert.True(cashierOwnDetails.Items.All(i => i.UnitPurchasePriceLkr == 0.00m),
+                    "Service-level defense-in-depth redacts unit_purchase_price for Cashiers.");
+
+                // Admin viewing the same sale receives authoritative persisted acquisition cost > 0
+                SaleDetailsDto adminViewDetails = (await adminSaleSvc.GetSaleDetailsAsync(cashierOwnedSale.SaleId))!;
+                TestAssert.True(adminViewDetails.Items.All(i => i.UnitPurchasePriceLkr > 0.00m),
+                    "Admin receives persisted historical unit_purchase_price.");
+
+                // Filter combinations: PaymentMethod=Card + CustomerId=1 + Status=Completed
+                IReadOnlyList<SaleListItem> cardCustomer1 = await adminSaleSvc.SearchSalesAsync(
+                    new SaleSearchCriteria(CustomerId: 1, PaymentMethod: PaymentMethod.Card, Status: SaleStatus.Completed));
+                TestAssert.True(cardCustomer1.Count >= 1 && cardCustomer1.All(s => s.CustomerId == 1 && s.PaymentMethodsSummary.Contains("Card")),
+                    "Combined customer + payment method + status filter returns exact matches.");
+
+                // Filter lookups: Admin gets cashiers, Cashier gets empty list
+                IReadOnlyList<SaleCashierFilterItem> adminCashiers = await adminSaleSvc.GetHistoryFilterCashiersAsync();
+                IReadOnlyList<SaleCashierFilterItem> cashierCashiers = await cashierSaleSvc.GetHistoryFilterCashiersAsync();
+                TestAssert.True(adminCashiers.Count >= 2, "Admin receives distinct cashiers for filter dropdown.");
+                TestAssert.Equal(0, cashierCashiers.Count, "Cashier receives empty cashier filter list.");
+            }, record);
+
+            await RunCaseAsync("SALE-INT-12: Admin full-sale void marks VOIDED + REFUNDED, preserves rows, excludes revenue & prints VOIDED invoice with historical prices", async () =>
+            {
+                // Record a fresh sale on MED-0008 (currently 99.00/unit from SALE-INT-08)
+                SaleReceiptResult receipt = await adminSaleSvc.ProcessSaleAsync(new SaleCreateRequest(
+                    CustomerId: 1,
+                    InvoiceDiscountAmount: 0m,
+                    Notes: "Sale for void audit test",
+                    Items: [new SaleCartItemRequest(8, 2, 0m)], // 2 * 99.00 = 198.00
+                    Payments: [new PaymentSettlementRequest(PaymentMethod.Card, 198.00m, 198.00m, "POS-VOID-12")],
+                    ExpectedTotalAmountLkr: 198.00m));
+
+                SaleHistorySummaryDto summaryBefore = await adminSaleSvc.GetSalesHistorySummaryAsync(new SaleSearchCriteria(SearchTerm: receipt.InvoiceNumber));
+                TestAssert.Equal(1, summaryBefore.CompletedSaleCount, "1 completed sale before void.");
+                TestAssert.Equal(198.00m, summaryBefore.TotalCompletedRevenueLkr, "198.00 revenue before void.");
+
+                int stockBeforeVoid = await stockSvc.GetSellableStockAsync(8);
+
+                // Void financially (default fail-closed policy: RefundConfirmed=true, RestoreVerifiedStockToInventory=false)
+                await adminSaleSvc.VoidSaleAsync(new SaleVoidRequest(
+                    SaleId: receipt.SaleId,
+                    Reason: "Duplicate billing error confirmed by supervisor",
+                    RestoreVerifiedStockToInventory: false,
+                    RefundConfirmed: true));
+
+                // Verify sale preserved with VOIDED status, payment marked REFUNDED, stock untouched
+                SaleDetailsDto voidedDetails = (await adminSaleSvc.GetSaleDetailsAsync(receipt.SaleId))!;
+                TestAssert.Equal(SaleStatus.Voided, voidedDetails.Status, "Sale status updated to VOIDED.");
+                TestAssert.True(voidedDetails.Items.Count == 1, "Original sale_items row preserved (never deleted).");
+                TestAssert.True(voidedDetails.Payments.Count == 1 && voidedDetails.Payments[0].PaymentStatus == PaymentStatus.Refunded,
+                    "Associated payment row preserved and updated to REFUNDED.");
+                TestAssert.True(voidedDetails.Notes is not null && voidedDetails.Notes.Contains("VOIDED", StringComparison.Ordinal),
+                    "Void reason appended to audit notes.");
+                TestAssert.Equal(stockBeforeVoid, await stockSvc.GetSellableStockAsync(8),
+                    "Financial void without restocking leaves physical stock untouched.");
+
+                // Voided sale excluded from completed revenue summary
+                SaleHistorySummaryDto summaryAfter = await adminSaleSvc.GetSalesHistorySummaryAsync(new SaleSearchCriteria(SearchTerm: receipt.InvoiceNumber));
+                TestAssert.Equal(1, summaryAfter.TotalSaleCount, "Total count still 1.");
+                TestAssert.Equal(0, summaryAfter.CompletedSaleCount, "Completed count == 0.");
+                TestAssert.Equal(1, summaryAfter.VoidedSaleCount, "Voided count == 1.");
+                TestAssert.Equal(0.00m, summaryAfter.TotalCompletedRevenueLkr, "Voided sale excluded from completed revenue.");
+
+                // Mutate batch selling price AFTER void -> reprinted invoice MUST still show historical 99.00 & VOIDED status
+                await ExecuteSqlAsync(db, "UPDATE medicine_batches SET selling_price = 123.45 WHERE medicine_id = 8;");
+                SaleInvoiceDto reprinted = (await adminSaleSvc.GetSaleInvoiceAsync(receipt.SaleId))!;
+                TestAssert.Equal(SaleStatus.Voided, reprinted.Sale.Status, "Reprinted invoice reflects VOIDED status.");
+                TestAssert.Equal(99.00m, reprinted.Sale.Items[0].UnitSellingPriceLkr, "Reprinted invoice preserves historical 99.00 price.");
+                TestAssert.Equal(198.00m, reprinted.Sale.TotalAmountLkr, "Reprinted invoice preserves historical 198.00 total.");
+            }, record);
+
+            await RunCaseAsync("SALE-INT-13: Duplicate void, concurrent void race, Cashier/Pharmacist void denial & unconfirmed refund rejection", async () =>
+            {
+                // Seed a Pharmacist user as well to verify neither Cashier nor Pharmacist can void
+                uint pharmacistUserId = await SeedPharmacistAsync(db);
+                SessionService pharmSession = CreateSession(pharmacistUserId, 2, SystemRoleNames.Pharmacist, "sale_int_pharm", "Sale Pharmacist");
+                AuthorizationService pharmAuth = new(pharmSession, pharmSession, new DatabaseAccountStatusRevalidator(db));
+                SaleService pharmSaleSvc = new(db, saleRepo, customerRepo, medLookup, stockSvc, pharmAuth, pharmSession, new PendingOperationTracker(), SettingsService.Shared);
+
+                SaleReceiptResult target = await adminSaleSvc.ProcessSaleAsync(new SaleCreateRequest(
+                    CustomerId: null, InvoiceDiscountAmount: 0m, Notes: "Void race target",
+                    Items: [new SaleCartItemRequest(8, 1, 0m)], // 123.45
+                    Payments: [new PaymentSettlementRequest(PaymentMethod.Cash, 123.45m, 150.00m, null)],
+                    ExpectedTotalAmountLkr: 123.45m));
+
+                // Cashier & Pharmacist denied
+                await CatchAsync<AuthorizationDeniedException>(() => cashierSaleSvc.VoidSaleAsync(new SaleVoidRequest(target.SaleId, "Cashier try", false, true)),
+                    "Cashier must be denied VoidSaleAsync.");
+                await CatchAsync<AuthorizationDeniedException>(() => pharmSaleSvc.VoidSaleAsync(new SaleVoidRequest(target.SaleId, "Pharmacist try", false, true)),
+                    "Pharmacist must be denied VoidSaleAsync.");
+
+                // Blank reason & unconfirmed refund rejected
+                await CatchAsync<InvalidOperationException>(() => adminSaleSvc.VoidSaleAsync(new SaleVoidRequest(target.SaleId, "   ", false, true)),
+                    "Blank void reason rejected.");
+                await CatchAsync<InvalidOperationException>(() => adminSaleSvc.VoidSaleAsync(new SaleVoidRequest(target.SaleId, "Valid reason", false, RefundConfirmed: false)),
+                    "Unconfirmed refund rejected.");
+
+                // 3-way concurrent void race -> exactly 1 succeeds, 2 cleanly rejected
+                Task<bool>[] racers = Enumerable.Range(0, 3).Select(_ => Task.Run(async () =>
+                {
+                    SaleService worker = new(db, saleRepo, customerRepo, medLookup, stockSvc, adminAuth, adminSession, new PendingOperationTracker(), SettingsService.Shared);
+                    try
+                    {
+                        await worker.VoidSaleAsync(new SaleVoidRequest(target.SaleId, "Concurrent void test", false, true));
+                        return true;
+                    }
+                    catch (InvalidOperationException)
+                    {
+                        return false;
+                    }
+                })).ToArray();
+
+                bool[] raceOutcomes = await Task.WhenAll(racers);
+                TestAssert.Equal(1, raceOutcomes.Count(x => x), "Exactly 1 concurrent void attempt succeeds.");
+                TestAssert.Equal(2, raceOutcomes.Count(x => !x), "Remaining 2 concurrent attempts cleanly rejected.");
+
+                // Subsequent repeated void rejected
+                await CatchAsync<InvalidOperationException>(() => adminSaleSvc.VoidSaleAsync(new SaleVoidRequest(target.SaleId, "Second void try", false, true)),
+                    "Already-voided sale cannot be voided again.");
+            }, record);
+
+            await RunCaseAsync("SALE-INT-14: Mid-void failure rolls back atomically & default policy blocks unapproved restocking", async () =>
+            {
+                SaleReceiptResult target = await adminSaleSvc.ProcessSaleAsync(new SaleCreateRequest(
+                    CustomerId: null, InvoiceDiscountAmount: 0m, Notes: "Void rollback target",
+                    Items: [new SaleCartItemRequest(8, 2, 0m)], // 2 * 123.45 = 246.90
+                    Payments: [new PaymentSettlementRequest(PaymentMethod.Cash, 246.90m, 250.00m, null)],
+                    ExpectedTotalAmountLkr: 246.90m));
+
+                int stockBefore = await stockSvc.GetSellableStockAsync(8);
+
+                // Default fail-closed policy rejects RestoreVerifiedStockToInventory=true cleanly
+                await CatchAsync<InvalidOperationException>(() => adminSaleSvc.VoidSaleAsync(
+                    new SaleVoidRequest(target.SaleId, "Trying restock under default policy", RestoreVerifiedStockToInventory: true, RefundConfirmed: true)),
+                    "Default policy must block unapproved physical stock return.");
+
+                // Simulate failure during UpdatePaymentsStatusToRefundedAsync -> sales.status MUST remain COMPLETED
+                SaleService failingVoidSvc = new(db, new FailingRefundUpdateSaleRepository(saleRepo), customerRepo, medLookup, stockSvc,
+                    adminAuth, adminSession, new PendingOperationTracker(), SettingsService.Shared);
+
+                await CatchAsync<InvalidOperationException>(() => failingVoidSvc.VoidSaleAsync(
+                    new SaleVoidRequest(target.SaleId, "Trigger refund update failure", RestoreVerifiedStockToInventory: false, RefundConfirmed: true)),
+                    "Simulated refund update failure must abort transaction.");
+
+                SaleDetailsDto afterRollback = (await adminSaleSvc.GetSaleDetailsAsync(target.SaleId))!;
+                TestAssert.Equal(SaleStatus.Completed, afterRollback.Status, "Rolled-back void leaves sale COMPLETED.");
+                TestAssert.Equal(PaymentStatus.Paid, afterRollback.Payments[0].PaymentStatus, "Rolled-back void leaves payment PAID.");
+                TestAssert.Equal(stockBefore, await stockSvc.GetSellableStockAsync(8), "Stock unchanged after rollback.");
+            }, record);
+
+            await RunCaseAsync("SALE-INT-15: Approved return policy restores unexpired stock via RETURN_IN (0-variance) and rejects expired batch return", async () =>
+            {
+                SaleService approvedReturnSvc = new(
+                    db, saleRepo, customerRepo, medLookup, stockSvc,
+                    adminAuth, adminSession, new PendingOperationTracker(), SettingsService.Shared,
+                    voidReturnPolicy: new TestApprovedVoidReturnPolicy());
+
+                // 1) Unexpired batch return succeeds with exact RETURN_IN movement & 0-variance stock reconciliation
+                int stockBeforeSale = await stockSvc.GetSellableStockAsync(8);
+                SaleReceiptResult goodReturnSale = await approvedReturnSvc.ProcessSaleAsync(new SaleCreateRequest(
+                    CustomerId: null, InvoiceDiscountAmount: 0m, Notes: "Eligible unexpired return test",
+                    Items: [new SaleCartItemRequest(8, 3, 0m)], // 3 * 123.45 = 370.35
+                    Payments: [new PaymentSettlementRequest(PaymentMethod.Cash, 370.35m, 400.00m, null)],
+                    ExpectedTotalAmountLkr: 370.35m));
+                TestAssert.Equal(stockBeforeSale - 3, await stockSvc.GetSellableStockAsync(8), "Stock deducted by 3 on sale.");
+
+                await approvedReturnSvc.VoidSaleAsync(new SaleVoidRequest(
+                    goodReturnSale.SaleId, "Unopened blister pack inspected & returned immediately",
+                    RestoreVerifiedStockToInventory: true, RefundConfirmed: true));
+
+                TestAssert.Equal(stockBeforeSale, await stockSvc.GetSellableStockAsync(8), "Stock restored by exact 3 units via RETURN_IN.");
+                TestAssert.Equal(1, await CountReturnInMovementsAsync(db, goodReturnSale.SaleId, adminUserId), "1 RETURN_IN movement recorded.");
+
+                IReadOnlyList<StockReconciliationItem> recon = await invReportSvc.GetLedgerReconciliationAsync();
+                TestAssert.Equal(0, recon.Count(r => !r.IsReconciled), "Every batch maintains 0-variance reconciliation after SALE_OUT + RETURN_IN.");
+
+                // 2) Batch that expires after sale MUST be rejected from restocking and rolled back completely
+                SaleReceiptResult expReturnSale = await approvedReturnSvc.ProcessSaleAsync(new SaleCreateRequest(
+                    CustomerId: null, InvoiceDiscountAmount: 0m, Notes: "Expired batch return safeguard",
+                    Items: [new SaleCartItemRequest(3, 2, 0m)], // MED-0003 Cetirizine CTZ-2026-V1 @ 11.00 = 22.00
+                    Payments: [new PaymentSettlementRequest(PaymentMethod.Cash, 22.00m, 50.00m, null)],
+                    ExpectedTotalAmountLkr: 22.00m));
+
+                SaleDetailsDto expSaleDetails = (await adminSaleSvc.GetSaleDetailsAsync(expReturnSale.SaleId))!;
+                uint soldBatchId = expSaleDetails.Items[0].BatchId;
+                int batchQtyBeforeVoid = await GetBatchAvailableQtyAsync(db, expSaleDetails.Items[0].BatchNumber);
+
+                // Force sold batch expiry_date to yesterday to simulate an expired medicine return attempt
+                await ExecuteSqlAsync(db, $"UPDATE medicine_batches SET expiry_date = DATE_SUB(CURDATE(), INTERVAL 1 DAY) WHERE batch_id = {soldBatchId};");
+
+                await CatchAsync<InvalidOperationException>(() => approvedReturnSvc.VoidSaleAsync(new SaleVoidRequest(
+                    expReturnSale.SaleId, "Attempt to restock expired batch",
+                    RestoreVerifiedStockToInventory: true, RefundConfirmed: true)),
+                    "Expired batch must never be restored to sellable stock.");
+
+                SaleDetailsDto stillCompleted = (await adminSaleSvc.GetSaleDetailsAsync(expReturnSale.SaleId))!;
+                TestAssert.Equal(SaleStatus.Completed, stillCompleted.Status, "Rejected expired-batch restock rolled back sale to COMPLETED.");
+                TestAssert.Equal(batchQtyBeforeVoid, await GetBatchAvailableQtyAsync(db, expSaleDetails.Items[0].BatchNumber),
+                    "Expired batch quantity remained untouched.");
             }, record);
         }
         finally
@@ -413,6 +642,31 @@ internal static class SaleCheckoutIsolatedMySqlIntegrationTests
         uint cashierId = checked((uint)c2.LastInsertedId);
 
         return (adminId, cashierId);
+    }
+
+    private static async Task<uint> SeedPharmacistAsync(DatabaseConnection db)
+    {
+        await using MySqlConnection conn = await db.OpenConnectionAsync();
+        string hash = "TEST_ONLY_" + Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
+        await using MySqlCommand cmd = new("""
+            INSERT INTO users (role_id, username, password_hash, full_name, email, phone, is_active)
+            VALUES (2, 'sale_int_pharm', @h, 'Sale Pharmacist', 'sale.pharm@example.local', '0770000203', 1);
+            """, conn);
+        cmd.Parameters.AddWithValue("@h", hash);
+        await cmd.ExecuteNonQueryAsync();
+        return checked((uint)cmd.LastInsertedId);
+    }
+
+    private static async Task<int> CountReturnInMovementsAsync(DatabaseConnection db, uint saleId, uint userId)
+    {
+        await using MySqlConnection conn = await db.OpenConnectionAsync();
+        await using MySqlCommand cmd = new("""
+            SELECT COUNT(*) FROM stock_movements
+            WHERE movement_type = 'RETURN_IN' AND reference_type = 'SALE' AND reference_id = @s AND performed_by_user_id = @u;
+            """, conn);
+        cmd.Parameters.AddWithValue("@s", saleId);
+        cmd.Parameters.AddWithValue("@u", userId);
+        return Convert.ToInt32(await cmd.ExecuteScalarAsync());
     }
 
     private static async Task<(int Sales, int SaleItems, int Payments, int StockMovements)> GetTableCountsAsync(DatabaseConnection db)
@@ -549,6 +803,8 @@ internal static class SaleCheckoutIsolatedMySqlIntegrationTests
         public Task<SaleDetailsDto?> GetSaleDetailsByInvoiceNumberAsync(string inv, CancellationToken ct = default) => _inner.GetSaleDetailsByInvoiceNumberAsync(inv, ct);
         public Task<IReadOnlyList<SaleListItem>> GetSalesByCustomerAsync(uint cid, CancellationToken ct = default) => _inner.GetSalesByCustomerAsync(cid, ct);
         public Task<IReadOnlyList<SaleListItem>> GetSalesByCashierAsync(uint uid, DateOnly? f = null, DateOnly? t = null, CancellationToken ct = default) => _inner.GetSalesByCashierAsync(uid, f, t, ct);
+        public Task<IReadOnlyList<SaleCustomerFilterItem>> GetFilterCustomersAsync(uint? sc = null, CancellationToken ct = default) => _inner.GetFilterCustomersAsync(sc, ct);
+        public Task<IReadOnlyList<SaleCashierFilterItem>> GetFilterCashiersAsync(CancellationToken ct = default) => _inner.GetFilterCashiersAsync(ct);
     }
 
     private sealed class ClearSessionOnPaymentSaleRepository : ISaleRepository
@@ -576,6 +832,8 @@ internal static class SaleCheckoutIsolatedMySqlIntegrationTests
         public Task<SaleDetailsDto?> GetSaleDetailsByInvoiceNumberAsync(string inv, CancellationToken ct = default) => _inner.GetSaleDetailsByInvoiceNumberAsync(inv, ct);
         public Task<IReadOnlyList<SaleListItem>> GetSalesByCustomerAsync(uint cid, CancellationToken ct = default) => _inner.GetSalesByCustomerAsync(cid, ct);
         public Task<IReadOnlyList<SaleListItem>> GetSalesByCashierAsync(uint uid, DateOnly? f = null, DateOnly? t = null, CancellationToken ct = default) => _inner.GetSalesByCashierAsync(uid, f, t, ct);
+        public Task<IReadOnlyList<SaleCustomerFilterItem>> GetFilterCustomersAsync(uint? sc = null, CancellationToken ct = default) => _inner.GetFilterCustomersAsync(sc, ct);
+        public Task<IReadOnlyList<SaleCashierFilterItem>> GetFilterCashiersAsync(CancellationToken ct = default) => _inner.GetFilterCashiersAsync(ct);
     }
 
     private sealed class UnreachableLookupSaleRepository : ISaleRepository
@@ -603,6 +861,39 @@ internal static class SaleCheckoutIsolatedMySqlIntegrationTests
         public Task<SaleDetailsDto?> GetSaleDetailsByIdAsync(uint id, CancellationToken ct = default) => _inner.GetSaleDetailsByIdAsync(id, ct);
         public Task<IReadOnlyList<SaleListItem>> GetSalesByCustomerAsync(uint cid, CancellationToken ct = default) => _inner.GetSalesByCustomerAsync(cid, ct);
         public Task<IReadOnlyList<SaleListItem>> GetSalesByCashierAsync(uint uid, DateOnly? f = null, DateOnly? t = null, CancellationToken ct = default) => _inner.GetSalesByCashierAsync(uid, f, t, ct);
+        public Task<IReadOnlyList<SaleCustomerFilterItem>> GetFilterCustomersAsync(uint? sc = null, CancellationToken ct = default) => _inner.GetFilterCustomersAsync(sc, ct);
+        public Task<IReadOnlyList<SaleCashierFilterItem>> GetFilterCashiersAsync(CancellationToken ct = default) => _inner.GetFilterCashiersAsync(ct);
+    }
+
+    private sealed class FailingRefundUpdateSaleRepository : ISaleRepository
+    {
+        private readonly ISaleRepository _inner;
+        public FailingRefundUpdateSaleRepository(ISaleRepository inner) => _inner = inner;
+        public Task<int> UpdatePaymentsStatusToRefundedAsync(MySqlConnection c, MySqlTransaction t, uint id, CancellationToken ct = default) =>
+            throw new InvalidOperationException("Simulated payment refund update failure.");
+        public Task<bool> ExistsByInvoiceNumberAsync(string inv, CancellationToken ct = default) => _inner.ExistsByInvoiceNumberAsync(inv, ct);
+        public Task<bool> ExistsByInvoiceNumberAsync(MySqlConnection c, MySqlTransaction t, string inv, CancellationToken ct = default) => _inner.ExistsByInvoiceNumberAsync(c, t, inv, ct);
+        public Task<uint> CreateSaleHeaderAsync(MySqlConnection c, MySqlTransaction t, Sale s, CancellationToken ct = default) => _inner.CreateSaleHeaderAsync(c, t, s, ct);
+        public Task UpdateSaleHeaderTotalsAsync(MySqlConnection c, MySqlTransaction t, uint id, decimal sub, decimal d, decimal tot, CancellationToken ct = default) => _inner.UpdateSaleHeaderTotalsAsync(c, t, id, sub, d, tot, ct);
+        public Task<uint> CreateSaleItemAsync(MySqlConnection c, MySqlTransaction t, SaleItem i, CancellationToken ct = default) => _inner.CreateSaleItemAsync(c, t, i, ct);
+        public Task<uint> CreatePaymentAsync(MySqlConnection c, MySqlTransaction t, Payment p, CancellationToken ct = default) => _inner.CreatePaymentAsync(c, t, p, ct);
+        public Task<Sale?> LockSaleForUpdateAsync(MySqlConnection c, MySqlTransaction t, uint id, CancellationToken ct = default) => _inner.LockSaleForUpdateAsync(c, t, id, ct);
+        public Task<int> UpdateSaleStatusToVoidedAsync(MySqlConnection c, MySqlTransaction t, uint id, string? n, CancellationToken ct = default) => _inner.UpdateSaleStatusToVoidedAsync(c, t, id, n, ct);
+        public Task<IReadOnlyList<SaleListItem>> SearchSalesAsync(SaleSearchCriteria? cr = null, CancellationToken ct = default) => _inner.SearchSalesAsync(cr, ct);
+        public Task<SaleHistorySummaryDto> GetSalesHistorySummaryAsync(SaleSearchCriteria? cr = null, CancellationToken ct = default) => _inner.GetSalesHistorySummaryAsync(cr, ct);
+        public Task<SaleDetailsDto?> GetSaleDetailsByIdAsync(uint id, CancellationToken ct = default) => _inner.GetSaleDetailsByIdAsync(id, ct);
+        public Task<SaleDetailsDto?> GetSaleDetailsByInvoiceNumberAsync(string inv, CancellationToken ct = default) => _inner.GetSaleDetailsByInvoiceNumberAsync(inv, ct);
+        public Task<IReadOnlyList<SaleListItem>> GetSalesByCustomerAsync(uint cid, CancellationToken ct = default) => _inner.GetSalesByCustomerAsync(cid, ct);
+        public Task<IReadOnlyList<SaleListItem>> GetSalesByCashierAsync(uint uid, DateOnly? f = null, DateOnly? t = null, CancellationToken ct = default) => _inner.GetSalesByCashierAsync(uid, f, t, ct);
+        public Task<IReadOnlyList<SaleCustomerFilterItem>> GetFilterCustomersAsync(uint? sc = null, CancellationToken ct = default) => _inner.GetFilterCustomersAsync(sc, ct);
+        public Task<IReadOnlyList<SaleCashierFilterItem>> GetFilterCashiersAsync(CancellationToken ct = default) => _inner.GetFilterCashiersAsync(ct);
+    }
+
+    private sealed class TestApprovedVoidReturnPolicy : ISaleVoidReturnPolicy
+    {
+        public bool IsStockReturnPolicyApproved => true;
+        public SaleVoidReturnPolicyResult EvaluateStockReturn(SaleDetailsDto saleDetails, SaleVoidRequest request) =>
+            SaleVoidReturnPolicyResult.Allowed();
     }
 
     private enum SimulatedMode { CommitThenThrow }

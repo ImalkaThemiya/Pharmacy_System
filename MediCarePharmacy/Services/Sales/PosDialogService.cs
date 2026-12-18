@@ -30,6 +30,24 @@ public sealed class PosDialogService : IPosDialogService
         dialog.ShowDialog();
     }
 
+    public void ShowSaleDetailsDialog(SaleDetailsViewModel viewModel)
+    {
+        ArgumentNullException.ThrowIfNull(viewModel);
+
+        SaleDetailsDialog dialog = new(viewModel);
+        AttachOwner(dialog);
+        dialog.ShowDialog();
+    }
+
+    public bool ShowVoidSaleDialog(VoidSaleViewModel viewModel)
+    {
+        ArgumentNullException.ThrowIfNull(viewModel);
+
+        VoidSaleDialog dialog = new(viewModel);
+        AttachOwner(dialog);
+        return dialog.ShowDialog() == true || viewModel.VoidCompleted;
+    }
+
     private static void AttachOwner(Window dialog)
     {
         Window? owner = Application.Current?.Windows

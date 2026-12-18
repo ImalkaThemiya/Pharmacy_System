@@ -119,6 +119,7 @@ public sealed class SaleService : ISaleService
     private readonly ISalesCalculationService _calculationService;
     private readonly ICashierDiscountPolicy _discountPolicy;
     private readonly IPrescriptionVerificationPolicy _prescriptionPolicy;
+    private readonly ISaleVoidReturnPolicy _voidReturnPolicy;
     private readonly InvoiceNumberGenerator _invoiceNumberGenerator;
 
     public SaleService(
@@ -134,7 +135,8 @@ public sealed class SaleService : ISaleService
         ISalesCalculationService? calculationService = null,
         ICashierDiscountPolicy? discountPolicy = null,
         IPrescriptionVerificationPolicy? prescriptionPolicy = null,
-        InvoiceNumberGenerator? invoiceNumberGenerator = null)
+        InvoiceNumberGenerator? invoiceNumberGenerator = null,
+        ISaleVoidReturnPolicy? voidReturnPolicy = null)
         : this(
             new MySqlSaleTransactionFactory(databaseConnection ?? throw new ArgumentNullException(nameof(databaseConnection))),
             saleRepository,
@@ -148,7 +150,8 @@ public sealed class SaleService : ISaleService
             calculationService,
             discountPolicy,
             prescriptionPolicy,
-            invoiceNumberGenerator)
+            invoiceNumberGenerator,
+            voidReturnPolicy)
     {
     }
 
@@ -165,7 +168,8 @@ public sealed class SaleService : ISaleService
         ISalesCalculationService? calculationService = null,
         ICashierDiscountPolicy? discountPolicy = null,
         IPrescriptionVerificationPolicy? prescriptionPolicy = null,
-        InvoiceNumberGenerator? invoiceNumberGenerator = null)
+        InvoiceNumberGenerator? invoiceNumberGenerator = null,
+        ISaleVoidReturnPolicy? voidReturnPolicy = null)
     {
         _transactionFactory = transactionFactory ?? throw new ArgumentNullException(nameof(transactionFactory));
         _saleRepository = saleRepository ?? throw new ArgumentNullException(nameof(saleRepository));
@@ -179,6 +183,7 @@ public sealed class SaleService : ISaleService
         _calculationService = calculationService ?? new SalesCalculationService();
         _discountPolicy = discountPolicy ?? new DefaultRestrictedCashierDiscountPolicy();
         _prescriptionPolicy = prescriptionPolicy ?? new DefaultDenyPrescriptionVerificationPolicy();
+        _voidReturnPolicy = voidReturnPolicy ?? new DefaultSupervisedSaleVoidReturnPolicy();
         _invoiceNumberGenerator = invoiceNumberGenerator ?? new InvoiceNumberGenerator();
     }
 
@@ -370,9 +375,177 @@ public sealed class SaleService : ISaleService
         }
     }
 
-    public Task VoidSaleAsync(SaleVoidRequest request, CancellationToken cancellationToken = default)
+    public async Task VoidSaleAsync(SaleVoidRequest request, CancellationToken cancellationToken = default)
     {
-        throw new NotSupportedException("Sale voiding and refund workflow will be implemented in Prompt 05.");
+        ArgumentNullException.ThrowIfNull(request);
+
+        // 1. Fresh Administrator-only authorization + live DB user/role revalidation
+        uint adminUserId = await _authorizationService
+            .RequireAuthenticatedUserIdAsync(Permission.ViewFinancialReports, cancellationToken)
+            .ConfigureAwait(false);
+
+        await _authorizationService
+            .RequirePermissionAsync(Permission.ProcessSales, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (!_authorizationService.IsInRole(SystemRole.Administrator)
+            || !_sessionService.HasValidSession()
+            || _sessionService.UserId != adminUserId)
+        {
+            throw new AuthorizationDeniedException(
+                "Only an active Administrator account is authorized to void completed sales.");
+        }
+
+        // 2. Validate mandatory void reason and explicit refund confirmation
+        SalesValidationResult validation = SalesValidationHelper.ValidateVoidRequest(request);
+        if (!validation.IsValid)
+        {
+            throw new SaleValidationException(validation.ErrorSummary, validation);
+        }
+
+        if (!request.RefundConfirmed)
+        {
+            throw new InvalidOperationException(
+                "Refund handling must be explicitly confirmed before voiding a completed sale. " +
+                "Note: recording a refund updates internal records only and does not transfer funds via an external payment gateway.");
+        }
+
+        // 3. Load persisted sale details & evaluate stock return policy before opening transaction
+        SaleDetailsDto? details = await _saleRepository
+            .GetSaleDetailsByIdAsync(request.SaleId, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (details is null)
+        {
+            throw new InvalidOperationException($"Sale (ID {request.SaleId}) was not found.");
+        }
+
+        if (details.Status == SaleStatus.Voided)
+        {
+            throw new InvalidOperationException($"Invoice '{details.InvoiceNumber}' has already been voided.");
+        }
+
+        SaleVoidReturnPolicyResult returnPolicyDecision = _voidReturnPolicy.EvaluateStockReturn(details, request);
+        if (!returnPolicyDecision.IsStockReturnAllowed)
+        {
+            throw new InvalidOperationException(
+                returnPolicyDecision.DenialMessage ?? DefaultSupervisedSaleVoidReturnPolicy.StockReturnBlockedMessage);
+        }
+
+        string trimmedReason = request.Reason.Trim();
+        string actorTag = string.IsNullOrWhiteSpace(_sessionService.Username) ? $"User #{adminUserId}" : _sessionService.Username;
+
+        using IDisposable pendingOp = _pendingOperationTracker.BeginOperation($"Void Sale {details.InvoiceNumber}");
+
+        await using ISaleTransactionScope scope = await _transactionFactory
+            .BeginTransactionAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        bool committed = false;
+        try
+        {
+            // 4. Lock sale row exclusively to prevent concurrent duplicate voids / double restocking
+            Sale? lockedSale = await _saleRepository
+                .LockSaleForUpdateAsync(scope.Connection, scope.Transaction, request.SaleId, cancellationToken)
+                .ConfigureAwait(false);
+
+            if (lockedSale is null)
+            {
+                throw new InvalidOperationException($"Sale (ID {request.SaleId}) was not found.");
+            }
+
+            if (lockedSale.Status == SaleStatus.Voided)
+            {
+                throw new InvalidOperationException(
+                    $"Invoice '{lockedSale.InvoiceNumber}' has already been voided by another operation.");
+            }
+
+            // 5. Append void audit note (truncated safely to fit VARCHAR(500) without losing original notes)
+            string auditSuffix = $"[VOIDED by {actorTag} on {DateTime.Now:yyyy-MM-dd HH:mm}: {trimmedReason}]";
+            string combinedNotes = string.IsNullOrWhiteSpace(lockedSale.Notes)
+                ? auditSuffix
+                : $"{lockedSale.Notes} | {auditSuffix}";
+            if (combinedNotes.Length > Sale.MaxNotesLength)
+            {
+                combinedNotes = combinedNotes[..Sale.MaxNotesLength];
+            }
+
+            int updatedSales = await _saleRepository
+                .UpdateSaleStatusToVoidedAsync(scope.Connection, scope.Transaction, lockedSale.SaleId, combinedNotes, cancellationToken)
+                .ConfigureAwait(false);
+
+            if (updatedSales != 1)
+            {
+                throw new InvalidOperationException(
+                    $"Invoice '{lockedSale.InvoiceNumber}' could not be voided because its status changed concurrently.");
+            }
+
+            // 6. Mark associated PAID payments as REFUNDED (preserves original payment records)
+            await _saleRepository
+                .UpdatePaymentsStatusToRefundedAsync(scope.Connection, scope.Transaction, lockedSale.SaleId, cancellationToken)
+                .ConfigureAwait(false);
+
+            // 7. Restore stock ONLY when explicitly requested AND approved by ISaleVoidReturnPolicy
+            //    AND every returned batch is verified unexpired (expiry_date > today)
+            if (request.RestoreVerifiedStockToInventory && _voidReturnPolicy.IsStockReturnPolicyApproved)
+            {
+                DateOnly today = DateOnly.FromDateTime(DateTime.Today);
+                foreach (SaleLineDetailsDto item in details.Items.OrderBy(i => i.BatchId))
+                {
+                    if (item.ExpiryDate <= today)
+                    {
+                        throw new InvalidOperationException(
+                            $"Cannot return batch '{item.BatchNumber}' to sellable inventory because it is expired (expiry {item.ExpiryDate:yyyy-MM-dd}). " +
+                            "Void the sale without restocking instead.");
+                    }
+
+                    string returnReason = $"Voided invoice {lockedSale.InvoiceNumber}: {trimmedReason}";
+                    if (returnReason.Length > 255)
+                    {
+                        returnReason = returnReason[..255];
+                    }
+
+                    await _inventoryStockService
+                        .RestoreStockForVoidedSaleAsync(
+                            scope.Connection,
+                            scope.Transaction,
+                            item.BatchId,
+                            item.Quantity,
+                            lockedSale.SaleId,
+                            adminUserId,
+                            returnReason,
+                            cancellationToken)
+                        .ConfigureAwait(false);
+                }
+            }
+
+            // 8. Re-verify session before committing
+            if (!_sessionService.HasValidSession() || _sessionService.UserId != adminUserId)
+            {
+                throw new AuthorizationDeniedException("Administrator session expired before void completed. Transaction rolled back.");
+            }
+
+            await scope.CommitAsync(cancellationToken).ConfigureAwait(false);
+            committed = true;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException and not AuthorizationDeniedException and not SaleValidationException)
+        {
+            if (!committed)
+            {
+                await SafeRollbackAsync(scope).ConfigureAwait(false);
+            }
+
+            throw SalesExceptionHelper.TranslateException(ex, "sale void");
+        }
+        catch
+        {
+            if (!committed)
+            {
+                await SafeRollbackAsync(scope).ConfigureAwait(false);
+            }
+
+            throw;
+        }
     }
 
     public async Task<IReadOnlyList<SaleListItem>> SearchSalesAsync(
@@ -429,10 +602,19 @@ public sealed class SaleService : ISaleService
                 return null;
             }
 
-            if (!_authorizationService.HasPermission(Permission.ViewFinancialReports)
-                && details.CashierUserId != actorUserId)
+            bool canViewFinancialMargins = _authorizationService.HasPermission(Permission.ViewFinancialReports);
+            if (!canViewFinancialMargins && details.CashierUserId != actorUserId)
             {
                 throw new AuthorizationDeniedException("You can only view details for invoices you processed.");
+            }
+
+            if (!canViewFinancialMargins)
+            {
+                // Defense-in-depth: never expose historical unit acquisition cost to roles lacking Permission.ViewFinancialReports.
+                SaleLineDetailsDto[] redactedItems = details.Items
+                    .Select(item => item with { UnitPurchasePriceLkr = 0.00m })
+                    .ToArray();
+                return details with { Items = redactedItems };
             }
 
             return details;
@@ -468,6 +650,53 @@ public sealed class SaleService : ISaleService
         CancellationToken cancellationToken = default)
     {
         return await SearchSalesAsync(new SaleSearchCriteria(CustomerId: customerId), cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<SaleCustomerFilterItem>> GetHistoryFilterCustomersAsync(
+        CancellationToken cancellationToken = default)
+    {
+        uint actorUserId = await _authorizationService
+            .RequireAuthenticatedUserIdAsync(Permission.ProcessSales, cancellationToken)
+            .ConfigureAwait(false);
+
+        uint? scopedCashierId = _authorizationService.HasPermission(Permission.ViewFinancialReports)
+            ? null
+            : actorUserId;
+
+        try
+        {
+            return await _saleRepository
+                .GetFilterCustomersAsync(scopedCashierId, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException and not AuthorizationDeniedException)
+        {
+            throw SalesExceptionHelper.TranslateException(ex, "customer filter options");
+        }
+    }
+
+    public async Task<IReadOnlyList<SaleCashierFilterItem>> GetHistoryFilterCashiersAsync(
+        CancellationToken cancellationToken = default)
+    {
+        await _authorizationService
+            .RequireAuthenticatedUserIdAsync(Permission.ProcessSales, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (!_authorizationService.HasPermission(Permission.ViewFinancialReports))
+        {
+            return Array.Empty<SaleCashierFilterItem>();
+        }
+
+        try
+        {
+            return await _saleRepository
+                .GetFilterCashiersAsync(cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException and not AuthorizationDeniedException)
+        {
+            throw SalesExceptionHelper.TranslateException(ex, "cashier filter options");
+        }
     }
 
     private async Task<uint> ExecuteCheckoutTransactionAsync(

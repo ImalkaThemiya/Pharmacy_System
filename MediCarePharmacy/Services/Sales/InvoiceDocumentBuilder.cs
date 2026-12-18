@@ -20,6 +20,8 @@ public static class InvoiceDocumentBuilder
     private static readonly SolidColorBrush SecondaryTextBrush = new((Color)ColorConverter.ConvertFromString("#475569"));
     private static readonly SolidColorBrush BorderBrush = new((Color)ColorConverter.ConvertFromString("#CBD5E1"));
     private static readonly SolidColorBrush SubtleHeaderBrush = new((Color)ColorConverter.ConvertFromString("#F1F5F9"));
+    private static readonly SolidColorBrush ErrorRedBrush = new((Color)ColorConverter.ConvertFromString("#DC2626"));
+    private static readonly SolidColorBrush ErrorSubtleBrush = new((Color)ColorConverter.ConvertFromString("#FEF2F2"));
 
     public static FlowDocument BuildFlowDocument(SaleInvoiceDto invoice, string? dateFormat = null)
     {
@@ -71,17 +73,33 @@ public static class InvoiceDocumentBuilder
             });
         }
 
-        doc.Blocks.Add(new Paragraph(new Run("CUSTOMER SALES INVOICE"))
+        doc.Blocks.Add(new Paragraph(new Run(sale.Status == SaleStatus.Voided ? "CUSTOMER SALES INVOICE (VOIDED)" : "CUSTOMER SALES INVOICE"))
         {
             FontSize = 12.5,
             FontWeight = FontWeights.SemiBold,
-            Foreground = DarkNavyBrush,
+            Foreground = sale.Status == SaleStatus.Voided ? ErrorRedBrush : DarkNavyBrush,
             TextAlignment = TextAlignment.Center,
-            Margin = new Thickness(0, 0, 0, 12),
-            BorderBrush = BorderBrush,
+            Margin = new Thickness(0, 0, 0, 10),
+            BorderBrush = sale.Status == SaleStatus.Voided ? ErrorRedBrush : BorderBrush,
             BorderThickness = new Thickness(0, 0, 0, 1),
             Padding = new Thickness(0, 0, 0, 6)
         });
+
+        if (sale.Status == SaleStatus.Voided)
+        {
+            doc.Blocks.Add(new Paragraph(new Run("VOIDED — THIS INVOICE HAS BEEN CANCELLED / REFUNDED FOR AUDIT PURPOSES ONLY"))
+            {
+                FontSize = 11.5,
+                FontWeight = FontWeights.Bold,
+                Foreground = ErrorRedBrush,
+                Background = ErrorSubtleBrush,
+                BorderBrush = ErrorRedBrush,
+                BorderThickness = new Thickness(1),
+                Padding = new Thickness(8, 6, 8, 6),
+                TextAlignment = TextAlignment.Center,
+                Margin = new Thickness(0, 0, 0, 12)
+            });
+        }
 
         // 2. Invoice Metadata Table
         string customerLabel = string.IsNullOrWhiteSpace(sale.CustomerName)
@@ -192,8 +210,8 @@ public static class InvoiceDocumentBuilder
             totalChange += pay.ChangeAmountLkr;
 
             string methodLabel = string.IsNullOrWhiteSpace(pay.ReferenceNumber)
-                ? pay.PaymentMethod.ToDisplayLabel()
-                : $"{pay.PaymentMethod.ToDisplayLabel()} (Ref: {pay.ReferenceNumber})";
+                ? $"{pay.PaymentMethod.ToDisplayLabel()} ({pay.PaymentStatus.ToDisplayLabel()})"
+                : $"{pay.PaymentMethod.ToDisplayLabel()} ({pay.PaymentStatus.ToDisplayLabel()} · Ref: {pay.ReferenceNumber})";
 
             TableRow pRow = new();
             pRow.Cells.Add(CreateCell(methodLabel, FontWeights.Normal, TextAlignment.Left));

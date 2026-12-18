@@ -31,6 +31,10 @@ public interface ISalesReportRepository
         SalesReportFilter filter,
         CancellationToken cancellationToken = default);
 
+    Task<VoidedTransactionsReportDto> GetVoidedTransactionsReportAsync(
+        SalesReportFilter filter,
+        CancellationToken cancellationToken = default);
+
     Task<SalesDashboardSummary> GetAdminDashboardSummaryAsync(
         DateOnly today,
         CancellationToken cancellationToken = default);

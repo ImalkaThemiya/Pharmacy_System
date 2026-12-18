@@ -372,8 +372,17 @@ internal static class PosCartAndBillingUnitTests
     {
         public int OpenedCount { get; private set; }
         public int InvoiceOpenedCount { get; private set; }
+        public int DetailsOpenedCount { get; private set; }
+        public int VoidOpenedCount { get; private set; }
+        public bool VoidDialogResult { get; set; }
         public void ShowPaymentPreviewDialog(PaymentPreviewViewModel viewModel) => OpenedCount++;
         public void ShowInvoiceReceiptDialog(SaleInvoiceDto invoice, string? dateFormat = null) => InvoiceOpenedCount++;
+        public void ShowSaleDetailsDialog(SaleDetailsViewModel viewModel) => DetailsOpenedCount++;
+        public bool ShowVoidSaleDialog(VoidSaleViewModel viewModel)
+        {
+            VoidOpenedCount++;
+            return VoidDialogResult;
+        }
     }
 
     private sealed class FakeCategoryRepo : IMedicineCategoryRepository

@@ -91,16 +91,19 @@ internal static class Program
             Console.WriteLine($"  [{(passed ? "PASS" : "FAIL")}] {name}{(passed ? string.Empty : $" -> {details}")}");
         }
 
-        Console.WriteLine("\n=== MediCarePharmacy Member 04 (Sales Foundation, Customer Management & POS Preview) Automated Test Suite ===");
+        Console.WriteLine("\n=== MediCarePharmacy Member 04 (Sales Foundation, Customers, POS, Checkout, History/Void & Financial Reports) Automated Test Suite ===");
         SalesFoundationUnitTests.RunAllAsync(RecordMember4).GetAwaiter().GetResult();
         CustomerManagementUnitTests.RunAllAsync(RecordMember4).GetAwaiter().GetResult();
         PosCartAndBillingUnitTests.RunAllAsync(RecordMember4).GetAwaiter().GetResult();
+        SalesHistoryAndVoidUnitTests.RunAllAsync(RecordMember4).GetAwaiter().GetResult();
+        FinancialReportsUnitTests.RunAllAsync(RecordMember4).GetAwaiter().GetResult();
 
         if (runIntegration)
         {
             Console.WriteLine("\n-- Member 04 Isolated MySQL Integration Tests (Database: medicare_pharmacy_test) --");
             CustomerIsolatedMySqlIntegrationTests.RunAllAsync(RecordMember4).GetAwaiter().GetResult();
             SaleCheckoutIsolatedMySqlIntegrationTests.RunAllAsync(RecordMember4).GetAwaiter().GetResult();
+            FinancialReportsIsolatedMySqlIntegrationTests.RunAllAsync(RecordMember4).GetAwaiter().GetResult();
         }
         else
         {

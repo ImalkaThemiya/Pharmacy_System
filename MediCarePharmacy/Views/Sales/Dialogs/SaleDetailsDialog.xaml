@@ -1,0 +1,372 @@
+<Window x:Class="MediCarePharmacy.Views.Sales.Dialogs.SaleDetailsDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:components="clr-namespace:MediCarePharmacy.Views.Components"
+        xmlns:helpers="clr-namespace:MediCarePharmacy.Helpers"
+        Title="MediCarePharmacy — Sale Transaction Details"
+        Width="900"
+        Height="660"
+        MinWidth="700"
+        MinHeight="540"
+        ResizeMode="CanResizeWithGrip"
+        WindowStartupLocation="CenterOwner"
+        Background="{StaticResource MainBackgroundBrush}"
+        FontFamily="{StaticResource PrimaryFontFamily}">
+
+    <Window.Resources>
+        <helpers:BoolToVisibilityConverter x:Key="BoolToVis" />
+    </Window.Resources>
+
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <Border Grid.Row="0" Style="{StaticResource SurfacePanelStyle}" Padding="16,14" Margin="0,0,0,12">
+            <DockPanel LastChildFill="True">
+                <components:StatusBadge DockPanel.Dock="Right"
+                                        Text="{Binding StatusLabel}"
+                                        Status="{Binding StatusBadgeState}"
+                                        VerticalAlignment="Center"
+                                        Margin="12,0,0,0" />
+                <StackPanel>
+                    <TextBlock Text="{Binding InvoiceNumber}"
+                               Style="{StaticResource PageTitleTextStyle}"
+                               FontSize="18" />
+                    <TextBlock Text="{Binding PageSubtitle}"
+                               Style="{StaticResource PageSubtitleTextStyle}"
+                               Margin="0,3,0,0" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- VOIDED Notice Banner -->
+        <Border Grid.Row="1"
+                Background="{StaticResource ErrorSubtleBrush}"
+                BorderBrush="{StaticResource ErrorBorderBrush}"
+                BorderThickness="1"
+                CornerRadius="4"
+                Padding="12,9"
+                Margin="0,0,0,12"
+                Visibility="{Binding IsVoided, Converter={StaticResource BoolToVis}}">
+            <TextBlock Text="VOIDED TRANSACTION — This sale has been voided and excluded from completed sales revenue and gross profit. Historical line items and payment records are preserved for audit."
+                       Style="{StaticResource BodyTextStyle}"
+                       FontWeight="SemiBold"
+                       FontSize="12"
+                       Foreground="{StaticResource ErrorTextBrush}" />
+        </Border>
+
+        <!-- Scrollable Body -->
+        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel>
+
+                <!-- Reprint Error Banner -->
+                <Border Style="{StaticResource ValidationBannerStyle}"
+                        Margin="0,0,0,12"
+                        Visibility="{Binding HasReprintError, Converter={StaticResource BoolToVis}}">
+                    <TextBlock Text="{Binding ReprintErrorMessage}"
+                               Style="{StaticResource ValidationMessageStyle}"
+                               Margin="0" />
+                </Border>
+
+                <!-- Transaction Metadata & Customer Cards -->
+                <Grid Margin="0,0,0,12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Transaction Info -->
+                    <Border Grid.Column="0" Style="{StaticResource SurfacePanelStyle}" Padding="14">
+                        <StackPanel>
+                            <TextBlock Text="Transaction Metadata"
+                                       Style="{StaticResource SectionHeadingTextStyle}"
+                                       Margin="0,0,0,10" />
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="115" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="Sale Date" Style="{StaticResource SecondaryTextStyle}" Margin="0,0,0,6" />
+                                <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding SaleDateDisplay}" Style="{StaticResource BodyTextStyle}" FontWeight="SemiBold" Margin="0,0,0,6" />
+
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="Cashier" Style="{StaticResource SecondaryTextStyle}" Margin="0,0,0,6" />
+                                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding CashierDisplay}" Style="{StaticResource BodyTextStyle}" Margin="0,0,0,6" />
+
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="Created At" Style="{StaticResource SecondaryTextStyle}" Margin="0,0,0,6" />
+                                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding CreatedAtDisplay}" Style="{StaticResource SecondaryTextStyle}" FontSize="12" Margin="0,0,0,6" />
+
+                                <TextBlock Grid.Row="3" Grid.Column="0" Text="Updated At" Style="{StaticResource SecondaryTextStyle}" />
+                                <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding UpdatedAtDisplay}" Style="{StaticResource SecondaryTextStyle}" FontSize="12" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Customer Info -->
+                    <Border Grid.Column="2" Style="{StaticResource SurfacePanelStyle}" Padding="14">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,10">
+                                <components:StatusBadge DockPanel.Dock="Right"
+                                                        Text="{Binding CustomerStatusLabel}"
+                                                        Status="{Binding CustomerStatusBadgeState}"
+                                                        VerticalAlignment="Center" />
+                                <TextBlock Text="Customer Details"
+                                           Style="{StaticResource SectionHeadingTextStyle}"
+                                           VerticalAlignment="Center" />
+                            </DockPanel>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="100" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="Name" Style="{StaticResource SecondaryTextStyle}" Margin="0,0,0,6" />
+                                <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding CustomerNameDisplay}" Style="{StaticResource BodyTextStyle}" FontWeight="SemiBold" Margin="0,0,0,6" />
+
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="Phone" Style="{StaticResource SecondaryTextStyle}" />
+                                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding CustomerPhoneDisplay}" Style="{StaticResource BodyTextStyle}" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+
+                <!-- Sold Items Table -->
+                <Border Style="{StaticResource SurfacePanelStyle}" Padding="0" Margin="0,0,0,12">
+                    <StackPanel>
+                        <DockPanel Margin="14,12,14,8">
+                            <TextBlock DockPanel.Dock="Right"
+                                       Style="{StaticResource SecondaryTextStyle}"
+                                       VerticalAlignment="Center">
+                                <Run Text="Lines: " />
+                                <Run Text="{Binding TotalLineItems, Mode=OneWay}" FontWeight="SemiBold" />
+                                <Run Text=" · Total Qty: " />
+                                <Run Text="{Binding TotalUnits, Mode=OneWay}" FontWeight="SemiBold" />
+                            </TextBlock>
+                            <TextBlock Text="Persisted Sale Items (Historical Prices)" Style="{StaticResource SectionHeadingTextStyle}" />
+                        </DockPanel>
+
+                        <DataGrid x:Name="SaleItemsDataGrid"
+                                  ItemsSource="{Binding Items}"
+                                  Style="{StaticResource StandardDataGridStyle}"
+                                  MaxHeight="240"
+                                  HorizontalScrollBarVisibility="Auto"
+                                  VerticalScrollBarVisibility="Auto">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Code" Binding="{Binding MedicineCode}" Width="82" />
+                                <DataGridTextColumn Header="Medicine" Binding="{Binding MedicineDisplayName}" Width="2*" MinWidth="170" />
+                                <DataGridTextColumn Header="Batch No." Binding="{Binding BatchNumber}" Width="102" />
+                                <DataGridTextColumn Header="Expiry" Binding="{Binding ExpiryDateDisplay}" Width="88" />
+                                <DataGridTextColumn Header="Qty" Binding="{Binding Quantity}" Width="50" />
+                                <DataGridTextColumn Header="Unit Selling" Binding="{Binding UnitSellingPriceDisplay}" Width="96" />
+                                <DataGridTextColumn Header="Discount" Binding="{Binding DiscountDisplay}" Width="88" />
+                                <DataGridTextColumn Header="Line Total" Binding="{Binding LineTotalDisplay}" Width="102" />
+                                <!-- Administrator-only columns toggled in code-behind based on Permission.ViewFinancialReports -->
+                                <DataGridTextColumn x:Name="UnitCostColumn" Header="Unit Cost" Binding="{Binding UnitPurchasePriceDisplay}" Width="92" />
+                                <DataGridTextColumn x:Name="LineCogsColumn" Header="Line COGS" Binding="{Binding LineCogsDisplay}" Width="96" />
+                                <DataGridTextColumn x:Name="LineProfitColumn" Header="Line Profit" Binding="{Binding LineGrossProfitDisplay}" Width="96" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </StackPanel>
+                </Border>
+
+                <!-- Associated Payments Table -->
+                <Border Style="{StaticResource SurfacePanelStyle}" Padding="0" Margin="0,0,0,12">
+                    <StackPanel>
+                        <TextBlock Text="Recorded Payments"
+                                   Style="{StaticResource SectionHeadingTextStyle}"
+                                   Margin="14,12,14,8" />
+
+                        <DataGrid ItemsSource="{Binding Payments}"
+                                  Style="{StaticResource StandardDataGridStyle}"
+                                  MaxHeight="170"
+                                  HorizontalScrollBarVisibility="Auto"
+                                  VerticalScrollBarVisibility="Auto">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Method" Binding="{Binding MethodDisplay}" Width="120" />
+                                <DataGridTextColumn Header="Amount Due" Binding="{Binding AmountDueDisplay}" Width="110" />
+                                <DataGridTextColumn Header="Amount Paid" Binding="{Binding AmountPaidDisplay}" Width="110" />
+                                <DataGridTextColumn Header="Change" Binding="{Binding ChangeDisplay}" Width="98" />
+                                <DataGridTextColumn Header="Reference" Binding="{Binding ReferenceDisplay}" Width="*" MinWidth="115" />
+                                <DataGridTemplateColumn Header="Status" Width="96">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <components:StatusBadge Text="{Binding StatusLabel}" Status="{Binding StatusBadgeState}" />
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTextColumn Header="Received By" Binding="{Binding ReceivedByUsername}" Width="105" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </StackPanel>
+                </Border>
+
+                <!-- Notes, Totals & Administrator-Only Margin Card -->
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Notes + Admin Margin Summary -->
+                    <StackPanel Grid.Column="0">
+                        <Border Style="{StaticResource SurfacePanelStyle}" Padding="14" Margin="0,0,0,12">
+                            <StackPanel>
+                                <TextBlock Text="Transaction Notes &amp; Audit Trail"
+                                           Style="{StaticResource SectionHeadingTextStyle}"
+                                           Margin="0,0,0,6" />
+                                <TextBlock Text="{Binding NotesDisplay}"
+                                           Style="{StaticResource BodyTextStyle}" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Strictly restricted to Permission.ViewFinancialReports -->
+                        <Border Style="{StaticResource SurfacePanelStyle}"
+                                Padding="14"
+                                Background="{StaticResource PrimaryTealSubtleBrush}"
+                                Visibility="{Binding CanViewFinancialMargins, Converter={StaticResource BoolToVis}}">
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,8">
+                                    <components:StatusBadge DockPanel.Dock="Right" Text="Admin Financial" Status="Neutral" />
+                                    <TextBlock Text="Acquisition Cost &amp; Gross Profit"
+                                               Style="{StaticResource SectionHeadingTextStyle}"
+                                               VerticalAlignment="Center" />
+                                </DockPanel>
+
+                                <Grid Margin="0,0,0,4">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="Historical Acquisition Cost (COGS)" Style="{StaticResource SecondaryTextStyle}" />
+                                    <TextBlock Grid.Column="1" Text="{Binding HistoricalCogsDisplay}" Style="{StaticResource BodyTextStyle}" FontWeight="SemiBold" />
+                                </Grid>
+
+                                <Grid Margin="0,0,0,4">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="Gross Profit" Style="{StaticResource SecondaryTextStyle}" />
+                                    <TextBlock Grid.Column="1" Text="{Binding GrossProfitDisplay}" Style="{StaticResource BodyTextStyle}" FontWeight="Bold" Foreground="{StaticResource PrimaryTealBrush}" />
+                                </Grid>
+
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="Gross Margin %" Style="{StaticResource SecondaryTextStyle}" />
+                                    <TextBlock Grid.Column="1" Text="{Binding GrossMarginPercentDisplay}" Style="{StaticResource BodyTextStyle}" FontWeight="SemiBold" />
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+
+                    <!-- Billing & Settlement Summary -->
+                    <Border Grid.Column="2" Style="{StaticResource SurfacePanelStyle}" Padding="14" VerticalAlignment="Top">
+                        <StackPanel>
+                            <TextBlock Text="Invoice Financial Summary (LKR)"
+                                       Style="{StaticResource SectionHeadingTextStyle}"
+                                       Margin="0,0,0,10" />
+
+                            <Grid Margin="0,0,0,5">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Subtotal (after item discounts)" Style="{StaticResource SecondaryTextStyle}" />
+                                <TextBlock Grid.Column="1" Text="{Binding SubtotalDisplay}" Style="{StaticResource BodyTextStyle}" FontWeight="SemiBold" />
+                            </Grid>
+
+                            <Grid Margin="0,0,0,5">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Item Discounts" Style="{StaticResource SecondaryTextStyle}" />
+                                <TextBlock Grid.Column="1" Text="{Binding ItemDiscountsDisplay}" Style="{StaticResource BodyTextStyle}" />
+                            </Grid>
+
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Invoice Discount" Style="{StaticResource SecondaryTextStyle}" />
+                                <TextBlock Grid.Column="1" Text="{Binding InvoiceDiscountDisplay}" Style="{StaticResource BodyTextStyle}" />
+                            </Grid>
+
+                            <Border BorderBrush="{StaticResource BorderBrushDefault}" BorderThickness="0,1,0,1" Padding="0,8" Margin="0,0,0,8">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="Final Total" Style="{StaticResource SectionHeadingTextStyle}" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1"
+                                               Text="{Binding GrandTotalDisplay}"
+                                               Style="{StaticResource MetricValueTextStyle}"
+                                               FontSize="19"
+                                               Foreground="{StaticResource PrimaryTealBrush}"
+                                               VerticalAlignment="Center" />
+                                </Grid>
+                            </Border>
+
+                            <Grid Margin="0,0,0,4">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Total Amount Paid" Style="{StaticResource SecondaryTextStyle}" />
+                                <TextBlock Grid.Column="1" Text="{Binding TotalPaidDisplay}" Style="{StaticResource BodyTextStyle}" FontWeight="SemiBold" />
+                            </Grid>
+
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Total Change Given" Style="{StaticResource SecondaryTextStyle}" />
+                                <TextBlock Grid.Column="1" Text="{Binding TotalChangeDisplay}" Style="{StaticResource BodyTextStyle}" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- Footer Buttons -->
+        <DockPanel Grid.Row="3" Margin="0,14,0,0" LastChildFill="False">
+            <Button DockPanel.Dock="Left"
+                    Content="Reprint Historical Invoice"
+                    Command="{Binding ReprintInvoiceCommand}"
+                    Style="{StaticResource PrimaryButtonStyle}"
+                    Visibility="{Binding CanReprintInvoice, Converter={StaticResource BoolToVis}}" />
+
+            <Button DockPanel.Dock="Right"
+                    Content="Close"
+                    Style="{StaticResource SecondaryButtonStyle}"
+                    IsCancel="True"
+                    IsDefault="True"
+                    Click="CloseButton_Click" />
+        </DockPanel>
+    </Grid>
+</Window>

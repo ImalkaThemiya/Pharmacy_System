@@ -70,6 +70,8 @@ public sealed class SalesPosViewModel : BaseViewModel, IUnsavedChangesAware
     private readonly AsyncRelayCommand _refreshCustomersCommand;
     private readonly RelayCommand _selectWalkInCommand;
     private readonly AsyncRelayCommand _proceedToPaymentCommand;
+    private readonly RelayCommand _showPosTabCommand;
+    private readonly AsyncRelayCommand _showHistoryTabCommand;
 
     private CancellationTokenSource? _medicineDebounceCts;
     private CancellationTokenSource? _medicineLoadCts;
@@ -79,6 +81,8 @@ public sealed class SalesPosViewModel : BaseViewModel, IUnsavedChangesAware
     private uint? _boundSessionUserId;
     private bool _isInitialized;
     private bool _suppressAutoSearch;
+    private bool _isPosTabActive = true;
+    private bool _hasLoadedSalesHistory;
 
     private string _medicineSearchText = string.Empty;
     private string _barcodeSearchText = string.Empty;
@@ -148,7 +152,8 @@ public sealed class SalesPosViewModel : BaseViewModel, IUnsavedChangesAware
         IPrescriptionVerificationPolicy? prescriptionPolicy = null,
         ISettingsService? settingsService = null,
         TimeSpan? searchDebounceDelay = null,
-        ISaleService? saleService = null)
+        ISaleService? saleService = null,
+        ISaleVoidReturnPolicy? voidReturnPolicy = null)
     {
         _medicineLookupService = medicineLookupService ?? throw new ArgumentNullException(nameof(medicineLookupService));
         _inventoryStockService = inventoryStockService ?? throw new ArgumentNullException(nameof(inventoryStockService));
@@ -200,12 +205,54 @@ public sealed class SalesPosViewModel : BaseViewModel, IUnsavedChangesAware
         _refreshCustomersCommand = new AsyncRelayCommand(RefreshCustomersAsync, () => CanProcessSales && !IsLoadingCustomers);
         _selectWalkInCommand = new RelayCommand(_ => SelectedCustomer = PosCustomerOption.WalkIn, _ => CanProcessSales);
         _proceedToPaymentCommand = new AsyncRelayCommand(OpenPaymentAndCheckoutAsync, () => CanProceedToPayment);
+        _showPosTabCommand = new RelayCommand(_ => SwitchToPosTab(), _ => CanProcessSales);
+        _showHistoryTabCommand = new AsyncRelayCommand(SwitchToHistoryTabAsync, () => CanProcessSales && HasSalesHistory);
+
+        if (_saleService is not null)
+        {
+            SalesHistory = new SalesHistoryViewModel(
+                saleService: _saleService,
+                authorizationService: _authorizationService,
+                sessionService: _sessionService,
+                dialogService: _dialogService,
+                posDialogService: _posDialogService,
+                settingsService: _settingsService,
+                voidReturnPolicy: voidReturnPolicy);
+            SalesHistory.SaleVoided += OnSaleVoided;
+        }
 
         if (!CanProcessSales)
         {
             _accessDeniedMessage = AuthorizationDeniedException.DefaultMessage;
         }
     }
+
+    public SalesHistoryViewModel? SalesHistory { get; }
+    public bool HasSalesHistory => SalesHistory is not null;
+
+    public bool IsPosTabActive
+    {
+        get => _isPosTabActive;
+        private set
+        {
+            if (SetProperty(ref _isPosTabActive, value))
+            {
+                OnPropertyChanged(nameof(IsHistoryTabActive));
+                OnPropertyChanged(nameof(ActiveSectionHeading));
+                OnPropertyChanged(nameof(ActiveSectionSubtitle));
+            }
+        }
+    }
+
+    public bool IsHistoryTabActive => !IsPosTabActive && HasSalesHistory;
+
+    public string ActiveSectionHeading => IsHistoryTabActive
+        ? "Sales History & Audit"
+        : "Point of Sale (POS) Checkout";
+
+    public string ActiveSectionSubtitle => IsHistoryTabActive
+        ? "Search invoices, view historical transaction details, reprint receipts, and manage authorized full-sale voids."
+        : "Medicine search, FEFO batch allocation preview, customer selection, and LKR billing.";
 
     public ObservableCollection<PosCatalogMedicineItem> CatalogMedicines { get; }
     public ObservableCollection<PosCategoryFilterOption> CategoryFilters { get; }
@@ -485,6 +532,11 @@ public sealed class SalesPosViewModel : BaseViewModel, IUnsavedChangesAware
     public void Detach()
     {
         _sessionService.SessionChanged -= OnSessionChanged;
+        if (SalesHistory is not null)
+        {
+            SalesHistory.SaleVoided -= OnSaleVoided;
+            SalesHistory.Detach();
+        }
         CancelMedicineDebounce();
         _medicineLoadCts?.Cancel();
         _medicineLoadCts?.Dispose();
@@ -504,6 +556,37 @@ public sealed class SalesPosViewModel : BaseViewModel, IUnsavedChangesAware
     public ICommand RefreshCustomersCommand => _refreshCustomersCommand;
     public ICommand SelectWalkInCommand => _selectWalkInCommand;
     public ICommand ProceedToPaymentCommand => _proceedToPaymentCommand;
+    public ICommand ShowPosTabCommand => _showPosTabCommand;
+    public ICommand ShowHistoryTabCommand => _showHistoryTabCommand;
+
+    public void SwitchToPosTab()
+    {
+        if (!CanProcessSales)
+        {
+            return;
+        }
+
+        IsPosTabActive = true;
+    }
+
+    public async Task SwitchToHistoryTabAsync()
+    {
+        if (!CanProcessSales || SalesHistory is null)
+        {
+            return;
+        }
+
+        IsPosTabActive = false;
+        if (!_hasLoadedSalesHistory)
+        {
+            _hasLoadedSalesHistory = true;
+            await SalesHistory.InitializeAsync();
+        }
+        else
+        {
+            await SalesHistory.RefreshAllAsync();
+        }
+    }
 
     public async Task InitializeAsync()
     {
@@ -949,6 +1032,10 @@ public sealed class SalesPosViewModel : BaseViewModel, IUnsavedChangesAware
             ClearCartInternal();
             CartStatusMessage = $"Sale {committed.InvoiceNumber} completed ({SalesCalculationService.FormatCurrency(committed.TotalAmountLkr)}). Ready for next transaction.";
             await LoadCatalogMedicinesAsync();
+            if (SalesHistory is not null && _hasLoadedSalesHistory)
+            {
+                await SalesHistory.RefreshAllAsync();
+            }
             SaleCompleted?.Invoke(this, committed);
             return committed;
         }
@@ -1224,6 +1311,11 @@ public sealed class SalesPosViewModel : BaseViewModel, IUnsavedChangesAware
         NotifyCartChanged();
     }
 
+    private void OnSaleVoided(object? sender, uint saleId)
+    {
+        _ = LoadCatalogMedicinesAsync();
+    }
+
     private void OnSessionChanged(object? sender, EventArgs e)
     {
         uint? currentUserId = _sessionService.HasValidSession() ? _sessionService.UserId : null;
@@ -1234,6 +1326,9 @@ public sealed class SalesPosViewModel : BaseViewModel, IUnsavedChangesAware
             CatalogMedicines.Clear();
             AvailableCustomers.Clear();
             AvailableCustomers.Add(PosCustomerOption.WalkIn);
+            SalesHistory?.ClearStateOnSessionChange();
+            _hasLoadedSalesHistory = false;
+            IsPosTabActive = true;
             OnPropertyChanged(nameof(CanProcessSales));
             OnPropertyChanged(nameof(IsAccessDenied));
             OnPropertyChanged(nameof(CanApplyDiscounts));
@@ -1314,6 +1409,8 @@ public sealed class SalesPosViewModel : BaseViewModel, IUnsavedChangesAware
         _refreshCustomersCommand.RaiseCanExecuteChanged();
         _selectWalkInCommand.RaiseCanExecuteChanged();
         _proceedToPaymentCommand.RaiseCanExecuteChanged();
+        _showPosTabCommand.RaiseCanExecuteChanged();
+        _showHistoryTabCommand.RaiseCanExecuteChanged();
     }
 
     private static (

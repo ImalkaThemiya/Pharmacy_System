@@ -5,6 +5,7 @@
              xmlns:helpers="clr-namespace:MediCarePharmacy.Helpers"
              xmlns:inventorySubViews="clr-namespace:MediCarePharmacy.Views.Inventory.SubViews"
              xmlns:purchasingSubViews="clr-namespace:MediCarePharmacy.Views.Purchasing.SubViews"
+             xmlns:salesSubViews="clr-namespace:MediCarePharmacy.Views.Sales.SubViews"
              x:Name="ReportsRoot">
 
     <UserControl.Resources>
@@ -85,12 +86,9 @@
             <purchasingSubViews:PurchaseReportsView DataContext="{Binding PurchaseReportsViewModel}"
                                                     Visibility="{Binding DataContext.IsPurchaseSection, ElementName=ReportsRoot, Converter={StaticResource BoolToVis}}" />
 
-            <!-- Member 4: Preserved Financial Reports Placeholder -->
-            <components:ModulePlaceholderView ModuleTitle="Sales, Payment &amp; Gross Profit Reports (LKR)"
-                                              OwnerLabel="Member 4"
-                                              ScopeSummary="Daily/period sales totals, payment method breakdown, historical COGS, and LKR gross profit reports."
-                                              PlaceholderNote="Reserved for Member 4. Attach FinancialReportsView here without modifying Member 2 or Member 3 reports."
-                                              Visibility="{Binding IsFinancialSection, Converter={StaticResource BoolToVis}}" />
+            <!-- Member 4: Live Sales & Financial Reports -->
+            <salesSubViews:FinancialReportsView DataContext="{Binding FinancialReportsViewModel}"
+                                                Visibility="{Binding DataContext.IsFinancialSection, ElementName=ReportsRoot, Converter={StaticResource BoolToVis}}" />
         </Grid>
     </Grid>
 </UserControl>

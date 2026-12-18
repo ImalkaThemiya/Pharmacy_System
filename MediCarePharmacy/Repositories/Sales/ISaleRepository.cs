@@ -97,4 +97,11 @@ public interface ISaleRepository
         DateOnly? fromDate = null,
         DateOnly? toDate = null,
         CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<SaleCustomerFilterItem>> GetFilterCustomersAsync(
+        uint? scopedCashierUserId = null,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<SaleCashierFilterItem>> GetFilterCashiersAsync(
+        CancellationToken cancellationToken = default);
 }

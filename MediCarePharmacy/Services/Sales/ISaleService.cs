@@ -70,4 +70,14 @@ public interface ISaleService
     Task<IReadOnlyList<SaleListItem>> GetCustomerSalesAsync(
         uint customerId,
         CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<SaleCustomerFilterItem>> GetHistoryFilterCustomersAsync(
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Returns cashier filter entries for Administrators (<c>Permission.ViewFinancialReports</c>);
+    /// returns an empty list for Cashiers and Pharmacists to prevent leaking other staff identities.
+    /// </summary>
+    Task<IReadOnlyList<SaleCashierFilterItem>> GetHistoryFilterCashiersAsync(
+        CancellationToken cancellationToken = default);
 }

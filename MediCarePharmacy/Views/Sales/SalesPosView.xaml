@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:components="clr-namespace:MediCarePharmacy.Views.Components"
              xmlns:helpers="clr-namespace:MediCarePharmacy.Helpers"
+             xmlns:subViews="clr-namespace:MediCarePharmacy.Views.Sales.SubViews"
              x:Name="PosRoot">
 
     <UserControl.Resources>
@@ -41,13 +42,74 @@
             </StackPanel>
         </Border>
 
-        <!-- Two-Panel Responsive POS Workspace (1024x680 safe) -->
+        <!-- Top Mode Switcher + Two-Panel Responsive POS / Sales History Workspace (1024x680 safe) -->
         <Grid Visibility="{Binding CanProcessSales, Converter={StaticResource BoolToVis}}">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="1.05*" MinWidth="330" />
-                <ColumnDefinition Width="12" />
-                <ColumnDefinition Width="*" MinWidth="330" />
-            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!-- Top Module Switcher Bar (POS Checkout | Sales History) -->
+            <Border Grid.Row="0" Style="{StaticResource SurfacePanelStyle}" Padding="14,10" Margin="0,0,0,10">
+                <DockPanel LastChildFill="True">
+                    <StackPanel DockPanel.Dock="Right"
+                                Orientation="Horizontal"
+                                VerticalAlignment="Center"
+                                Margin="12,0,0,0">
+                        <Button Content="POS Checkout"
+                                Command="{Binding ShowPosTabCommand}"
+                                Margin="0,0,6,0"
+                                MinHeight="32"
+                                Padding="12,5">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource SecondaryButtonStyle}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsPosTabActive}" Value="True">
+                                            <Setter Property="Background" Value="{StaticResource PrimaryTealBrush}" />
+                                            <Setter Property="BorderBrush" Value="{StaticResource PrimaryTealBrush}" />
+                                            <Setter Property="Foreground" Value="White" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+
+                        <Button Content="Sales History"
+                                Command="{Binding ShowHistoryTabCommand}"
+                                MinHeight="32"
+                                Padding="12,5"
+                                Visibility="{Binding HasSalesHistory, Converter={StaticResource BoolToVis}}">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource SecondaryButtonStyle}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsHistoryTabActive}" Value="True">
+                                            <Setter Property="Background" Value="{StaticResource PrimaryTealBrush}" />
+                                            <Setter Property="BorderBrush" Value="{StaticResource PrimaryTealBrush}" />
+                                            <Setter Property="Foreground" Value="White" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                    </StackPanel>
+
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="{Binding ActiveSectionHeading}" Style="{StaticResource SectionHeadingTextStyle}" />
+                        <TextBlock Text="{Binding ActiveSectionSubtitle}"
+                                   Style="{StaticResource SecondaryTextStyle}"
+                                   FontSize="11.5"
+                                   TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <!-- POS Checkout Tab Content -->
+            <Grid Grid.Row="1" Visibility="{Binding IsPosTabActive, Converter={StaticResource BoolToVis}}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1.05*" MinWidth="330" />
+                    <ColumnDefinition Width="12" />
+                    <ColumnDefinition Width="*" MinWidth="330" />
+                </Grid.ColumnDefinitions>
 
             <!-- ================================================================ -->
             <!-- LEFT PANEL: Medicine Search, Barcode Lookup & Sellable Catalog   -->
@@ -600,6 +662,12 @@
                                        Grid.ColumnSpan="3"
                                        IsLoading="{Binding IsBusy}"
                                        Message="Updating FEFO allocation preview..." />
+            </Grid>
+
+            <!-- Sales History Tab Content -->
+            <subViews:SalesHistoryView Grid.Row="1"
+                                       DataContext="{Binding SalesHistory}"
+                                       Visibility="{Binding DataContext.IsHistoryTabActive, ElementName=PosRoot, Converter={StaticResource BoolToVis}}" />
         </Grid>
     </Grid>
 </UserControl>

@@ -106,13 +106,17 @@ public sealed record SaleCreateRequest(
 
 /// <summary>
 /// Administrator-only request to void a completed sale.
+/// <see cref="RefundConfirmed"/> must be explicitly confirmed (recording a refund in the system
+/// does not transfer funds through an external payment provider).
 /// <see cref="RestoreVerifiedStockToInventory"/> defaults to <c>false</c> so dispensed medicines
-/// are never automatically returned to sellable inventory without an approved return policy and physical verification.
+/// are never automatically returned to sellable inventory without an approved return policy and
+/// physical verification of unexpired, unopened stock.
 /// </summary>
 public sealed record SaleVoidRequest(
     uint SaleId,
     string Reason,
-    bool RestoreVerifiedStockToInventory = false);
+    bool RestoreVerifiedStockToInventory = false,
+    bool RefundConfirmed = false);
 
 public sealed record SaleSearchCriteria(
     string? SearchTerm = null,
@@ -150,6 +154,14 @@ public sealed record SaleHistorySummaryDto(
     int CompletedSaleCount,
     int VoidedSaleCount,
     decimal TotalCompletedRevenueLkr);
+
+public sealed record SaleCustomerFilterItem(
+    uint? CustomerId,
+    string DisplayName);
+
+public sealed record SaleCashierFilterItem(
+    uint? CashierUserId,
+    string DisplayName);
 
 public sealed record SaleLineDetailsDto(
     uint SaleItemId,
@@ -356,7 +368,22 @@ public sealed record SalesPeriodReportItem(
     decimal TotalDiscountsLkr,
     decimal NetRevenueLkr,
     decimal HistoricalCogsLkr,
-    decimal GrossProfitLkr);
+    decimal GrossProfitLkr,
+    decimal ItemDiscountsLkr = 0m,
+    decimal InvoiceDiscountsLkr = 0m)
+{
+    public decimal AverageSaleValueLkr => CompletedSaleCount <= 0
+        ? 0m
+        : decimal.Round(NetRevenueLkr / CompletedSaleCount, 2, MidpointRounding.AwayFromZero);
+
+    public decimal GrossMarginPercent => NetRevenueLkr <= 0m
+        ? 0m
+        : decimal.Round((GrossProfitLkr / NetRevenueLkr) * 100m, 2, MidpointRounding.AwayFromZero);
+
+    public decimal CogsPercentOfRevenue => NetRevenueLkr <= 0m
+        ? 0m
+        : decimal.Round((HistoricalCogsLkr / NetRevenueLkr) * 100m, 2, MidpointRounding.AwayFromZero);
+}
 
 public sealed record MedicineSalesReportItem(
     uint MedicineId,
@@ -372,7 +399,12 @@ public sealed record MedicineSalesReportItem(
     decimal LineDiscountsLkr,
     decimal NetLineSalesLkr,
     decimal HistoricalCogsLkr,
-    decimal EstimatedLineGrossProfitLkr);
+    decimal EstimatedLineGrossProfitLkr)
+{
+    public decimal EstimatedLineMarginPercent => NetLineSalesLkr <= 0m
+        ? 0m
+        : decimal.Round((EstimatedLineGrossProfitLkr / NetLineSalesLkr) * 100m, 2, MidpointRounding.AwayFromZero);
+}
 
 public sealed record CashierSalesReportItem(
     uint CashierUserId,
@@ -383,14 +415,49 @@ public sealed record CashierSalesReportItem(
     int TotalUnitsSold,
     decimal NetRevenueLkr,
     decimal TotalDiscountsLkr,
-    DateTime? LastSaleDate);
+    DateTime? LastSaleDate)
+{
+    public decimal AverageSaleValueLkr => CompletedSaleCount <= 0
+        ? 0m
+        : decimal.Round(NetRevenueLkr / CompletedSaleCount, 2, MidpointRounding.AwayFromZero);
+}
 
 public sealed record PaymentMethodSummaryItem(
     PaymentMethod PaymentMethod,
     int PaymentCount,
     decimal NetCollectedLkr,
     decimal TotalTenderedLkr,
-    decimal TotalChangeGivenLkr);
+    decimal TotalChangeGivenLkr,
+    int RefundedPaymentCount = 0,
+    decimal RefundedAmountLkr = 0m);
+
+public sealed record VoidedSaleReportItem(
+    uint SaleId,
+    string InvoiceNumber,
+    DateTime SaleDate,
+    DateTime VoidedUpdatedAt,
+    string CustomerDisplayName,
+    string CashierDisplayName,
+    int TotalUnits,
+    decimal SubtotalAmountLkr,
+    decimal DiscountAmountLkr,
+    decimal VoidedTotalAmountLkr,
+    int RefundedPaymentCount,
+    decimal RefundedAmountLkr,
+    string? Notes);
+
+public sealed record VoidedTransactionsSummaryDto(
+    int VoidedSaleCount,
+    int TotalVoidedUnits,
+    decimal TotalVoidedSubtotalLkr,
+    decimal TotalVoidedDiscountsLkr,
+    decimal TotalVoidedAmountLkr,
+    int RefundedPaymentCount,
+    decimal TotalRefundedAmountLkr);
+
+public sealed record VoidedTransactionsReportDto(
+    VoidedTransactionsSummaryDto Summary,
+    IReadOnlyList<VoidedSaleReportItem> Items);
 
 /// <summary>
 /// Cashier-scoped own-shift summary (requires <see cref="Permission.ProcessSales"/> only).
