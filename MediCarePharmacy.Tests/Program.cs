@@ -91,9 +91,10 @@ internal static class Program
             Console.WriteLine($"  [{(passed ? "PASS" : "FAIL")}] {name}{(passed ? string.Empty : $" -> {details}")}");
         }
 
-        Console.WriteLine("\n=== MediCarePharmacy Member 04 (Sales Foundation & Customer Management) Automated Test Suite ===");
+        Console.WriteLine("\n=== MediCarePharmacy Member 04 (Sales Foundation, Customer Management & POS Preview) Automated Test Suite ===");
         SalesFoundationUnitTests.RunAllAsync(RecordMember4).GetAwaiter().GetResult();
         CustomerManagementUnitTests.RunAllAsync(RecordMember4).GetAwaiter().GetResult();
+        PosCartAndBillingUnitTests.RunAllAsync(RecordMember4).GetAwaiter().GetResult();
 
         if (runIntegration)
         {

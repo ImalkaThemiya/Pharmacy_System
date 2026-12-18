@@ -1,9 +1,605 @@
 <UserControl x:Class="MediCarePharmacy.Views.Sales.SalesPosView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:components="clr-namespace:MediCarePharmacy.Views.Components">
-    <components:ModulePlaceholderView ModuleTitle="Sales / Point of Sale (POS)"
-                                      OwnerLabel="Member 4"
-                                      ScopeSummary="Invoice billing, FEFO batch dispensing, prescription checks, discounts, payment settlement, and change calculation (LKR)."
-                                      PlaceholderNote="This view is a development placeholder for Member 4. Implement UI controls inside Views/Sales/ and bind to ViewModels/Sales/SalesPosViewModel.cs." />
+             xmlns:components="clr-namespace:MediCarePharmacy.Views.Components"
+             xmlns:helpers="clr-namespace:MediCarePharmacy.Helpers"
+             x:Name="PosRoot">
+
+    <UserControl.Resources>
+        <helpers:BoolToVisibilityConverter x:Key="BoolToVis" />
+
+        <Style x:Key="CompactQtyButtonStyle" TargetType="Button" BasedOn="{StaticResource SecondaryButtonStyle}">
+            <Setter Property="MinHeight" Value="26" />
+            <Setter Property="MinWidth" Value="28" />
+            <Setter Property="Padding" Value="6,2" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="FontSize" Value="12" />
+        </Style>
+
+        <Style x:Key="CompactAddButtonStyle" TargetType="Button" BasedOn="{StaticResource PrimaryButtonStyle}">
+            <Setter Property="MinHeight" Value="28" />
+            <Setter Property="Padding" Value="10,4" />
+            <Setter Property="FontSize" Value="11.5" />
+        </Style>
+
+        <Style x:Key="CompactRemoveButtonStyle" TargetType="Button" BasedOn="{StaticResource DangerButtonStyle}">
+            <Setter Property="MinHeight" Value="26" />
+            <Setter Property="Padding" Value="8,2" />
+            <Setter Property="FontSize" Value="11" />
+        </Style>
+    </UserControl.Resources>
+
+    <Grid>
+        <!-- Authorization Denied State -->
+        <Border Style="{StaticResource SurfacePanelStyle}"
+                VerticalAlignment="Top"
+                Visibility="{Binding IsAccessDenied, Converter={StaticResource BoolToVis}}">
+            <StackPanel>
+                <components:StatusBadge Text="Access Restricted" Status="Error" HorizontalAlignment="Left" Margin="0,0,0,10" />
+                <TextBlock Text="Point of Sale Access Denied" Style="{StaticResource SectionHeadingTextStyle}" Margin="0,0,0,6" />
+                <TextBlock Text="{Binding AccessDeniedMessage}" Style="{StaticResource BodyTextStyle}" />
+            </StackPanel>
+        </Border>
+
+        <!-- Two-Panel Responsive POS Workspace (1024x680 safe) -->
+        <Grid Visibility="{Binding CanProcessSales, Converter={StaticResource BoolToVis}}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="1.05*" MinWidth="330" />
+                <ColumnDefinition Width="12" />
+                <ColumnDefinition Width="*" MinWidth="330" />
+            </Grid.ColumnDefinitions>
+
+            <!-- ================================================================ -->
+            <!-- LEFT PANEL: Medicine Search, Barcode Lookup & Sellable Catalog   -->
+            <!-- ================================================================ -->
+            <Border Grid.Column="0" Style="{StaticResource SurfacePanelStyle}" Padding="14">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Catalog Header -->
+                    <DockPanel Grid.Row="0" Margin="0,0,0,10" LastChildFill="True">
+                        <Button DockPanel.Dock="Right"
+                                Content="Refresh"
+                                Command="{Binding RefreshCatalogCommand}"
+                                Style="{StaticResource SecondaryButtonStyle}"
+                                MinHeight="30"
+                                Padding="10,4"
+                                FontSize="12"
+                                VerticalAlignment="Center" />
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,8,0">
+                            <TextBlock Text="Available Medicines" Style="{StaticResource SectionHeadingTextStyle}" />
+                            <TextBlock Text="Live active medicines with unexpired FEFO sellable stock (LKR)."
+                                       Style="{StaticResource SecondaryTextStyle}"
+                                       FontSize="11.5"
+                                       TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </DockPanel>
+
+                    <!-- Search, Barcode & Category Controls -->
+                    <StackPanel Grid.Row="1" Margin="0,0,0,10">
+                        <!-- Medicine Name / Code Search + Category Filter -->
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="140" />
+                            </Grid.ColumnDefinitions>
+
+                            <TextBox Grid.Column="0"
+                                     Text="{Binding MedicineSearchText, UpdateSourceTrigger=PropertyChanged}"
+                                     Tag="Search generic, brand, or code..."
+                                     Style="{StaticResource SearchTextBoxStyle}">
+                                <TextBox.InputBindings>
+                                    <KeyBinding Key="Return" Command="{Binding SearchMedicinesCommand}" />
+                                </TextBox.InputBindings>
+                            </TextBox>
+
+                            <ComboBox Grid.Column="2"
+                                      ItemsSource="{Binding CategoryFilters}"
+                                      SelectedItem="{Binding SelectedCategoryFilter}"
+                                      DisplayMemberPath="DisplayName"
+                                      Style="{StaticResource StandardComboBoxStyle}" />
+                        </Grid>
+
+                        <!-- Dedicated Barcode Lookup -->
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <TextBox Grid.Column="0"
+                                     Text="{Binding BarcodeSearchText, UpdateSourceTrigger=PropertyChanged}"
+                                     Tag="Scan or enter barcode + Enter to add..."
+                                     Style="{StaticResource StandardTextBoxStyle}">
+                                <TextBox.InputBindings>
+                                    <KeyBinding Key="Return" Command="{Binding LookupBarcodeCommand}" />
+                                </TextBox.InputBindings>
+                            </TextBox>
+
+                            <Button Grid.Column="2"
+                                    Content="Add Barcode"
+                                    Command="{Binding LookupBarcodeCommand}"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    Padding="10,6" />
+                        </Grid>
+                    </StackPanel>
+
+                    <!-- Catalog Error Banner -->
+                    <Border Grid.Row="2"
+                            Style="{StaticResource ValidationBannerStyle}"
+                            Margin="0,0,0,10"
+                            Visibility="{Binding HasCatalogError, Converter={StaticResource BoolToVis}}">
+                        <DockPanel LastChildFill="True">
+                            <Button DockPanel.Dock="Right"
+                                    Content="Retry"
+                                    Command="{Binding RefreshCatalogCommand}"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    MinHeight="26"
+                                    Padding="8,2"
+                                    Margin="8,0,0,0" />
+                            <TextBlock Text="{Binding CatalogErrorMessage}"
+                                       Style="{StaticResource ValidationMessageStyle}"
+                                       VerticalAlignment="Center"
+                                       Margin="0" />
+                        </DockPanel>
+                    </Border>
+
+                    <!-- Scrollable Available Medicine List -->
+                    <Grid Grid.Row="3">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto"
+                                      HorizontalScrollBarVisibility="Disabled"
+                                      Visibility="{Binding HasCatalogMedicines, Converter={StaticResource BoolToVis}}">
+                            <ItemsControl ItemsSource="{Binding CatalogMedicines}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="{StaticResource MainBackgroundBrush}"
+                                                BorderBrush="{StaticResource BorderBrushDefault}"
+                                                BorderThickness="1"
+                                                CornerRadius="4"
+                                                Padding="10,9"
+                                                Margin="0,0,4,8">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+
+                                                <StackPanel Grid.Column="0" Margin="0,0,10,0">
+                                                    <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding DisplayTitle}"
+                                                                   Style="{StaticResource BodyTextStyle}"
+                                                                   FontWeight="SemiBold"
+                                                                   TextTrimming="CharacterEllipsis"
+                                                                   Margin="0,0,6,0" />
+                                                        <components:StatusBadge Text="Rx Required"
+                                                                                Status="Warning"
+                                                                                Visibility="{Binding RequiresPrescription, Converter={StaticResource BoolToVis}}" />
+                                                    </WrapPanel>
+
+                                                    <TextBlock Style="{StaticResource SecondaryTextStyle}"
+                                                               FontSize="11.5"
+                                                               Margin="0,2,0,4"
+                                                               TextTrimming="CharacterEllipsis">
+                                                        <Run Text="{Binding MedicineCode, Mode=OneWay}" FontWeight="SemiBold" />
+                                                        <Run Text=" · " />
+                                                        <Run Text="{Binding DosageSummary, Mode=OneWay}" />
+                                                        <Run Text=" · " />
+                                                        <Run Text="{Binding CategoryName, Mode=OneWay}" />
+                                                    </TextBlock>
+
+                                                    <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                        <components:StatusBadge Text="{Binding StockDisplay}"
+                                                                                Status="{Binding StockBadgeState}"
+                                                                                Margin="0,0,8,0" />
+                                                        <TextBlock Text="{Binding PriceSummaryDisplay}"
+                                                                   Style="{StaticResource BodyTextStyle}"
+                                                                   FontSize="12.5"
+                                                                   FontWeight="SemiBold"
+                                                                   Foreground="{StaticResource PrimaryTealBrush}"
+                                                                   VerticalAlignment="Center" />
+                                                    </WrapPanel>
+                                                </StackPanel>
+
+                                                <Button Grid.Column="1"
+                                                        Content="+ Add"
+                                                        Style="{StaticResource CompactAddButtonStyle}"
+                                                        VerticalAlignment="Center"
+                                                        Command="{Binding DataContext.AddToCartCommand, ElementName=PosRoot}"
+                                                        CommandParameter="{Binding}" />
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+
+                        <components:EmptyStateView Title="No sellable medicines found."
+                                                   Description="No active medicines with unexpired available stock match your search or category filter."
+                                                   Visibility="{Binding IsCatalogEmpty, Converter={StaticResource BoolToVis}}" />
+
+                        <components:LoadingOverlay IsLoading="{Binding IsLoadingCatalog}"
+                                                   Message="Loading available medicines..." />
+                    </Grid>
+                </Grid>
+            </Border>
+
+            <!-- ================================================================ -->
+            <!-- RIGHT PANEL: Customer Selection, Cart, FEFO Slices & Billing     -->
+            <!-- ================================================================ -->
+            <Border Grid.Column="2" Style="{StaticResource SurfacePanelStyle}" Padding="14">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Cart Header + Clear Cart -->
+                    <DockPanel Grid.Row="0" Margin="0,0,0,10" LastChildFill="True">
+                        <Button DockPanel.Dock="Right"
+                                Content="Clear Cart"
+                                Command="{Binding ClearCartCommand}"
+                                Style="{StaticResource SecondaryButtonStyle}"
+                                MinHeight="30"
+                                Padding="10,4"
+                                FontSize="12"
+                                VerticalAlignment="Center" />
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,8,0">
+                            <TextBlock Text="Shopping Cart &amp; Billing" Style="{StaticResource SectionHeadingTextStyle}" />
+                            <TextBlock Style="{StaticResource SecondaryTextStyle}" FontSize="11.5">
+                                <Run Text="Lines: " />
+                                <Run Text="{Binding TotalCartLines, Mode=OneWay}" FontWeight="SemiBold" />
+                                <Run Text=" · Units: " />
+                                <Run Text="{Binding TotalCartUnits, Mode=OneWay}" FontWeight="SemiBold" />
+                            </TextBlock>
+                        </StackPanel>
+                    </DockPanel>
+
+                    <!-- Customer Selector (Active Customers + Walk-In Option) -->
+                    <Border Grid.Row="1"
+                            Background="{StaticResource MainBackgroundBrush}"
+                            BorderBrush="{StaticResource BorderBrushDefault}"
+                            BorderThickness="1"
+                            CornerRadius="4"
+                            Padding="10"
+                            Margin="0,0,0,10">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,6" LastChildFill="True">
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                    <Button Content="Walk-In"
+                                            Command="{Binding SelectWalkInCommand}"
+                                            Style="{StaticResource SecondaryButtonStyle}"
+                                            MinHeight="24"
+                                            Padding="7,2"
+                                            FontSize="11"
+                                            Margin="0,0,4,0" />
+                                    <Button Content="Refresh"
+                                            Command="{Binding RefreshCustomersCommand}"
+                                            Style="{StaticResource SecondaryButtonStyle}"
+                                            MinHeight="24"
+                                            Padding="7,2"
+                                            FontSize="11" />
+                                </StackPanel>
+                                <TextBlock Text="Customer (Optional)"
+                                           Style="{StaticResource FormLabelStyle}"
+                                           Margin="0"
+                                           VerticalAlignment="Center" />
+                            </DockPanel>
+
+                            <Grid Margin="0,0,0,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="6" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox Grid.Column="0"
+                                         Text="{Binding CustomerSearchText, UpdateSourceTrigger=PropertyChanged}"
+                                         Tag="Filter active customers by name or phone..."
+                                         Style="{StaticResource SearchTextBoxStyle}">
+                                    <TextBox.InputBindings>
+                                        <KeyBinding Key="Return" Command="{Binding SearchCustomersCommand}" />
+                                    </TextBox.InputBindings>
+                                </TextBox>
+                                <Button Grid.Column="2"
+                                        Content="Find"
+                                        Command="{Binding SearchCustomersCommand}"
+                                        Style="{StaticResource SecondaryButtonStyle}"
+                                        Padding="10,4" />
+                            </Grid>
+
+                            <ComboBox ItemsSource="{Binding AvailableCustomers}"
+                                      SelectedItem="{Binding SelectedCustomer}"
+                                      DisplayMemberPath="DisplayName"
+                                      Style="{StaticResource StandardComboBoxStyle}" />
+
+                            <TextBlock Text="{Binding CustomerErrorMessage}"
+                                       Style="{StaticResource ValidationMessageStyle}"
+                                       Visibility="{Binding HasCustomerError, Converter={StaticResource BoolToVis}}" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Scrollable Cart Items + Alerts -->
+                    <Grid Grid.Row="2" Margin="0,0,0,10">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                        <!-- Cart Feedback & Policy Banners -->
+                        <StackPanel Grid.Row="0">
+                            <Border Style="{StaticResource ValidationBannerStyle}"
+                                    Margin="0,0,0,8"
+                                    Visibility="{Binding HasCartErrorMessage, Converter={StaticResource BoolToVis}}">
+                                <TextBlock Text="{Binding CartErrorMessage}"
+                                           Style="{StaticResource ValidationMessageStyle}"
+                                           Margin="0" />
+                            </Border>
+
+                            <Border Background="{StaticResource WarningSubtleBrush}"
+                                    BorderBrush="{StaticResource WarningBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="4"
+                                    Padding="10,8"
+                                    Margin="0,0,0,8"
+                                    Visibility="{Binding IsPrescriptionCheckoutBlocked, Converter={StaticResource BoolToVis}}">
+                                <TextBlock Text="{Binding PrescriptionBlockMessage}"
+                                           Style="{StaticResource BodyTextStyle}"
+                                           FontSize="11.5"
+                                           Foreground="{StaticResource WarningTextBrush}" />
+                            </Border>
+
+                            <Border Background="{StaticResource SuccessSubtleBrush}"
+                                    BorderBrush="{StaticResource SuccessBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="4"
+                                    Padding="9,6"
+                                    Margin="0,0,0,8"
+                                    Visibility="{Binding HasCartStatusMessage, Converter={StaticResource BoolToVis}}">
+                                <TextBlock Text="{Binding CartStatusMessage}"
+                                           Style="{StaticResource BodyTextStyle}"
+                                           FontSize="11.5"
+                                           Foreground="{StaticResource SuccessTextBrush}" />
+                            </Border>
+                        </StackPanel>
+
+                        <!-- Cart Items List -->
+                        <Grid Grid.Row="1">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto"
+                                          HorizontalScrollBarVisibility="Disabled"
+                                          Visibility="{Binding HasCartItems, Converter={StaticResource BoolToVis}}">
+                                <ItemsControl ItemsSource="{Binding CartItems}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Background="{StaticResource SurfaceBackgroundBrush}"
+                                                    BorderBrush="{StaticResource BorderBrushDefault}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="4"
+                                                    Padding="10,8"
+                                                    Margin="0,0,4,8">
+                                                <StackPanel>
+                                                    <!-- Row 1: Title, Rx badge & Remove -->
+                                                    <DockPanel LastChildFill="True" Margin="0,0,0,4">
+                                                        <Button DockPanel.Dock="Right"
+                                                                Content="Remove"
+                                                                Style="{StaticResource CompactRemoveButtonStyle}"
+                                                                Command="{Binding DataContext.RemoveCartItemCommand, ElementName=PosRoot}"
+                                                                CommandParameter="{Binding}"
+                                                                Margin="8,0,0,0" />
+                                                        <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding DisplayTitle}"
+                                                                       Style="{StaticResource BodyTextStyle}"
+                                                                       FontWeight="SemiBold"
+                                                                       Margin="0,0,6,0" />
+                                                            <components:StatusBadge Text="Rx Required"
+                                                                                    Status="Warning"
+                                                                                    Visibility="{Binding RequiresPrescription, Converter={StaticResource BoolToVis}}" />
+                                                        </WrapPanel>
+                                                    </DockPanel>
+
+                                                    <!-- Row 2: Quantity Stepper, Unit Price & Line Total -->
+                                                    <Grid Margin="0,0,0,6">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="Auto" />
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                        </Grid.ColumnDefinitions>
+
+                                                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                                            <Button Content="-"
+                                                                    Style="{StaticResource CompactQtyButtonStyle}"
+                                                                    Command="{Binding DataContext.DecrementQuantityCommand, ElementName=PosRoot}"
+                                                                    CommandParameter="{Binding}" />
+                                                            <TextBlock Text="{Binding Quantity}"
+                                                                       Style="{StaticResource BodyTextStyle}"
+                                                                       FontWeight="Bold"
+                                                                       MinWidth="30"
+                                                                       TextAlignment="Center"
+                                                                       VerticalAlignment="Center" />
+                                                            <Button Content="+"
+                                                                    Style="{StaticResource CompactQtyButtonStyle}"
+                                                                    Command="{Binding DataContext.IncrementQuantityCommand, ElementName=PosRoot}"
+                                                                    CommandParameter="{Binding}" />
+                                                        </StackPanel>
+
+                                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="10,0,8,0">
+                                                            <TextBlock Text="{Binding UnitPriceDisplay}"
+                                                                       Style="{StaticResource SecondaryTextStyle}"
+                                                                       FontSize="11.5"
+                                                                       TextTrimming="CharacterEllipsis" />
+                                                            <TextBlock Text="{Binding StockLimitHint}"
+                                                                       Style="{StaticResource FormHintStyle}"
+                                                                       FontSize="10.5"
+                                                                       Margin="0" />
+                                                        </StackPanel>
+
+                                                        <TextBlock Grid.Column="2"
+                                                                   Text="{Binding LineTotalDisplay}"
+                                                                   Style="{StaticResource BodyTextStyle}"
+                                                                   FontWeight="Bold"
+                                                                   Foreground="{StaticResource PrimaryTealBrush}"
+                                                                   VerticalAlignment="Center" />
+                                                    </Grid>
+
+                                                    <!-- Row 3: Live FEFO Batch Allocation Preview -->
+                                                    <Border Background="{StaticResource MainBackgroundBrush}"
+                                                            BorderBrush="{StaticResource BorderBrushDefault}"
+                                                            BorderThickness="1"
+                                                            CornerRadius="3"
+                                                            Padding="7,5"
+                                                            Margin="0,0,0,6">
+                                                        <StackPanel>
+                                                            <TextBlock Text="FEFO Batch Allocation (Preview)"
+                                                                       Style="{StaticResource SecondaryTextStyle}"
+                                                                       FontSize="10.5"
+                                                                       FontWeight="SemiBold"
+                                                                       Margin="0,0,0,2" />
+                                                            <ItemsControl ItemsSource="{Binding BatchSlices}">
+                                                                <ItemsControl.ItemTemplate>
+                                                                    <DataTemplate>
+                                                                        <TextBlock Text="{Binding SummaryLine}"
+                                                                                   Style="{StaticResource SecondaryTextStyle}"
+                                                                                   FontSize="11" />
+                                                                    </DataTemplate>
+                                                                </ItemsControl.ItemTemplate>
+                                                            </ItemsControl>
+                                                        </StackPanel>
+                                                    </Border>
+
+                                                    <!-- Row 4: Item Discount (Shown & Enabled only when authorized by ICashierDiscountPolicy) -->
+                                                    <StackPanel Visibility="{Binding CanEditDiscount, Converter={StaticResource BoolToVis}}">
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="Auto" />
+                                                                <ColumnDefinition Width="100" />
+                                                                <ColumnDefinition Width="*" />
+                                                            </Grid.ColumnDefinitions>
+                                                            <TextBlock Grid.Column="0"
+                                                                       Text="Item Discount (LKR):"
+                                                                       Style="{StaticResource SecondaryTextStyle}"
+                                                                       FontSize="11.5"
+                                                                       VerticalAlignment="Center"
+                                                                       Margin="0,0,6,0" />
+                                                            <TextBox Grid.Column="1"
+                                                                     Text="{Binding ItemDiscountText, UpdateSourceTrigger=PropertyChanged}"
+                                                                     Style="{StaticResource StandardTextBoxStyle}"
+                                                                     MinHeight="28"
+                                                                     Padding="6,3"
+                                                                     FontSize="12" />
+                                                        </Grid>
+                                                        <TextBlock Text="{Binding DiscountError}"
+                                                                   Style="{StaticResource ValidationMessageStyle}"
+                                                                   FontSize="11"
+                                                                   Visibility="{Binding HasDiscountError, Converter={StaticResource BoolToVis}}" />
+                                                    </StackPanel>
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+
+                            <components:EmptyStateView Title="Shopping cart is empty."
+                                                       Description="Search or scan a medicine on the left and click + Add to preview FEFO batch allocations and LKR totals."
+                                                       Visibility="{Binding IsCartEmpty, Converter={StaticResource BoolToVis}}" />
+                        </Grid>
+                    </Grid>
+
+                    <!-- Billing Summary & Proceed to Payment -->
+                    <Border Grid.Row="3"
+                            Background="{StaticResource MainBackgroundBrush}"
+                            BorderBrush="{StaticResource BorderBrushDefault}"
+                            BorderThickness="1"
+                            CornerRadius="4"
+                            Padding="12,10">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,4">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Subtotal" Style="{StaticResource SecondaryTextStyle}" />
+                                <TextBlock Grid.Column="1" Text="{Binding SubtotalDisplay}" Style="{StaticResource BodyTextStyle}" FontWeight="SemiBold" />
+                            </Grid>
+
+                            <!-- Invoice Discount (Role-Scoped) -->
+                            <StackPanel Margin="0,0,0,6" Visibility="{Binding CanApplyDiscounts, Converter={StaticResource BoolToVis}}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="115" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="Invoice Discount (LKR)" Style="{StaticResource SecondaryTextStyle}" VerticalAlignment="Center" />
+                                    <TextBox Grid.Column="1"
+                                             Text="{Binding InvoiceDiscountText, UpdateSourceTrigger=PropertyChanged}"
+                                             Style="{StaticResource StandardTextBoxStyle}"
+                                             MinHeight="30"
+                                             Padding="8,4" />
+                                </Grid>
+                                <TextBlock Text="{Binding InvoiceDiscountError}"
+                                           Style="{StaticResource ValidationMessageStyle}"
+                                           FontSize="11"
+                                           Visibility="{Binding HasInvoiceDiscountError, Converter={StaticResource BoolToVis}}" />
+                            </StackPanel>
+
+                            <TextBlock Text="{Binding CashierDiscountPolicyNote}"
+                                       Style="{StaticResource FormHintStyle}"
+                                       FontSize="10.5"
+                                       Margin="0,0,0,6"
+                                       Visibility="{Binding ShowCashierDiscountPolicyNote, Converter={StaticResource BoolToVis}}" />
+
+                            <Grid Margin="0,0,0,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Total Discounts" Style="{StaticResource SecondaryTextStyle}" />
+                                <TextBlock Grid.Column="1" Text="{Binding TotalDiscountsDisplay}" Style="{StaticResource BodyTextStyle}" FontWeight="SemiBold" />
+                            </Grid>
+
+                            <Border BorderBrush="{StaticResource BorderBrushDefault}"
+                                    BorderThickness="0,1,0,0"
+                                    Padding="0,8,0,10">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0"
+                                               Text="Amount Payable"
+                                               Style="{StaticResource SectionHeadingTextStyle}"
+                                               VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1"
+                                               Text="{Binding FinalAmountPayableDisplay}"
+                                               ToolTip="{Binding FinalAmountPayableDisplay}"
+                                               Style="{StaticResource MetricValueTextStyle}"
+                                               FontSize="20"
+                                               TextTrimming="CharacterEllipsis"
+                                               Foreground="{StaticResource PrimaryTealBrush}"
+                                               VerticalAlignment="Center" />
+                                </Grid>
+                            </Border>
+
+                            <Button Content="Proceed to Payment"
+                                    Command="{Binding ProceedToPaymentCommand}"
+                                    Style="{StaticResource PrimaryButtonStyle}"
+                                    HorizontalAlignment="Stretch" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </Border>
+
+            <components:LoadingOverlay Grid.Column="0"
+                                       Grid.ColumnSpan="3"
+                                       IsLoading="{Binding IsBusy}"
+                                       Message="Updating FEFO allocation preview..." />
+        </Grid>
+    </Grid>
 </UserControl>

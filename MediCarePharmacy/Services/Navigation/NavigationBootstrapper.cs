@@ -169,9 +169,27 @@ public static class NavigationBootstrapper
             customerRepository,
             authorizationService,
             PendingOperationTracker.Shared);
+        ICustomerLookupService customerLookupService = new CustomerLookupService(
+            customerRepository,
+            authorizationService);
         ICustomerDialogService customerDialogService = new CustomerDialogService(dialogService);
+        IPosDialogService posDialogService = new PosDialogService();
+        IMedicineCategoryRepository posCategoryRepository = new MedicineCategoryRepository(databaseConnection);
+        ISalesCalculationService salesCalculationService = new SalesCalculationService();
 
-        navigationService.Register(NavigationKey.SalesPos, () => new SalesPosViewModel());
+        navigationService.Register(
+            NavigationKey.SalesPos,
+            () => new SalesPosViewModel(
+                medicineLookupService: medicineLookupService,
+                inventoryStockService: purchasingInventoryStockService,
+                categoryRepository: posCategoryRepository,
+                customerLookupService: customerLookupService,
+                authorizationService: authorizationService,
+                sessionService: SessionService.Shared,
+                dialogService: dialogService,
+                posDialogService: posDialogService,
+                calculationService: salesCalculationService,
+                settingsService: SettingsService.Shared));
         navigationService.Register(
             NavigationKey.Customers,
             () => new CustomersViewModel(

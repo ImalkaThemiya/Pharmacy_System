@@ -455,6 +455,65 @@ internal static class WpfLayoutSmokeTests
                 SessionService.Shared.ClearSession(SessionEndReason.UserLogout);
             }
         }, record);
+
+        RunCase("UI-06: Member 04 SalesPosView, NavigationKey.SalesPos, and PaymentPreviewDialog measure cleanly", () =>
+        {
+            ((ISessionInitializer)SessionService.Shared).InitializeSession(new User
+            {
+                UserId = 104,
+                RoleId = 2,
+                RoleName = SystemRoleNames.Pharmacist,
+                IsRoleActive = true,
+                Username = "ui_pos_pharmacist",
+                FullName = "UI POS Pharmacist",
+                IsActive = true
+            }, DateTime.UtcNow);
+
+            try
+            {
+                INavigationService nav = NavigationBootstrapper.CreateConfiguredNavigationService(AuthorizationService.Shared);
+                nav.NavigateTo(NavigationKey.SalesPos);
+                TestAssert.True(nav.CurrentViewModel is SalesPosViewModel, "NavigationKey.SalesPos must resolve to SalesPosViewModel.");
+
+                SalesPosViewModel posVm = (SalesPosViewModel)nav.CurrentViewModel!;
+                SalesPosView posView = new() { DataContext = posVm };
+                foreach (Size size in new[] { new Size(740, 560), new Size(1160, 760) })
+                {
+                    posView.Measure(size);
+                    posView.Arrange(new Rect(size));
+                }
+
+                // Populate sample catalog & multi-batch FEFO cart item + Rx badge and verify layout at 1024x680 & 1440x900
+                MedicineLookupItem sampleMed = new(1, "MED-0001", "Paracetamol", "Panadol Extra Strength", 1, "Analgesics", "500 mg", "Tablet", "Tablet", 50, true, "8900001000011", 8, true);
+                posVm.CatalogMedicines.Add(new PosCatalogMedicineItem(sampleMed, 8, "LKR 7.00 – 7.50", 7.00m));
+                DateOnly exp1 = DateOnly.FromDateTime(DateTime.Today.AddDays(40));
+                DateOnly exp2 = DateOnly.FromDateTime(DateTime.Today.AddDays(200));
+                SalesCalculationService calc = new();
+                SaleLineCalculationResult lineCalc = calc.CalculateLineFromFefoSlices(
+                    [
+                        new FefoBatchAllocation(101, 1, "PCM-A1", exp1, 3, 3, 4.50m, 7.00m),
+                        new FefoBatchAllocation(102, 1, "PCM-B2", exp2, 2, 5, 5.00m, 7.50m)
+                    ], 1.00m);
+                posVm.CartItems.Add(new CartItemViewModel(sampleMed, lineCalc, 8, canEditDiscount: true));
+
+                foreach (Size size in new[] { new Size(740, 560), new Size(1160, 760) })
+                {
+                    posView.Measure(size);
+                    posView.Arrange(new Rect(size));
+                }
+
+                SaleTotalsCalculationResult totals = calc.CalculateInvoiceTotals([lineCalc], 0m);
+                PaymentPreviewDialog previewDialog = new(new PaymentPreviewViewModel(totals, "Walk-In Customer", calc));
+                previewDialog.Measure(new Size(540, 600));
+                previewDialog.Arrange(new Rect(new Size(540, 600)));
+
+                posVm.Detach();
+            }
+            finally
+            {
+                SessionService.Shared.ClearSession(SessionEndReason.UserLogout);
+            }
+        }, record);
     }
 
     private sealed class SmokeAccountRevalidator : IAccountStatusRevalidator
