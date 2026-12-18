@@ -478,6 +478,88 @@ internal static class PurchaseIsolatedMySqlIntegrationTests
                 TestAssert.Equal(0, summary.ReceivedPurchases, "Zero received purchases.");
                 TestAssert.Equal(0.00m, summary.TotalReceivedExpenditureLkr, "Zero received expenditure.");
             }, record);
+
+            // Prompt 06 Integration Tests — Expenditure Summary, Daily/Monthly, Inactive Supplier Report, Weighted Average Medicine Report
+            PurchaseReportRepository reportRepo = new(db);
+            PurchaseReportService reportService = new(reportRepo, auth);
+
+            await RunCaseAsync("PUR-INT-13: Expenditure summary & Daily/Monthly breakdowns exclude PENDING/CANCELLED and never double-count multi-item headers", async () =>
+            {
+                // Date range covering only the 5-days-ago PENDING + CANCELLED rows -> RECEIVED expenditure must be 0.00!
+                DateOnly oldDay = DateOnly.FromDateTime(DateTime.Today.AddDays(-5));
+                PurchaseExpenditureSummary oldOnly = await reportService.GetExpenditureSummaryAsync(new PurchaseReportFilter(StartDate: oldDay, EndDate: oldDay));
+                TestAssert.Equal(0, oldOnly.PurchaseCount, "PENDING/CANCELLED excluded from RECEIVED purchase count.");
+                TestAssert.Equal(0.00m, oldOnly.NetPurchaseExpenditureLkr, "PENDING/CANCELLED excluded from net expenditure.");
+
+                // Today's RECEIVED purchases include multi-item Test B (2 lines, LKR 2,000.00 net, 250.00 discount)
+                DateOnly today = DateOnly.FromDateTime(DateTime.Today);
+                PurchaseExpenditureSummary todaySummary = await reportService.GetExpenditureSummaryAsync(new PurchaseReportFilter(StartDate: today, EndDate: today));
+                IReadOnlyList<PurchasePeriodReportItem> dailyRows = await reportService.GetPeriodBreakdownAsync(
+                    new PurchaseReportFilter(StartDate: today, EndDate: today, Granularity: PurchaseReportGranularity.Daily));
+                IReadOnlyList<PurchasePeriodReportItem> monthlyRows = await reportService.GetPeriodBreakdownAsync(
+                    new PurchaseReportFilter(StartDate: today, EndDate: today, Granularity: PurchaseReportGranularity.Monthly));
+
+                TestAssert.True(todaySummary.PurchaseCount >= 4, "Today's RECEIVED purchases counted.");
+                TestAssert.Equal(todaySummary.GrossLineExpenditureLkr - todaySummary.TotalDiscountsLkr, todaySummary.NetPurchaseExpenditureLkr,
+                    "Gross - Discounts == Net expenditure (zero double-counting).");
+                TestAssert.Equal(1, dailyRows.Count, "Single daily bucket for today.");
+                TestAssert.Equal(todaySummary.NetPurchaseExpenditureLkr, dailyRows[0].NetPurchaseExpenditureLkr, "Daily net matches summary.");
+                TestAssert.Equal(1, monthlyRows.Count, "Single monthly bucket for current month.");
+                TestAssert.Equal(todaySummary.NetPurchaseExpenditureLkr, monthlyRows[0].NetPurchaseExpenditureLkr, "Monthly net matches summary.");
+            }, record);
+
+            await RunCaseAsync("PUR-INT-14: Supplier purchase report preserves historical inactive suppliers with accurate RECEIVED totals", async () =>
+            {
+                await SetRowActiveAsync(db, "suppliers", "supplier_id", 2, false);
+                try
+                {
+                    IReadOnlyList<SupplierPurchaseReportItem> supplierRows = await reportService.GetSupplierPurchaseReportAsync(new PurchaseReportFilter());
+                    SupplierPurchaseReportItem? inactiveSup = supplierRows.FirstOrDefault(s => s.SupplierId == 2);
+                    TestAssert.True(inactiveSup is not null, "Inactive supplier 2 must appear in Supplier Purchase Report.");
+                    TestAssert.True(!inactiveSup!.IsActive, "Inactive supplier status accurately reported.");
+                    // Supplier 2 has 1 RECEIVED purchase from Test H (6 x 50.00 - 10.00 = 290.00) plus 1 PENDING and 1 CANCELLED (which MUST be excluded!)
+                    TestAssert.Equal(1, inactiveSup.PurchaseCount, "Only RECEIVED purchase counted for supplier 2.");
+                    TestAssert.Equal(6, inactiveSup.TotalUnitsPurchased, "Supplied quantity == 6.");
+                    TestAssert.Equal(290.00m, inactiveSup.NetPurchaseExpenditureLkr, "Net expenditure == 290.00 (PENDING/CANCELLED excluded).");
+                    TestAssert.True(inactiveSup.LastPurchaseDate.HasValue, "LastPurchaseDate populated.");
+                }
+                finally
+                {
+                    await SetRowActiveAsync(db, "suppliers", "supplier_id", 2, true);
+                }
+            }, record);
+
+            await RunCaseAsync("PUR-INT-15: Medicine purchasing report computes quantity-weighted average cost before discounts & handles empty ranges", async () =>
+            {
+                // Record two distinct RECEIVED purchases for Medicine 5 with different quantities & unit prices (plus header discounts)
+                // Batch 1: 10 units @ LKR 100.00 = 1,000.00 (with LKR 100 header discount)
+                // Batch 2: 20 units @ LKR 160.00 = 3,200.00 (with LKR 200 header discount)
+                // Quantity-weighted avg MUST be (1000 + 3200) / 30 = 140.00 (NOT simple avg 130.00!),
+                // and Gross Cost Before Discounts MUST be 4,200.00 (header discounts NOT allocated to medicine!).
+                DateOnly exp = DateOnly.FromDateTime(DateTime.Today.AddMonths(12));
+                await purchaseService.RecordAndReceivePurchaseAsync(new PurchaseCreateRequest(
+                    1, "WAVG-1", DateTime.Today, 100.00m, null,
+                    [new PurchaseLineRequest(5, "INT-WAVG-B1", null, exp, 10, 100.00m, 150.00m)]));
+                await purchaseService.RecordAndReceivePurchaseAsync(new PurchaseCreateRequest(
+                    1, "WAVG-2", DateTime.Today, 200.00m, null,
+                    [new PurchaseLineRequest(5, "INT-WAVG-B2", null, exp, 20, 160.00m, 220.00m)]));
+
+                IReadOnlyList<MedicinePurchaseReportItem> medReport = await reportService.GetMedicinePurchaseReportAsync(
+                    new PurchaseReportFilter(MedicineId: 5));
+
+                TestAssert.Equal(1, medReport.Count, "Single aggregated row for Medicine 5.");
+                TestAssert.Equal(2, medReport[0].PurchaseCount, "2 received purchases.");
+                TestAssert.Equal(2, medReport[0].BatchCount, "2 received batches.");
+                TestAssert.Equal(30, medReport[0].TotalUnitsPurchased, "30 total units.");
+                TestAssert.Equal(4200.00m, medReport[0].GrossLineExpenditureLkr, "Total cost before purchase-level discounts == 4200.00.");
+                TestAssert.Equal(140.00m, medReport[0].AverageUnitCostLkr, "Quantity-weighted average cost == 140.00 (not 130.00).");
+
+                // Empty date range in the past -> clean zero/empty results
+                DateOnly emptyDay = new(2020, 1, 1);
+                IReadOnlyList<MedicinePurchaseReportItem> emptyMed = await reportService.GetMedicinePurchaseReportAsync(
+                    new PurchaseReportFilter(StartDate: emptyDay, EndDate: emptyDay));
+                TestAssert.Equal(0, emptyMed.Count, "Empty date range returns 0 medicine rows.");
+            }, record);
         }
         finally
         {

@@ -344,6 +344,17 @@ internal static class WpfLayoutSmokeTests
                 detailsDialog.Measure(new Size(860, 640));
                 detailsDialog.Arrange(new Rect(new Size(860, 640)));
 
+                // Verify Member 03 PurchaseReportsView mounted inside ReportsView measures cleanly at 740px & 1160px
+                ReportsView reportsHost = new();
+                ReportsViewModel reportsVm = new();
+                reportsHost.DataContext = reportsVm;
+                reportsVm.SelectReportSectionCommand.Execute("Purchasing");
+                foreach (Size size in new[] { new Size(740, 560), new Size(1160, 760) })
+                {
+                    reportsHost.Measure(size);
+                    reportsHost.Arrange(new Rect(size));
+                }
+
                 // Verify unsaved-change confirmation dialog on Cancel
                 dialog.ConfirmResult = true;
                 TestAssert.True(entryVm.CancelPurchase(), "Cancel with confirmed discard should return to overview.");

@@ -27,4 +27,10 @@ public interface IPurchaseReportRepository
     Task<PurchaseDashboardSummary> GetDashboardSummaryAsync(
         DateOnly today,
         CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<PurchaseSupplierFilterItem>> GetReportFilterSuppliersAsync(
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<PurchaseMedicineFilterItem>> GetReportFilterMedicinesAsync(
+        CancellationToken cancellationToken = default);
 }

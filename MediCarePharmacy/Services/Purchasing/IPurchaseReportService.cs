@@ -23,4 +23,10 @@ public interface IPurchaseReportService
     Task<IReadOnlyList<MedicinePurchaseReportItem>> GetMedicinePurchaseReportAsync(
         PurchaseReportFilter filter,
         CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<PurchaseSupplierFilterItem>> GetReportFilterSuppliersAsync(
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<PurchaseMedicineFilterItem>> GetReportFilterMedicinesAsync(
+        CancellationToken cancellationToken = default);
 }

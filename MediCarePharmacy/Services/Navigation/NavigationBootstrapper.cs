@@ -48,9 +48,24 @@ public static class NavigationBootstrapper
         IDialogService dialogService = new DialogService();
         IUserDialogService userDialogService = new UserDialogService(userManagementService, userProfileService);
 
+        IPurchaseReportService purchaseReportService = new PurchaseReportService(
+            new PurchaseReportRepository(databaseConnection),
+            authorizationService);
+        ICsvExportService csvExportService = new CsvExportService();
+        IReportExportDialogService reportExportDialogService = new ReportExportDialogService();
+
         // Shared Shell — Dashboard & Cross-Module Reports
         navigationService.Register(NavigationKey.Dashboard, () => new DashboardViewModel(authorizationService));
-        navigationService.Register(NavigationKey.Reports, () => new ReportsViewModel());
+        navigationService.Register(
+            NavigationKey.Reports,
+            () => new ReportsViewModel(
+                InventoryViewModel.CreateDefaultReportsViewModel(),
+                new PurchaseReportsViewModel(
+                    purchaseReportService,
+                    authorizationService,
+                    csvExportService,
+                    reportExportDialogService,
+                    SettingsService.Shared)));
 
         // Member 1 — Authentication, User Management, Administration & Settings
         navigationService.Register(

@@ -401,7 +401,7 @@ public sealed record PurchaseReportFilter(
 
 /// <summary>
 /// Aggregate LKR purchase expenditure summary distinguishing gross line expenditure,
-/// header-level supplier discounts, and net purchase expenditure.
+/// header-level supplier discounts, and net purchase expenditure (RECEIVED purchases only).
 /// </summary>
 public sealed record PurchaseExpenditureSummary(
     int PurchaseCount,
@@ -409,7 +409,13 @@ public sealed record PurchaseExpenditureSummary(
     int TotalUnitsPurchased,
     decimal GrossLineExpenditureLkr,
     decimal TotalDiscountsLkr,
-    decimal NetPurchaseExpenditureLkr);
+    decimal NetPurchaseExpenditureLkr)
+{
+    public decimal AverageReceivedPurchaseValueLkr =>
+        PurchaseCount > 0
+            ? decimal.Round(NetPurchaseExpenditureLkr / PurchaseCount, 2, MidpointRounding.AwayFromZero)
+            : 0.00m;
+}
 
 /// <summary>
 /// Period-bucketed purchase expenditure report row (Daily / Weekly / Monthly / Range).
@@ -425,7 +431,7 @@ public sealed record PurchasePeriodReportItem(
     decimal NetPurchaseExpenditureLkr);
 
 /// <summary>
-/// Supplier-wise purchase summary row for Purchase Reports.
+/// Supplier-wise purchase summary row for Purchase Reports (includes historical inactive suppliers).
 /// </summary>
 public sealed record SupplierPurchaseReportItem(
     uint SupplierId,
@@ -437,7 +443,8 @@ public sealed record SupplierPurchaseReportItem(
     decimal GrossLineExpenditureLkr,
     decimal TotalDiscountsLkr,
     decimal NetPurchaseExpenditureLkr,
-    DateTime? LastPurchaseDate);
+    DateTime? LastPurchaseDate,
+    bool IsActive = true);
 
 /// <summary>
 /// Medicine-wise purchased quantity and gross line expenditure row.
@@ -454,7 +461,34 @@ public sealed record MedicinePurchaseReportItem(
     int BatchCount,
     int TotalUnitsPurchased,
     decimal GrossLineExpenditureLkr,
-    decimal AverageUnitCostLkr);
+    decimal AverageUnitCostLkr,
+    bool IsActive = true);
+
+/// <summary>
+/// Medicine filter option for Purchase Reports, supporting active and historical inactive medicines.
+/// </summary>
+public sealed record PurchaseMedicineFilterItem(
+    uint? MedicineId,
+    string MedicineCode,
+    string BrandName,
+    string GenericName,
+    bool IsActive)
+{
+    public string DisplayName
+    {
+        get
+        {
+            if (!MedicineId.HasValue)
+            {
+                return BrandName;
+            }
+
+            return IsActive
+                ? $"{MedicineCode} · {BrandName} ({GenericName})"
+                : $"{MedicineCode} · {BrandName} ({GenericName}) (Inactive)";
+        }
+    }
+}
 
 /// <summary>
 /// Compact purchase KPI summary for authorized Dashboard consumption.
