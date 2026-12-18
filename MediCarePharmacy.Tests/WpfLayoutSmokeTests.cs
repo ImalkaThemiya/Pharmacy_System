@@ -3,8 +3,10 @@ using MediCarePharmacy.Data;
 using MediCarePharmacy.Models;
 using MediCarePharmacy.Models.Inventory;
 using MediCarePharmacy.Models.Purchasing;
+using MediCarePharmacy.Models.Sales;
 using MediCarePharmacy.Repositories.Inventory;
 using MediCarePharmacy.Repositories.Purchasing;
+using MediCarePharmacy.Repositories.Sales;
 using MediCarePharmacy.Services.Auth;
 using MediCarePharmacy.Services.Common;
 using MediCarePharmacy.Services.Inventory;
@@ -12,11 +14,13 @@ using MediCarePharmacy.Services.Inventory.Contracts;
 using MediCarePharmacy.Services.Navigation;
 using MediCarePharmacy.Services.Purchasing;
 using MediCarePharmacy.Services.Purchasing.Contracts;
+using MediCarePharmacy.Services.Sales;
 using MediCarePharmacy.ViewModels;
 using MediCarePharmacy.ViewModels.Dashboard;
 using MediCarePharmacy.ViewModels.Inventory;
 using MediCarePharmacy.ViewModels.Purchasing;
 using MediCarePharmacy.ViewModels.Reports;
+using MediCarePharmacy.ViewModels.Sales;
 using MediCarePharmacy.Views;
 using MediCarePharmacy.Views.Dashboard;
 using MediCarePharmacy.Views.Inventory;
@@ -26,6 +30,8 @@ using MediCarePharmacy.Views.Purchasing;
 using MediCarePharmacy.Views.Purchasing.Dialogs;
 using MediCarePharmacy.Views.Purchasing.SubViews;
 using MediCarePharmacy.Views.Reports;
+using MediCarePharmacy.Views.Sales;
+using MediCarePharmacy.Views.Sales.Dialogs;
 
 namespace MediCarePharmacy.Tests;
 
@@ -369,6 +375,80 @@ internal static class WpfLayoutSmokeTests
                 dialog.ConfirmResult = true;
                 TestAssert.True(entryVm.CancelPurchase(), "Cancel with confirmed discard should return to overview.");
                 TestAssert.True(!purchasesVm.IsCreatingPurchase, "Overview should be restored after cancel.");
+            }
+            finally
+            {
+                SessionService.Shared.ClearSession(SessionEndReason.UserLogout);
+            }
+        }, record);
+
+        RunCase("UI-05: Member 04 CustomersView, NavigationKey.Customers, and Customer dialogs measure cleanly", () =>
+        {
+            ((ISessionInitializer)SessionService.Shared).InitializeSession(new User
+            {
+                UserId = 103,
+                RoleId = 3,
+                RoleName = SystemRoleNames.Cashier,
+                IsRoleActive = true,
+                Username = "ui_cust_cashier",
+                FullName = "UI Customer Cashier",
+                IsActive = true
+            }, DateTime.UtcNow);
+
+            try
+            {
+                INavigationService nav = NavigationBootstrapper.CreateConfiguredNavigationService(AuthorizationService.Shared);
+                nav.NavigateTo(NavigationKey.Customers);
+                TestAssert.True(nav.CurrentViewModel is CustomersViewModel, "NavigationKey.Customers must resolve to CustomersViewModel.");
+
+                CustomersView customersView = new()
+                {
+                    DataContext = new CustomersViewModel()
+                };
+                foreach (Size size in new[] { new Size(740, 560), new Size(1160, 760) })
+                {
+                    customersView.Measure(size);
+                    customersView.Arrange(new Rect(size));
+                }
+
+                DatabaseConnection db = new();
+                CustomerService customerService = new(new CustomerRepository(db), AuthorizationService.Shared, PendingOperationTracker.Shared);
+                Customer sampleCustomer = new()
+                {
+                    CustomerId = 1,
+                    FullName = "Nimal Jayasekara (Registered Patient)",
+                    Phone = "+94 77 123 4567",
+                    Email = "nimal.jayasekara@example.com",
+                    Address = "No. 25, Main Street, Colombo 05",
+                    IsActive = true,
+                    CreatedAt = DateTime.Now.AddDays(-15),
+                    UpdatedAt = DateTime.Now
+                };
+
+                CustomerFormDialog addDialog = new(new CustomerFormViewModel(customerService, CustomerFormMode.Add));
+                addDialog.Measure(new Size(580, 560));
+                addDialog.Arrange(new Rect(new Size(580, 560)));
+
+                CustomerFormDialog editDialog = new(new CustomerFormViewModel(customerService, CustomerFormMode.Edit, sampleCustomer));
+                editDialog.Measure(new Size(580, 560));
+                editDialog.Arrange(new Rect(new Size(580, 560)));
+
+                CustomerSalesSummaryDto summary = new(1, sampleCustomer.FullName, true, 1, 1250.00m, DateTime.Today, 1);
+                IReadOnlyList<SaleListItem> history =
+                [
+                    new(10, "INV-20261218-AABBCC", 103, "ui_cust_cashier", "UI Customer Cashier", 1, sampleCustomer.FullName,
+                        DateTime.Now, 2, 5, 1300.00m, 50.00m, 1250.00m, SaleStatus.Completed, "Cash")
+                ];
+
+                CustomerDetailsDialog populatedDetails = new(new CustomerDetailsViewModel(new CustomerDetailsDto(sampleCustomer, summary), history, SupportedDateFormats.IsoDate, isStoreWideHistoryVisible: false));
+                populatedDetails.Measure(new Size(780, 620));
+                populatedDetails.Arrange(new Rect(new Size(780, 620)));
+
+                CustomerDetailsDialog emptyDetails = new(new CustomerDetailsViewModel(
+                    new CustomerDetailsDto(sampleCustomer, summary with { CompletedSaleCount = 0, TotalSpentLkr = 0m, LastSaleDate = null, TotalSaleCount = 0 }),
+                    Array.Empty<SaleListItem>()));
+                emptyDetails.Measure(new Size(780, 620));
+                emptyDetails.Arrange(new Rect(new Size(780, 620)));
             }
             finally
             {

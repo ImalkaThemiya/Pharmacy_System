@@ -1,6 +1,7 @@
 using MediCarePharmacy.Data;
 using MediCarePharmacy.Repositories.Inventory;
 using MediCarePharmacy.Repositories.Purchasing;
+using MediCarePharmacy.Repositories.Sales;
 using MediCarePharmacy.Services.Admin;
 using MediCarePharmacy.Services.Auth;
 using MediCarePharmacy.Services.Common;
@@ -9,6 +10,8 @@ using MediCarePharmacy.Services.Inventory.Contracts;
 using MediCarePharmacy.Services.Purchasing;
 using MediCarePharmacy.Services.Purchasing.Auth;
 using MediCarePharmacy.Services.Purchasing.Contracts;
+using MediCarePharmacy.Services.Sales;
+using MediCarePharmacy.Services.Sales.Contracts;
 using MediCarePharmacy.ViewModels.Admin;
 using MediCarePharmacy.ViewModels.Dashboard;
 using MediCarePharmacy.ViewModels.Inventory;
@@ -161,7 +164,21 @@ public static class NavigationBootstrapper
                 pendingOperationTracker: PendingOperationTracker.Shared));
 
         // Member 4 — Sales/POS, Billing, Customers, Payments & Financial Reports
+        ICustomerRepository customerRepository = new CustomerRepository(databaseConnection);
+        ICustomerService customerService = new CustomerService(
+            customerRepository,
+            authorizationService,
+            PendingOperationTracker.Shared);
+        ICustomerDialogService customerDialogService = new CustomerDialogService(dialogService);
+
         navigationService.Register(NavigationKey.SalesPos, () => new SalesPosViewModel());
-        navigationService.Register(NavigationKey.Customers, () => new CustomersViewModel());
+        navigationService.Register(
+            NavigationKey.Customers,
+            () => new CustomersViewModel(
+                customerService,
+                authorizationService,
+                dialogService,
+                customerDialogService,
+                SettingsService.Shared));
     }
 }

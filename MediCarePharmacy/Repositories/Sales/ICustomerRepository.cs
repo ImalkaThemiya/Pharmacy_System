@@ -4,6 +4,14 @@ using MySqlConnector;
 namespace MediCarePharmacy.Repositories.Sales;
 
 /// <summary>
+/// Aggregate counts of all customers regardless of active search filters.
+/// </summary>
+public sealed record CustomerStatusCountsDto(
+    int TotalCount,
+    int ActiveCount,
+    int InactiveCount);
+
+/// <summary>
 /// Data-access contract for the <c>customers</c> table owned by Member 04.
 /// Must never be called directly from ViewModels; all access is mediated by <c>ICustomerService</c>
 /// or <c>ICustomerLookupService</c> with service-level RBAC enforcement.
@@ -12,6 +20,9 @@ public interface ICustomerRepository
 {
     Task<IReadOnlyList<CustomerListItem>> SearchAsync(
         CustomerSearchCriteria? criteria = null,
+        CancellationToken cancellationToken = default);
+
+    Task<CustomerStatusCountsDto> GetStatusCountsAsync(
         CancellationToken cancellationToken = default);
 
     Task<Customer?> GetByIdAsync(
@@ -37,7 +48,7 @@ public interface ICustomerRepository
         Customer customer,
         CancellationToken cancellationToken = default);
 
-    Task UpdateAsync(
+    Task<bool> UpdateAsync(
         Customer customer,
         CancellationToken cancellationToken = default);
 
@@ -45,7 +56,7 @@ public interface ICustomerRepository
     /// Soft activation/deactivation (<c>is_active = 1 / 0</c>). Physical deletion is disallowed
     /// to preserve referential integrity with historical <c>sales</c>.
     /// </summary>
-    Task SetActiveStatusAsync(
+    Task<bool> SetActiveStatusAsync(
         uint customerId,
         bool isActive,
         CancellationToken cancellationToken = default);
@@ -62,7 +73,13 @@ public interface ICustomerRepository
         string phone,
         CancellationToken cancellationToken = default);
 
-    Task<CustomerSalesSummaryDto> GetSalesSummaryAsync(
+    Task<CustomerSalesSummaryDto?> GetSalesSummaryAsync(
         uint customerId,
+        uint? restrictToCashierUserId = null,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<SaleListItem>> GetSalesHistoryAsync(
+        uint customerId,
+        uint? restrictToCashierUserId = null,
         CancellationToken cancellationToken = default);
 }

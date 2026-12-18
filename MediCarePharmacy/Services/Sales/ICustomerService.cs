@@ -1,4 +1,5 @@
 using MediCarePharmacy.Models.Sales;
+using MediCarePharmacy.Repositories.Sales;
 
 namespace MediCarePharmacy.Services.Sales;
 
@@ -13,7 +14,19 @@ public interface ICustomerService
         CustomerSearchCriteria? criteria = null,
         CancellationToken cancellationToken = default);
 
+    Task<CustomerStatusCountsDto> GetStatusCountsAsync(
+        CancellationToken cancellationToken = default);
+
     Task<CustomerDetailsDto?> GetDetailsAsync(
+        uint customerId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Returns sales history for the specified customer scoped to the current user's role:
+    /// Administrators (<c>ViewFinancialReports</c>) see all sales for the customer;
+    /// Pharmacists/Cashiers (<c>ProcessSales</c>) see only sales they processed themselves.
+    /// </summary>
+    Task<IReadOnlyList<SaleListItem>> GetSalesHistoryAsync(
         uint customerId,
         CancellationToken cancellationToken = default);
 
