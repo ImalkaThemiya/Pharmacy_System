@@ -4,6 +4,7 @@
              xmlns:components="clr-namespace:MediCarePharmacy.Views.Components"
              xmlns:helpers="clr-namespace:MediCarePharmacy.Helpers"
              xmlns:inventorySubViews="clr-namespace:MediCarePharmacy.Views.Inventory.SubViews"
+             xmlns:purchasingSubViews="clr-namespace:MediCarePharmacy.Views.Purchasing.SubViews"
              x:Name="ReportsRoot">
 
     <UserControl.Resources>
@@ -80,12 +81,9 @@
             <inventorySubViews:InventoryReportsView DataContext="{Binding InventoryReportsViewModel}"
                                                     Visibility="{Binding DataContext.IsInventorySection, ElementName=ReportsRoot, Converter={StaticResource BoolToVis}}" />
 
-            <!-- Member 3: Preserved Purchase Reports Placeholder -->
-            <components:ModulePlaceholderView ModuleTitle="Purchase &amp; Supplier Reports"
-                                              OwnerLabel="Member 3"
-                                              ScopeSummary="Supplier purchase summaries, stock intake totals in LKR, and vendor spend analytics."
-                                              PlaceholderNote="Reserved for Member 3. Attach PurchaseReportsView here without modifying Member 2 or Member 4 reports."
-                                              Visibility="{Binding IsPurchaseSection, Converter={StaticResource BoolToVis}}" />
+            <!-- Member 3: Live Supplier & Purchase Reports -->
+            <purchasingSubViews:PurchaseReportsView DataContext="{Binding PurchaseReportsViewModel}"
+                                                    Visibility="{Binding DataContext.IsPurchaseSection, ElementName=ReportsRoot, Converter={StaticResource BoolToVis}}" />
 
             <!-- Member 4: Preserved Financial Reports Placeholder -->
             <components:ModulePlaceholderView ModuleTitle="Sales, Payment &amp; Gross Profit Reports (LKR)"

@@ -1,0 +1,284 @@
+<Window x:Class="MediCarePharmacy.Views.Purchasing.Dialogs.PurchaseDetailsDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:components="clr-namespace:MediCarePharmacy.Views.Components"
+        xmlns:helpers="clr-namespace:MediCarePharmacy.Helpers"
+        Title="MediCarePharmacy — Purchase Details"
+        Width="860"
+        Height="640"
+        MinWidth="680"
+        MinHeight="540"
+        ResizeMode="CanResizeWithGrip"
+        WindowStartupLocation="CenterOwner"
+        Background="{StaticResource MainBackgroundBrush}"
+        FontFamily="{StaticResource PrimaryFontFamily}">
+
+    <Window.Resources>
+        <helpers:BoolToVisibilityConverter x:Key="BoolToVis" />
+    </Window.Resources>
+
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <Border Grid.Row="0" Style="{StaticResource SurfacePanelStyle}" Padding="16,14" Margin="0,0,0,14">
+            <DockPanel LastChildFill="True">
+                <components:StatusBadge DockPanel.Dock="Right"
+                                        Text="{Binding StatusLabel}"
+                                        Status="{Binding StatusBadgeState}"
+                                        VerticalAlignment="Center"
+                                        Margin="12,0,0,0" />
+                <StackPanel>
+                    <TextBlock Text="{Binding PurchaseNumber}"
+                               Style="{StaticResource PageTitleTextStyle}"
+                               FontSize="18" />
+                    <TextBlock Text="{Binding PageSubtitle}"
+                               Style="{StaticResource PageSubtitleTextStyle}"
+                               Margin="0,3,0,0" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- Scrollable Body -->
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel>
+
+                <!-- Purchase Header & Supplier Details -->
+                <Grid Margin="0,0,0,14">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="14" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Purchase Metadata Card -->
+                    <Border Grid.Column="0" Style="{StaticResource SurfacePanelStyle}" Padding="16">
+                        <StackPanel>
+                            <TextBlock Text="Purchase Information"
+                                       Style="{StaticResource SectionHeadingTextStyle}"
+                                       Margin="0,0,0,10" />
+
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="130" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="Purchase Date" Style="{StaticResource SecondaryTextStyle}" Margin="0,0,0,6" />
+                                <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding PurchaseDateDisplay}" Style="{StaticResource BodyTextStyle}" FontWeight="SemiBold" Margin="0,0,0,6" />
+
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="Supplier Invoice #" Style="{StaticResource SecondaryTextStyle}" Margin="0,0,0,6" />
+                                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding SupplierInvoiceNumberDisplay}" Style="{StaticResource BodyTextStyle}" Margin="0,0,0,6" />
+
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="Recorded By" Style="{StaticResource SecondaryTextStyle}" Margin="0,0,0,6" />
+                                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding RecordedByDisplay}" Style="{StaticResource BodyTextStyle}" Margin="0,0,0,6" />
+
+                                <TextBlock Grid.Row="3" Grid.Column="0" Text="Created At" Style="{StaticResource SecondaryTextStyle}" Margin="0,0,0,6" />
+                                <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding CreatedAtDisplay}" Style="{StaticResource SecondaryTextStyle}" FontSize="12" Margin="0,0,0,6" />
+
+                                <TextBlock Grid.Row="4" Grid.Column="0" Text="Updated At" Style="{StaticResource SecondaryTextStyle}" />
+                                <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding UpdatedAtDisplay}" Style="{StaticResource SecondaryTextStyle}" FontSize="12" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Supplier Details Card -->
+                    <Border Grid.Column="2" Style="{StaticResource SurfacePanelStyle}" Padding="16">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,10">
+                                <components:StatusBadge DockPanel.Dock="Right"
+                                                        Text="{Binding SupplierStatusLabel}"
+                                                        Status="{Binding SupplierStatusBadgeState}"
+                                                        VerticalAlignment="Center" />
+                                <TextBlock Text="Supplier Details"
+                                           Style="{StaticResource SectionHeadingTextStyle}"
+                                           VerticalAlignment="Center" />
+                            </DockPanel>
+
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="115" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="Supplier Code" Style="{StaticResource SecondaryTextStyle}" Margin="0,0,0,6" />
+                                <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding SupplierCode}" Style="{StaticResource BodyTextStyle}" FontWeight="SemiBold" Margin="0,0,0,6" />
+
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="Supplier Name" Style="{StaticResource SecondaryTextStyle}" Margin="0,0,0,6" />
+                                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding SupplierName}" Style="{StaticResource BodyTextStyle}" FontWeight="SemiBold" Margin="0,0,0,6" />
+
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="Contact Person" Style="{StaticResource SecondaryTextStyle}" Margin="0,0,0,6" />
+                                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding SupplierContactDisplay}" Style="{StaticResource BodyTextStyle}" Margin="0,0,0,6" />
+
+                                <TextBlock Grid.Row="3" Grid.Column="0" Text="Phone" Style="{StaticResource SecondaryTextStyle}" />
+                                <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding SupplierPhoneDisplay}" Style="{StaticResource BodyTextStyle}" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+
+                <!-- Purchased Items Table -->
+                <Border Style="{StaticResource SurfacePanelStyle}" Padding="0" Margin="0,0,0,14">
+                    <StackPanel>
+                        <DockPanel Margin="16,14,16,10">
+                            <TextBlock DockPanel.Dock="Right"
+                                       Style="{StaticResource SecondaryTextStyle}"
+                                       VerticalAlignment="Center">
+                                <Run Text="Lines: " />
+                                <Run Text="{Binding TotalLineItems, Mode=OneWay}" FontWeight="SemiBold" />
+                                <Run Text=" · Total Qty: " />
+                                <Run Text="{Binding TotalUnits, Mode=OneWay}" FontWeight="SemiBold" />
+                            </TextBlock>
+                            <TextBlock Text="Purchased Items &amp; Linked Batches" Style="{StaticResource SectionHeadingTextStyle}" />
+                        </DockPanel>
+
+                        <DataGrid ItemsSource="{Binding Items}"
+                                  Style="{StaticResource StandardDataGridStyle}"
+                                  MaxHeight="280"
+                                  HorizontalScrollBarVisibility="Auto"
+                                  VerticalScrollBarVisibility="Auto"
+                                  Visibility="{Binding HasItems, Converter={StaticResource BoolToVis}}">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Code"
+                                                    Binding="{Binding MedicineCode}"
+                                                    Width="86" />
+                                <DataGridTextColumn Header="Medicine"
+                                                    Binding="{Binding MedicineDisplayName}"
+                                                    Width="2*"
+                                                    MinWidth="170" />
+                                <DataGridTextColumn Header="Batch No."
+                                                    Binding="{Binding BatchNumber}"
+                                                    Width="112" />
+                                <DataGridTextColumn Header="Mfg Date"
+                                                    Binding="{Binding ManufactureDateDisplay}"
+                                                    Width="90" />
+                                <DataGridTextColumn Header="Expiry Date"
+                                                    Binding="{Binding ExpiryDateDisplay}"
+                                                    Width="94" />
+                                <DataGridTextColumn Header="Qty"
+                                                    Binding="{Binding Quantity}"
+                                                    Width="58" />
+                                <DataGridTextColumn Header="Unit Purchase"
+                                                    Binding="{Binding UnitPurchasePriceDisplay}"
+                                                    Width="108" />
+                                <DataGridTextColumn Header="Unit Selling"
+                                                    Binding="{Binding UnitSellingPriceDisplay}"
+                                                    Width="104" />
+                                <DataGridTextColumn Header="Line Total"
+                                                    Binding="{Binding LineTotalDisplay}"
+                                                    Width="112" />
+                                <DataGridTemplateColumn Header="Batch Ref" Width="155">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <components:StatusBadge Text="{Binding BatchReferenceDisplay}"
+                                                                    Status="{Binding BatchStatusBadgeState}" />
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+
+                        <components:EmptyStateView Title="No purchase line items recorded."
+                                                   Description="No medicine batch lines are associated with this purchase record."
+                                                   Visibility="{Binding HasNoItems, Converter={StaticResource BoolToVis}}" />
+                    </StackPanel>
+                </Border>
+
+                <!-- Notes & Financial Totals -->
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="14" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Notes -->
+                    <Border Grid.Column="0" Style="{StaticResource SurfacePanelStyle}" Padding="16">
+                        <StackPanel>
+                            <TextBlock Text="Purchase Notes"
+                                       Style="{StaticResource SectionHeadingTextStyle}"
+                                       Margin="0,0,0,8" />
+                            <TextBlock Text="{Binding NotesDisplay}"
+                                       Style="{StaticResource BodyTextStyle}" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Financial Summary -->
+                    <Border Grid.Column="2" Style="{StaticResource SurfacePanelStyle}" Padding="16">
+                        <StackPanel>
+                            <TextBlock Text="Financial Summary (LKR)"
+                                       Style="{StaticResource SectionHeadingTextStyle}"
+                                       Margin="0,0,0,10" />
+
+                            <Grid Margin="0,0,0,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Subtotal" Style="{StaticResource SecondaryTextStyle}" />
+                                <TextBlock Grid.Column="1" Text="{Binding SubtotalDisplay}" Style="{StaticResource BodyTextStyle}" FontWeight="SemiBold" />
+                            </Grid>
+
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Discount" Style="{StaticResource SecondaryTextStyle}" />
+                                <TextBlock Grid.Column="1" Text="{Binding DiscountDisplay}" Style="{StaticResource BodyTextStyle}" FontWeight="SemiBold" />
+                            </Grid>
+
+                            <Border BorderBrush="{StaticResource BorderBrushDefault}"
+                                    BorderThickness="0,1,0,0"
+                                    Padding="0,10,0,0">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0"
+                                               Text="Grand Total"
+                                               Style="{StaticResource SectionHeadingTextStyle}"
+                                               VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1"
+                                               Text="{Binding GrandTotalDisplay}"
+                                               Style="{StaticResource MetricValueTextStyle}"
+                                               FontSize="19"
+                                               Foreground="{StaticResource PrimaryTealBrush}"
+                                               VerticalAlignment="Center" />
+                                </Grid>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- Footer -->
+        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
+            <Button Content="Close"
+                    Style="{StaticResource SecondaryButtonStyle}"
+                    IsCancel="True"
+                    IsDefault="True"
+                    Click="CloseButton_Click" />
+        </StackPanel>
+    </Grid>
+</Window>

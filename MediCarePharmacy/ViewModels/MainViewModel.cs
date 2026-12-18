@@ -212,6 +212,35 @@ public sealed class MainViewModel : BaseViewModel
             return;
         }
 
+        if (_navigationService.CurrentKey != key && PendingOperationTracker.Shared.HasActiveOperations)
+        {
+            AccessDeniedFeedback = "A database transaction is currently in progress. Please wait for it to finish before navigating away.";
+            return;
+        }
+
+        if (_navigationService.CurrentKey != key
+            && CurrentViewModel is IUnsavedChangesAware { HasUnsavedChanges: true } unsaved
+            && _dialogService is not null)
+        {
+            string message = string.IsNullOrWhiteSpace(unsaved.UnsavedChangesDescription)
+                ? "Your changes have not been saved. Leaving this page will discard your changes."
+                : $"You have {unsaved.UnsavedChangesDescription} that has not been saved. Leaving this page will discard your changes.";
+
+            bool discard = _dialogService.Confirm(
+                title: "Discard Unsaved Changes?",
+                message: message,
+                confirmText: "Discard Changes",
+                cancelText: "Continue Editing",
+                isDestructive: true);
+
+            if (!discard)
+            {
+                return;
+            }
+
+            unsaved.DiscardUnsavedChanges();
+        }
+
         try
         {
             _navigationService.NavigateTo(key);

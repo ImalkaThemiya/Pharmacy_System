@@ -2,19 +2,29 @@ using System.Windows;
 using MediCarePharmacy.Data;
 using MediCarePharmacy.Models;
 using MediCarePharmacy.Models.Inventory;
+using MediCarePharmacy.Models.Purchasing;
 using MediCarePharmacy.Repositories.Inventory;
+using MediCarePharmacy.Repositories.Purchasing;
 using MediCarePharmacy.Services.Auth;
 using MediCarePharmacy.Services.Common;
 using MediCarePharmacy.Services.Inventory;
 using MediCarePharmacy.Services.Inventory.Contracts;
 using MediCarePharmacy.Services.Navigation;
+using MediCarePharmacy.Services.Purchasing;
+using MediCarePharmacy.Services.Purchasing.Contracts;
 using MediCarePharmacy.ViewModels;
+using MediCarePharmacy.ViewModels.Dashboard;
 using MediCarePharmacy.ViewModels.Inventory;
+using MediCarePharmacy.ViewModels.Purchasing;
 using MediCarePharmacy.ViewModels.Reports;
 using MediCarePharmacy.Views;
+using MediCarePharmacy.Views.Dashboard;
 using MediCarePharmacy.Views.Inventory;
 using MediCarePharmacy.Views.Inventory.Dialogs;
 using MediCarePharmacy.Views.Inventory.SubViews;
+using MediCarePharmacy.Views.Purchasing;
+using MediCarePharmacy.Views.Purchasing.Dialogs;
+using MediCarePharmacy.Views.Purchasing.SubViews;
 using MediCarePharmacy.Views.Reports;
 
 namespace MediCarePharmacy.Tests;
@@ -134,6 +144,271 @@ internal static class WpfLayoutSmokeTests
             new BatchDetailsDialog(new BatchDetailsViewModel(batchSvc, sampleDetail, BatchDialogMode.View)).Measure(new Size(660, 630));
             new StockAdjustmentDialog(new StockAdjustmentViewModel(stockSvc, new DialogService(), deny, sampleBatch)).Measure(new Size(560, 560));
         }, record);
+
+        RunCase("UI-03: Member 03 SuppliersView, NavigationKey.Suppliers, and Supplier dialogs measure cleanly", () =>
+        {
+            ((ISessionInitializer)SessionService.Shared).InitializeSession(new User
+            {
+                UserId = 101,
+                RoleId = 2,
+                RoleName = SystemRoleNames.Pharmacist,
+                IsRoleActive = true,
+                Username = "ui_sup_pharmacist",
+                FullName = "UI Supplier Pharmacist",
+                IsActive = true
+            }, DateTime.UtcNow);
+
+            try
+            {
+                INavigationService nav = NavigationBootstrapper.CreateConfiguredNavigationService(AuthorizationService.Shared);
+                nav.NavigateTo(NavigationKey.Suppliers);
+                TestAssert.True(nav.CurrentViewModel is SuppliersViewModel, "NavigationKey.Suppliers must resolve to SuppliersViewModel.");
+
+                SuppliersView suppliersView = new()
+                {
+                    DataContext = new SuppliersViewModel()
+                };
+                foreach (Size size in new[] { new Size(740, 560), new Size(1160, 760) })
+                {
+                    suppliersView.Measure(size);
+                    suppliersView.Arrange(new Rect(size));
+                }
+
+                DatabaseConnection db = new();
+                SupplierService supplierService = new(new SupplierRepository(db), AuthorizationService.Shared, PendingOperationTracker.Shared);
+
+                Supplier sampleSupplier = new()
+                {
+                    SupplierId = 1,
+                    SupplierCode = "SUP-LONG-001",
+                    SupplierName = "Very Long Pharmaceutical Distributor Name With Unicode (සෙරන්ඩිබ් ඖෂධ) For Layout Wrapping Verification",
+                    ContactPerson = "Procurement & Logistics Desk Lead",
+                    Phone = "+94 11 234 5678",
+                    Email = "procurement.department@verylongpharmacydistributor.example.com",
+                    Address = "No. 450/A, Long Industrial Boulevard,\nColombo 10, Sri Lanka",
+                    IsActive = true,
+                    CreatedAt = DateTime.Now.AddDays(-10),
+                    UpdatedAt = DateTime.Now
+                };
+
+                SupplierFormDialog addDialog = new(new SupplierFormViewModel(supplierService, SupplierFormMode.Add));
+                addDialog.Measure(new Size(620, 590));
+                addDialog.Arrange(new Rect(new Size(620, 590)));
+
+                SupplierFormDialog editDialog = new(new SupplierFormViewModel(supplierService, SupplierFormMode.Edit, sampleSupplier));
+                editDialog.Measure(new Size(620, 590));
+                editDialog.Arrange(new Rect(new Size(620, 590)));
+
+                SupplierPurchaseSummaryDto summary = new(1, sampleSupplier.SupplierCode, sampleSupplier.SupplierName, true, 1, 25000m, DateTime.Today, 2);
+                IReadOnlyList<PurchaseListItem> history =
+                [
+                    new(10, "PO-2026-000010", 1, sampleSupplier.SupplierCode, sampleSupplier.SupplierName, "INV-900", DateTime.Today, 3, 150, 26000m, 1000m, 25000m, PurchaseStatus.Received, "ui_sup_pharmacist"),
+                    new(11, "PO-2026-000011", 1, sampleSupplier.SupplierCode, sampleSupplier.SupplierName, null, DateTime.Today, 1, 20, 3000m, 0m, 3000m, PurchaseStatus.Pending, "ui_sup_pharmacist")
+                ];
+
+                SupplierDetailsDialog detailsDialog = new(new SupplierDetailsViewModel(new SupplierDetailsDto(sampleSupplier, summary), history));
+                detailsDialog.Measure(new Size(780, 630));
+                detailsDialog.Arrange(new Rect(new Size(780, 630)));
+
+                SupplierDetailsDialog emptyDetailsDialog = new(new SupplierDetailsViewModel(
+                    new SupplierDetailsDto(sampleSupplier, summary with { ReceivedPurchaseCount = 0, TotalExpenditureLkr = 0m, LastPurchaseDate = null, TotalPurchaseCount = 0 }),
+                    Array.Empty<PurchaseListItem>()));
+                emptyDetailsDialog.Measure(new Size(780, 630));
+                emptyDetailsDialog.Arrange(new Rect(new Size(780, 630)));
+            }
+            finally
+            {
+                SessionService.Shared.ClearSession(SessionEndReason.UserLogout);
+            }
+        }, record);
+
+        RunCase("UI-04: Member 03 PurchasesView, NavigationKey.Purchases, and PurchaseEntryView measure cleanly", () =>
+        {
+            ((ISessionInitializer)SessionService.Shared).InitializeSession(new User
+            {
+                UserId = 102,
+                RoleId = 2,
+                RoleName = SystemRoleNames.Pharmacist,
+                IsRoleActive = true,
+                Username = "ui_pur_pharmacist",
+                FullName = "UI Purchase Pharmacist",
+                IsActive = true
+            }, DateTime.UtcNow);
+
+            try
+            {
+                INavigationService nav = NavigationBootstrapper.CreateConfiguredNavigationService(AuthorizationService.Shared);
+                nav.NavigateTo(NavigationKey.Purchases);
+                TestAssert.True(nav.CurrentViewModel is PurchasesViewModel, "NavigationKey.Purchases must resolve to PurchasesViewModel.");
+
+                AuthorizationService auth = new(SessionService.Shared, SessionService.Shared, new SmokeAccountRevalidator(SessionService.Shared));
+                SmokeDialogService dialog = new();
+                SmokeSupplierLookup supplierLookup = new();
+                SmokeMedicineLookup medicineLookup = new();
+
+                PurchasesViewModel purchasesVm = new(
+                    supplierLookup,
+                    medicineLookup,
+                    auth,
+                    dialog,
+                    searchDebounceDelay: TimeSpan.Zero);
+
+                PurchasesView purchasesView = new() { DataContext = purchasesVm };
+                foreach (Size size in new[] { new Size(740, 560), new Size(1160, 760) })
+                {
+                    purchasesView.Measure(size);
+                    purchasesView.Arrange(new Rect(size));
+                }
+
+                // Open Purchase Entry, load lookups, add/edit/remove items, verify totals & disabled receive button
+                purchasesVm.OpenNewPurchaseAsync().GetAwaiter().GetResult();
+                TestAssert.True(purchasesVm.IsCreatingPurchase, "Purchase entry sub-view should open.");
+                TestAssert.True(!purchasesVm.PurchaseEntry.RecordAndReceivePurchaseCommand.CanExecute(null),
+                    "Record & Receive Purchase button must remain disabled in Prompt 03.");
+
+                PurchaseEntryViewModel entryVm = purchasesVm.PurchaseEntry;
+                entryVm.SelectedSupplier = entryVm.AvailableSuppliers[0];
+                entryVm.SelectedMedicine = entryVm.MedicineSearchResults[0];
+                entryVm.BatchNumber = "UI-BATCH-01";
+                entryVm.ExpiryDate = DateTime.Today.AddMonths(6);
+                entryVm.Quantity = "10";
+                entryVm.UnitPurchasePrice = "100.00";
+                entryVm.UnitSellingPrice = "140.00";
+                TestAssert.True(entryVm.AddPurchaseItem(), "Adding purchase item in UI smoke test should succeed.");
+                TestAssert.Equal("LKR 1,000.00", entryVm.GrandTotalDisplay, "LKR grand total formatted cleanly.");
+
+                // Edit line and verify layout with populated DataGrid at minimum 740px and standard 1160px widths
+                entryVm.BeginEditPurchaseItem(entryVm.PurchaseItems[0]);
+                entryVm.Quantity = "12";
+                TestAssert.True(entryVm.UpdatePurchaseItem(), "Editing purchase item in UI smoke test should succeed.");
+                TestAssert.Equal("LKR 1,200.00", entryVm.GrandTotalDisplay, "Updated LKR total reflected.");
+
+                foreach (Size size in new[] { new Size(740, 560), new Size(1160, 760) })
+                {
+                    purchasesView.Measure(size);
+                    purchasesView.Arrange(new Rect(size));
+                }
+
+                PurchaseEntryView standaloneEntry = new() { DataContext = entryVm };
+                standaloneEntry.Measure(new Size(740, 560));
+                standaloneEntry.Arrange(new Rect(new Size(740, 560)));
+
+                // Verify PurchaseReceiptDialog instantiates and measures cleanly
+                PurchaseReceiptResult sampleReceipt = new(
+                    PurchaseId: 10,
+                    PurchaseNumber: "PO-20261218-AABBCCDDEE",
+                    Status: PurchaseStatus.Received,
+                    LineCount: 2,
+                    TotalUnitsReceived: 15,
+                    SubtotalAmountLkr: 2250.00m,
+                    DiscountAmountLkr: 250.00m,
+                    TotalAmountLkr: 2000.00m,
+                    CreatedBatchIds: [101u, 102u],
+                    SupplierId: 1,
+                    SupplierName: "Lanka Pharma Distributors (Pvt) Ltd",
+                    PurchaseDate: DateTime.Today,
+                    SupplierInvoiceNumber: "SINV-2026-01",
+                    RecordedByDisplayName: "UI Purchase Pharmacist");
+                PurchaseReceiptDialog receiptDialog = new(new PurchaseReceiptViewModel(sampleReceipt, SupportedDateFormats.IsoDate));
+                receiptDialog.Measure(new Size(540, 580));
+                receiptDialog.Arrange(new Rect(new Size(540, 580)));
+
+                // Verify PurchaseDetailsDialog instantiates and measures cleanly (including inactive supplier/medicine metadata)
+                PurchaseDetailsDto sampleDetails = new(
+                    PurchaseId: 10,
+                    PurchaseNumber: "PO-20261218-AABBCCDDEE",
+                    SupplierId: 1,
+                    SupplierCode: "SUP-01",
+                    SupplierName: "Lanka Pharma Distributors (Pvt) Ltd",
+                    RecordedByUserId: 102,
+                    RecordedByUsername: "ui_pur_pharmacist",
+                    RecordedByFullName: "UI Purchase Pharmacist",
+                    SupplierInvoiceNumber: "SINV-2026-01",
+                    PurchaseDate: DateTime.Today,
+                    SubtotalAmountLkr: 2250.00m,
+                    DiscountAmountLkr: 250.00m,
+                    TotalAmountLkr: 2000.00m,
+                    Status: PurchaseStatus.Received,
+                    Notes: "Delivered in cold-chain containers.",
+                    CreatedAt: DateTime.Now,
+                    UpdatedAt: DateTime.Now,
+                    Items:
+                    [
+                        new PurchaseLineDetailsDto(
+                            1, 10, 1, "MED-01", "Paracetamol", "Panadol", "500mg", "Tablet", "UI-BATCH-01",
+                            DateOnly.FromDateTime(DateTime.Today.AddMonths(-1)), DateOnly.FromDateTime(DateTime.Today.AddMonths(12)),
+                            10, 100.00m, 150.00m, 1000.00m, 501, 10, true, MedicineIsActive: true)
+                    ],
+                    SupplierIsActive: false,
+                    SupplierContactPerson: "Nimal",
+                    SupplierPhone: "011-234-5678");
+                PurchaseDetailsDialog detailsDialog = new(new PurchaseDetailsViewModel(sampleDetails, SupportedDateFormats.IsoDate));
+                detailsDialog.Measure(new Size(860, 640));
+                detailsDialog.Arrange(new Rect(new Size(860, 640)));
+
+                // Verify Member 03 PurchaseReportsView mounted inside ReportsView measures cleanly at 740px & 1160px
+                ReportsView reportsHost = new();
+                ReportsViewModel reportsVm = new();
+                reportsHost.DataContext = reportsVm;
+                reportsVm.SelectReportSectionCommand.Execute("Purchasing");
+                foreach (Size size in new[] { new Size(740, 560), new Size(1160, 760) })
+                {
+                    reportsHost.Measure(size);
+                    reportsHost.Arrange(new Rect(size));
+                }
+
+                // Verify DashboardView with Member 03 PurchaseDashboardWidgetView measures cleanly at 740px & 1160px
+                DashboardView dashView = new() { DataContext = new DashboardViewModel(auth) };
+                foreach (Size size in new[] { new Size(740, 560), new Size(1160, 760) })
+                {
+                    dashView.Measure(size);
+                    dashView.Arrange(new Rect(size));
+                }
+
+                // Verify unsaved-change confirmation dialog on Cancel
+                dialog.ConfirmResult = true;
+                TestAssert.True(entryVm.CancelPurchase(), "Cancel with confirmed discard should return to overview.");
+                TestAssert.True(!purchasesVm.IsCreatingPurchase, "Overview should be restored after cancel.");
+            }
+            finally
+            {
+                SessionService.Shared.ClearSession(SessionEndReason.UserLogout);
+            }
+        }, record);
+    }
+
+    private sealed class SmokeAccountRevalidator : IAccountStatusRevalidator
+    {
+        public SmokeAccountRevalidator(SessionService _) { }
+
+        public Task<AccountRevalidationResult> RevalidateAsync(uint userId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new AccountRevalidationResult(AccountRevalidationOutcome.Valid));
+    }
+
+    private sealed class SmokeDialogService : IDialogService
+    {
+        public bool ConfirmResult { get; set; } = true;
+        public bool Confirm(string title, string message, string confirmText = "Confirm", string cancelText = "Cancel", bool isDestructive = false) => ConfirmResult;
+        public void ShowAccessDenied(string? message = null) { }
+    }
+
+    private sealed class SmokeSupplierLookup : ISupplierLookupService
+    {
+        private static readonly IReadOnlyList<SupplierLookupItem> Items = [new(1, "SUP-01", "Lanka Pharma Distributors (Pvt) Ltd")];
+        public Task<IReadOnlyList<SupplierLookupItem>> SearchActiveSuppliersAsync(string? searchTerm = null, CancellationToken cancellationToken = default) => Task.FromResult(Items);
+        public Task<SupplierLookupItem?> GetActiveSupplierByIdAsync(uint supplierId, CancellationToken cancellationToken = default) => Task.FromResult<SupplierLookupItem?>(Items[0]);
+        public Task<IReadOnlyList<SupplierLookupItem>> GetActiveSuppliersAsync(CancellationToken cancellationToken = default) => Task.FromResult(Items);
+        public Task<SupplierLookupItem?> GetSupplierReferenceByIdAsync(uint supplierId, CancellationToken cancellationToken = default) => Task.FromResult<SupplierLookupItem?>(Items[0]);
+    }
+
+    private sealed class SmokeMedicineLookup : IMedicineLookupService
+    {
+        private static readonly IReadOnlyList<MedicineLookupItem> Items =
+            [new(1, "MED-01", "Paracetamol", "Panadol Extra Long Brand Name", 1, "Analgesics", "500mg", "Tablet", "Tablet", 50, false, "4790001001", 100, true)];
+        public Task<IReadOnlyList<MedicineLookupItem>> SearchActiveMedicinesAsync(string? searchTerm = null, uint? categoryId = null, CancellationToken cancellationToken = default) => Task.FromResult(Items);
+        public Task<MedicineLookupItem?> GetByIdAsync(uint medicineId, CancellationToken cancellationToken = default) => Task.FromResult<MedicineLookupItem?>(Items[0]);
+        public Task<MedicineLookupItem?> GetByBarcodeAsync(string barcode, CancellationToken cancellationToken = default) => Task.FromResult<MedicineLookupItem?>(null);
+        public Task<MedicineLookupItem?> GetByCodeAsync(string medicineCode, CancellationToken cancellationToken = default) => Task.FromResult<MedicineLookupItem?>(Items[0]);
     }
 
     private static void RunCase(string name, Action test, Action<string, bool, string> record)

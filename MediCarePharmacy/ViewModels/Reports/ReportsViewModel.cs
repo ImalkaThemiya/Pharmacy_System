@@ -1,32 +1,38 @@
 using System.Windows.Input;
 using MediCarePharmacy.Helpers;
 using MediCarePharmacy.ViewModels.Inventory;
+using MediCarePharmacy.ViewModels.Purchasing;
 
 namespace MediCarePharmacy.ViewModels.Reports;
 
 /// <summary>
 /// Shared cross-module Reports host coordinating Member 2 (Inventory Reports),
-/// Member 3 (Purchase Reports slot), and Member 4 (Sales &amp; Financial Reports slot).
+/// Member 3 (Supplier &amp; Purchase Reports), and Member 4 (Sales &amp; Financial Reports slot).
 /// </summary>
 public sealed class ReportsViewModel : BaseViewModel
 {
     private string _activeReportSection = "Inventory";
 
     public ReportsViewModel()
-        : this(InventoryViewModel.CreateDefaultReportsViewModel())
+        : this(InventoryViewModel.CreateDefaultReportsViewModel(), new PurchaseReportsViewModel())
     {
     }
 
-    public ReportsViewModel(InventoryReportsViewModel inventoryReportsViewModel)
+    public ReportsViewModel(
+        InventoryReportsViewModel inventoryReportsViewModel,
+        PurchaseReportsViewModel? purchaseReportsViewModel = null)
     {
         PageTitle = "Reports";
         PageSubtitle = "Inventory valuation, expiry alerts, purchase summaries, and LKR financial reports";
 
         InventoryReportsViewModel = inventoryReportsViewModel ?? throw new ArgumentNullException(nameof(inventoryReportsViewModel));
+        PurchaseReportsViewModel = purchaseReportsViewModel ?? new PurchaseReportsViewModel();
         SelectReportSectionCommand = new RelayCommand(SelectReportSection);
     }
 
     public InventoryReportsViewModel InventoryReportsViewModel { get; }
+
+    public PurchaseReportsViewModel PurchaseReportsViewModel { get; }
 
     public ICommand SelectReportSectionCommand { get; }
 

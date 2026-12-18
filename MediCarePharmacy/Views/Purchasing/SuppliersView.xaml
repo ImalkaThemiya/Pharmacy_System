@@ -1,9 +1,262 @@
 <UserControl x:Class="MediCarePharmacy.Views.Purchasing.SuppliersView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:components="clr-namespace:MediCarePharmacy.Views.Components">
-    <components:ModulePlaceholderView ModuleTitle="Supplier Management"
-                                      OwnerLabel="Member 3"
-                                      ScopeSummary="Pharmaceutical supplier directory, contact details, active/inactive status, and supplier purchase history."
-                                      PlaceholderNote="This view is a development placeholder for Member 3. Implement UI controls inside Views/Purchasing/ and bind to ViewModels/Purchasing/SuppliersViewModel.cs." />
+             xmlns:components="clr-namespace:MediCarePharmacy.Views.Components"
+             xmlns:helpers="clr-namespace:MediCarePharmacy.Helpers">
+
+    <UserControl.Resources>
+        <helpers:BoolToVisibilityConverter x:Key="BoolToVis" />
+
+        <Style x:Key="RowActionButtonStyle" TargetType="Button" BasedOn="{StaticResource SecondaryButtonStyle}">
+            <Setter Property="MinHeight" Value="26" />
+            <Setter Property="Padding" Value="8,3" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="Margin" Value="0,0,4,0" />
+        </Style>
+
+        <Style x:Key="RowDangerButtonStyle" TargetType="Button" BasedOn="{StaticResource DangerButtonStyle}">
+            <Setter Property="MinHeight" Value="26" />
+            <Setter Property="Padding" Value="8,3" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="Margin" Value="0" />
+        </Style>
+
+        <Style x:Key="RowSuccessButtonStyle" TargetType="Button" BasedOn="{StaticResource PrimaryButtonStyle}">
+            <Setter Property="MinHeight" Value="26" />
+            <Setter Property="Padding" Value="8,3" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="Margin" Value="0" />
+        </Style>
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Summary Cards (All Suppliers) -->
+        <UniformGrid Grid.Row="0" Columns="3" Margin="0,0,0,14">
+            <Border Style="{StaticResource SurfacePanelStyle}" Margin="0,0,8,0">
+                <StackPanel>
+                    <TextBlock Text="Total Suppliers" Style="{StaticResource MetricLabelTextStyle}" />
+                    <TextBlock Text="{Binding TotalSupplierCount}" Style="{StaticResource MetricValueTextStyle}" Margin="0,6,0,2" />
+                    <TextBlock Text="All registered suppliers" Style="{StaticResource SecondaryTextStyle}" FontSize="11.5" />
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource SurfacePanelStyle}" Margin="4,0,4,0">
+                <StackPanel>
+                    <DockPanel>
+                        <TextBlock Text="Active Suppliers" Style="{StaticResource MetricLabelTextStyle}" VerticalAlignment="Center" />
+                        <components:StatusBadge DockPanel.Dock="Right" Text="Active" Status="Success" />
+                    </DockPanel>
+                    <TextBlock Text="{Binding ActiveSupplierCount}" Style="{StaticResource MetricValueTextStyle}" Margin="0,6,0,2" />
+                    <TextBlock Text="Available for new purchases" Style="{StaticResource SecondaryTextStyle}" FontSize="11.5" />
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource SurfacePanelStyle}" Margin="8,0,0,0">
+                <StackPanel>
+                    <DockPanel>
+                        <TextBlock Text="Inactive Suppliers" Style="{StaticResource MetricLabelTextStyle}" VerticalAlignment="Center" />
+                        <components:StatusBadge DockPanel.Dock="Right" Text="Inactive" Status="Neutral" />
+                    </DockPanel>
+                    <TextBlock Text="{Binding InactiveSupplierCount}" Style="{StaticResource MetricValueTextStyle}" Margin="0,6,0,2" />
+                    <TextBlock Text="Excluded from new purchases; history preserved" Style="{StaticResource SecondaryTextStyle}" FontSize="11.5" />
+                </StackPanel>
+            </Border>
+        </UniformGrid>
+
+        <!-- Search & Action Toolbar (Responsive WrapPanel) -->
+        <Border Grid.Row="1" Style="{StaticResource SurfacePanelStyle}" Padding="14,12" Margin="0,0,0,12">
+            <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                         Tag="Search by code, name, contact, phone, or email..."
+                         Style="{StaticResource SearchTextBoxStyle}"
+                         Width="245"
+                         MinWidth="190"
+                         Margin="0,0,8,4">
+                    <TextBox.InputBindings>
+                        <KeyBinding Key="Return" Command="{Binding SearchCommand}" />
+                    </TextBox.InputBindings>
+                </TextBox>
+
+                <ComboBox ItemsSource="{Binding StatusFilters}"
+                          SelectedItem="{Binding SelectedStatusFilter}"
+                          DisplayMemberPath="DisplayName"
+                          Style="{StaticResource StandardComboBoxStyle}"
+                          MinWidth="150"
+                          Margin="0,0,8,4" />
+
+                <Button Content="Search"
+                        Command="{Binding SearchCommand}"
+                        Style="{StaticResource SecondaryButtonStyle}"
+                        Padding="12,7"
+                        Margin="0,0,8,4" />
+
+                <Button Content="Clear"
+                        Command="{Binding ClearFiltersCommand}"
+                        Style="{StaticResource SecondaryButtonStyle}"
+                        Padding="12,7"
+                        Margin="0,0,8,4"
+                        Visibility="{Binding HasActiveFilters, Converter={StaticResource BoolToVis}}" />
+
+                <Button Content="Refresh"
+                        Command="{Binding RefreshCommand}"
+                        Style="{StaticResource SecondaryButtonStyle}"
+                        Padding="12,7"
+                        Margin="0,0,8,4" />
+
+                <Button Content="+ Add Supplier"
+                        Command="{Binding AddSupplierCommand}"
+                        Style="{StaticResource PrimaryButtonStyle}"
+                        Margin="0,0,0,4" />
+            </WrapPanel>
+        </Border>
+
+        <!-- Feedback Banners -->
+        <StackPanel Grid.Row="2">
+            <Border Style="{StaticResource ValidationBannerStyle}"
+                    Margin="0,0,0,12"
+                    Visibility="{Binding HasError, Converter={StaticResource BoolToVis}}">
+                <DockPanel LastChildFill="True">
+                    <Button DockPanel.Dock="Right"
+                            Content="Retry"
+                            Command="{Binding RefreshCommand}"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            MinHeight="28"
+                            Padding="10,4"
+                            Margin="12,0,0,0"
+                            VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding ErrorMessage}"
+                               Style="{StaticResource ValidationMessageStyle}"
+                               VerticalAlignment="Center"
+                               Margin="0" />
+                </DockPanel>
+            </Border>
+
+            <Border Background="{StaticResource SuccessSubtleBrush}"
+                    BorderBrush="{StaticResource SuccessBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="4"
+                    Padding="12,10"
+                    Margin="0,0,0,12"
+                    Visibility="{Binding HasSuccess, Converter={StaticResource BoolToVis}}">
+                <TextBlock Text="{Binding SuccessMessage}"
+                           Style="{StaticResource BodyTextStyle}"
+                           Foreground="{StaticResource SuccessTextBrush}" />
+            </Border>
+        </StackPanel>
+
+        <!-- Suppliers DataGrid + Empty State -->
+        <Border Grid.Row="3" Style="{StaticResource SurfacePanelStyle}" Padding="0">
+            <Grid>
+                <DataGrid ItemsSource="{Binding Suppliers}"
+                          SelectedItem="{Binding SelectedSupplier}"
+                          Style="{StaticResource StandardDataGridStyle}"
+                          BorderThickness="0"
+                          CanUserSortColumns="True"
+                          HorizontalScrollBarVisibility="Auto"
+                          VerticalScrollBarVisibility="Auto"
+                          Visibility="{Binding HasSuppliers, Converter={StaticResource BoolToVis}}">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Supplier Code"
+                                            Binding="{Binding SupplierCode}"
+                                            Width="105"
+                                            SortMemberPath="SupplierCode" />
+
+                        <DataGridTextColumn Header="Supplier Name"
+                                            Binding="{Binding SupplierName}"
+                                            Width="1.4*"
+                                            MinWidth="140"
+                                            SortMemberPath="SupplierName" />
+
+                        <DataGridTextColumn Header="Contact Person"
+                                            Binding="{Binding ContactPerson, TargetNullValue='—'}"
+                                            Width="*"
+                                            MinWidth="105"
+                                            SortMemberPath="ContactPerson" />
+
+                        <DataGridTextColumn Header="Phone"
+                                            Binding="{Binding Phone}"
+                                            Width="112"
+                                            SortMemberPath="Phone" />
+
+                        <DataGridTextColumn Header="Email"
+                                            Binding="{Binding Email, TargetNullValue='—'}"
+                                            Width="1.15*"
+                                            MinWidth="125"
+                                            SortMemberPath="Email" />
+
+                        <DataGridTemplateColumn Header="Status" Width="88" SortMemberPath="IsActive">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <components:StatusBadge Text="{Binding StatusLabel}"
+                                                            Status="{Binding StatusBadgeState}" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+
+                        <DataGridTemplateColumn Header="Actions" Width="210" CanUserSort="False">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button Content="View"
+                                                Style="{StaticResource RowActionButtonStyle}"
+                                                Command="{Binding DataContext.ViewSupplierCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding}" />
+
+                                        <Button Content="Edit"
+                                                Style="{StaticResource RowActionButtonStyle}"
+                                                Command="{Binding DataContext.EditSupplierCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding}" />
+
+                                        <Button Content="Deactivate"
+                                                Style="{StaticResource RowDangerButtonStyle}"
+                                                Command="{Binding DataContext.DeactivateSupplierCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding}"
+                                                Visibility="{Binding IsActive, Converter={StaticResource BoolToVis}}" />
+
+                                        <Button Content="Reactivate"
+                                                Style="{StaticResource RowSuccessButtonStyle}"
+                                                Command="{Binding DataContext.ActivateSupplierCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding}"
+                                                Visibility="{Binding IsActive, Converter={StaticResource BoolToVis}, ConverterParameter=Invert}" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+
+                <components:EmptyStateView Title="{Binding EmptyStateTitle}"
+                                           Description="{Binding EmptyStateDescription}"
+                                           ActionText="{Binding EmptyStateActionText}"
+                                           ActionCommand="{Binding EmptyStateActionCommand}"
+                                           Visibility="{Binding IsEmptyStateVisible, Converter={StaticResource BoolToVis}}"
+                                           Margin="16" />
+            </Grid>
+        </Border>
+
+        <!-- Footer -->
+        <DockPanel Grid.Row="4" Margin="0,10,0,0" LastChildFill="False">
+            <TextBlock Text="{Binding RecordsSummary}"
+                       Style="{StaticResource SecondaryTextStyle}"
+                       FontSize="12"
+                       DockPanel.Dock="Left" />
+            <TextBlock Text="Suppliers are never permanently deleted; use Deactivate to retire a supplier safely."
+                       Style="{StaticResource SecondaryTextStyle}"
+                       FontSize="11.5"
+                       DockPanel.Dock="Right" />
+        </DockPanel>
+
+        <components:LoadingOverlay Grid.Row="0"
+                                   Grid.RowSpan="5"
+                                   IsLoading="{Binding IsBusy}"
+                                   Message="{Binding LoadingMessage}" />
+    </Grid>
 </UserControl>
