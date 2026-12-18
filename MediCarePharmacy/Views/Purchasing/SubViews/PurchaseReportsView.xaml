@@ -151,8 +151,10 @@
                         <StackPanel>
                             <TextBlock Text="Total Purchase Expenditure" Style="{StaticResource MetricLabelTextStyle}" />
                             <TextBlock Text="{Binding TotalExpenditureDisplay}"
+                                       ToolTip="{Binding TotalExpenditureDisplay}"
                                        Style="{StaticResource MetricValueTextStyle}"
                                        FontSize="19"
+                                       TextTrimming="CharacterEllipsis"
                                        Foreground="{StaticResource PrimaryTealBrush}"
                                        Margin="0,6,0,2" />
                             <TextBlock Text="Net RECEIVED expenditure (LKR)" Style="{StaticResource SecondaryTextStyle}" FontSize="11.5" />
@@ -174,8 +176,10 @@
                         <StackPanel>
                             <TextBlock Text="Total Purchase Discounts" Style="{StaticResource MetricLabelTextStyle}" />
                             <TextBlock Text="{Binding TotalDiscountsDisplay}"
+                                       ToolTip="{Binding TotalDiscountsDisplay}"
                                        Style="{StaticResource MetricValueTextStyle}"
                                        FontSize="19"
+                                       TextTrimming="CharacterEllipsis"
                                        Margin="0,6,0,2" />
                             <TextBlock Text="Header-level supplier discounts" Style="{StaticResource SecondaryTextStyle}" FontSize="11.5" />
                         </StackPanel>
@@ -198,8 +202,10 @@
                         <StackPanel>
                             <TextBlock Text="Average Received Purchase Value" Style="{StaticResource MetricLabelTextStyle}" />
                             <TextBlock Text="{Binding AveragePurchaseValueDisplay}"
+                                       ToolTip="{Binding AveragePurchaseValueDisplay}"
                                        Style="{StaticResource MetricValueTextStyle}"
                                        FontSize="19"
+                                       TextTrimming="CharacterEllipsis"
                                        Margin="0,6,0,2" />
                             <TextBlock Text="Net expenditure divided by received purchases" Style="{StaticResource SecondaryTextStyle}" FontSize="11.5" />
                         </StackPanel>
@@ -241,6 +247,7 @@
                                             <Border Background="{StaticResource SubtleSurfaceBrush}"
                                                     Height="10"
                                                     CornerRadius="3"
+                                                    ClipToBounds="True"
                                                     HorizontalAlignment="Stretch">
                                                 <Border Background="{StaticResource PrimaryTealBrush}"
                                                         Width="{Binding BarWidth}"
@@ -286,6 +293,7 @@
                                             <Border Background="{StaticResource SubtleSurfaceBrush}"
                                                     Height="10"
                                                     CornerRadius="3"
+                                                    ClipToBounds="True"
                                                     HorizontalAlignment="Stretch">
                                                 <Border Background="{StaticResource DarkNavyBrush}"
                                                         Width="{Binding BarWidth}"

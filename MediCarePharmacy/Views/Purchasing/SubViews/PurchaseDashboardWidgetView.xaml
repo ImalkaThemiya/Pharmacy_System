@@ -12,10 +12,17 @@
         <StackPanel>
             <!-- Section Header + Permission-Controlled Quick Actions -->
             <Border Style="{StaticResource SurfacePanelStyle}" Padding="14,12" Margin="0,0,0,14">
-                <DockPanel LastChildFill="True">
-                    <WrapPanel DockPanel.Dock="Right"
-                               Orientation="Horizontal"
-                               VerticalAlignment="Center"
+                <StackPanel>
+                    <StackPanel>
+                        <TextBlock Text="Suppliers &amp; Purchasing Overview" Style="{StaticResource SectionHeadingTextStyle}" />
+                        <TextBlock Text="Live RECEIVED supplier purchase indicators, recent stock receipts, and quick actions (LKR)."
+                                   Style="{StaticResource SecondaryTextStyle}"
+                                   FontSize="12"
+                                   Margin="0,2,0,0" />
+                    </StackPanel>
+
+                    <WrapPanel Orientation="Horizontal"
+                               Margin="0,10,0,0"
                                Visibility="{Binding HasAnyQuickAction, Converter={StaticResource BoolToVis}}">
                         <Button Content="+ Add Supplier"
                                 Command="{Binding AddSupplierCommand}"
@@ -52,15 +59,7 @@
                                 Margin="0,0,0,4"
                                 Visibility="{Binding CanViewPurchasingMetrics, Converter={StaticResource BoolToVis}}" />
                     </WrapPanel>
-
-                    <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
-                        <TextBlock Text="Suppliers &amp; Purchasing Overview" Style="{StaticResource SectionHeadingTextStyle}" />
-                        <TextBlock Text="Live RECEIVED supplier purchase indicators, recent stock receipts, and quick actions (LKR)."
-                                   Style="{StaticResource SecondaryTextStyle}"
-                                   FontSize="12"
-                                   Margin="0,2,0,0" />
-                    </StackPanel>
-                </DockPanel>
+                </StackPanel>
             </Border>
 
             <!-- Error Banner -->
@@ -97,9 +96,12 @@
 
                     <Border Style="{StaticResource SurfacePanelStyle}" Margin="4,0,4,0">
                         <StackPanel>
-                            <DockPanel>
-                                <TextBlock Text="Received Purchases" Style="{StaticResource MetricLabelTextStyle}" VerticalAlignment="Center" />
-                                <components:StatusBadge DockPanel.Dock="Right" Text="Received" Status="Success" />
+                            <DockPanel LastChildFill="True">
+                                <components:StatusBadge DockPanel.Dock="Right" Text="Received" Status="Success" Margin="6,0,0,0" />
+                                <TextBlock Text="Received Purchases"
+                                           Style="{StaticResource MetricLabelTextStyle}"
+                                           TextTrimming="CharacterEllipsis"
+                                           VerticalAlignment="Center" />
                             </DockPanel>
                             <TextBlock Text="{Binding TotalReceivedPurchasesCount}" Style="{StaticResource MetricValueTextStyle}" FontSize="21" Margin="0,6,0,2" />
                             <TextBlock Text="All-time completed receipts" Style="{StaticResource SecondaryTextStyle}" FontSize="11.5" />
@@ -110,8 +112,10 @@
                         <StackPanel>
                             <TextBlock Text="Today's Purchases" Style="{StaticResource MetricLabelTextStyle}" />
                             <TextBlock Text="{Binding TodayExpenditureDisplay}"
+                                       ToolTip="{Binding TodayExpenditureDisplay}"
                                        Style="{StaticResource MetricValueTextStyle}"
-                                       FontSize="17"
+                                       FontSize="16.5"
+                                       TextTrimming="CharacterEllipsis"
                                        Foreground="{StaticResource PrimaryTealBrush}"
                                        Margin="0,6,0,2" />
                             <TextBlock Text="{Binding TodayPurchaseCountLabel}" Style="{StaticResource SecondaryTextStyle}" FontSize="11.5" />
@@ -122,8 +126,10 @@
                         <StackPanel>
                             <TextBlock Text="This Month's Purchases" Style="{StaticResource MetricLabelTextStyle}" />
                             <TextBlock Text="{Binding MonthExpenditureDisplay}"
+                                       ToolTip="{Binding MonthExpenditureDisplay}"
                                        Style="{StaticResource MetricValueTextStyle}"
-                                       FontSize="17"
+                                       FontSize="16.5"
+                                       TextTrimming="CharacterEllipsis"
                                        Foreground="{StaticResource PrimaryTealBrush}"
                                        Margin="0,6,0,2" />
                             <TextBlock Text="{Binding MonthPurchaseCountLabel}" Style="{StaticResource SecondaryTextStyle}" FontSize="11.5" />
@@ -210,6 +216,7 @@
                                             <Border Background="{StaticResource SubtleSurfaceBrush}"
                                                     Height="9"
                                                     CornerRadius="3"
+                                                    ClipToBounds="True"
                                                     HorizontalAlignment="Stretch">
                                                 <Border Background="{StaticResource PrimaryTealBrush}"
                                                         Width="{Binding BarWidth}"

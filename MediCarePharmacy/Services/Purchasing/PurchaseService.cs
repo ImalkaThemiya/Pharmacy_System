@@ -1,6 +1,5 @@
 using System.Data;
 using System.Globalization;
-using System.IO;
 using MediCarePharmacy.Data;
 using MediCarePharmacy.Models;
 using MediCarePharmacy.Models.Inventory;

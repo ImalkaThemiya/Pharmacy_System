@@ -4,7 +4,7 @@
 **Branch:** `feature/purchases` (shared integration target: `dev1`)  
 **Status:** Prompt 03 Complete — Purchase Management landing view, multi-item Purchase Creation Form, LKR calculation engine, field/draft validation, lookup integrations, authorization, and unsaved-change protection.
 
-> **Update (Prompt 04 Completed):** Transactional purchase persistence (`purchases`, `purchase_items`), automatic batch creation (`medicine_batches`), `PURCHASE_IN` stock movements (`stock_movements`), confirmation/receipt dialogs, and commit-outcome reconciliation are now implemented in Prompt 04. See `Docs/Member03_Transactional_Purchasing.md` for full details.
+> **Update (Prompts 04–08 Completed):** Transactional purchase persistence (`purchases`, `purchase_items`), automatic batch creation (`medicine_batches`), `PURCHASE_IN` stock movements (`stock_movements`), confirmation/receipt dialogs, commit-outcome reconciliation, Purchase History & Details (`Prompt 05`), Purchase Reports (`Prompt 06`), and Dashboard integration (`Prompt 07`) are all implemented. See `Docs/Member03_Final_Implementation_Guide.md` for the consolidated final guide.
 
 ---
 

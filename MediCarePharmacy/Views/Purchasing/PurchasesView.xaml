@@ -104,8 +104,10 @@
                     <StackPanel>
                         <TextBlock Text="Total Received Expenditure" Style="{StaticResource MetricLabelTextStyle}" />
                         <TextBlock Text="{Binding TotalReceivedExpenditureDisplay}"
+                                   ToolTip="{Binding TotalReceivedExpenditureDisplay}"
                                    Style="{StaticResource MetricValueTextStyle}"
                                    FontSize="20"
+                                   TextTrimming="CharacterEllipsis"
                                    Foreground="{StaticResource PrimaryTealBrush}"
                                    Margin="0,6,0,2" />
                         <TextBlock Text="Excludes pending &amp; cancelled purchases" Style="{StaticResource SecondaryTextStyle}" FontSize="11.5" />

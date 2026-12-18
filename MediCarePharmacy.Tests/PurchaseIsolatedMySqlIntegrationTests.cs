@@ -674,6 +674,116 @@ internal static class PurchaseIsolatedMySqlIntegrationTests
                 TestAssert.Equal(supBefore.PurchaseSummary.TotalExpenditureLkr, supAfter.PurchaseSummary.TotalExpenditureLkr, "Supplier spend unchanged.");
                 TestAssert.Equal(med1StockBefore, med1StockAfter, "Inventory sellable stock unchanged.");
             }, record);
+
+            await RunCaseAsync("PUR-INT-18: Full DB integrity audit (zero orphans, exact LKR totals, 1:1 PURCHASE_IN movements & 0 ledger variance)", async () =>
+            {
+                await using MySqlConnection conn = await db.OpenConnectionAsync();
+
+                // 1. Zero orphaned purchase_items or invalid user references
+                int orphanItems = Convert.ToInt32(await ExecuteScalarAsync(conn, """
+                    SELECT COUNT(*)
+                    FROM purchase_items pi
+                    LEFT JOIN purchases p ON p.purchase_id = pi.purchase_id
+                    WHERE p.purchase_id IS NULL;
+                    """));
+                TestAssert.Equal(0, orphanItems, "Zero orphaned purchase_items rows.");
+
+                int invalidUserRefs = Convert.ToInt32(await ExecuteScalarAsync(conn, """
+                    SELECT COUNT(*)
+                    FROM purchases p
+                    LEFT JOIN users u ON u.user_id = p.recorded_by_user_id
+                    WHERE u.user_id IS NULL;
+                    """));
+                TestAssert.Equal(0, invalidUserRefs, "Every purchase references a valid authenticated user.");
+
+                // 2. Exact purchase_items line_total and purchases header monetary parity
+                int lineTotalMismatches = Convert.ToInt32(await ExecuteScalarAsync(conn, """
+                    SELECT COUNT(*)
+                    FROM purchase_items
+                    WHERE line_total <> ROUND(quantity * unit_purchase_price, 2);
+                    """));
+                TestAssert.Equal(0, lineTotalMismatches, "Every purchase_items.line_total equals quantity * unit_purchase_price.");
+
+                int headerTotalMismatches = Convert.ToInt32(await ExecuteScalarAsync(conn, """
+                    SELECT COUNT(*)
+                    FROM purchases
+                    WHERE total_amount <> (subtotal_amount - discount_amount)
+                       OR discount_amount < 0
+                       OR discount_amount > subtotal_amount;
+                    """));
+                TestAssert.Equal(0, headerTotalMismatches, "Every purchases.total_amount equals subtotal_amount - discount_amount.");
+
+                int headerSubtotalMismatches = Convert.ToInt32(await ExecuteScalarAsync(conn, """
+                    SELECT COUNT(*)
+                    FROM purchases p
+                    JOIN (
+                        SELECT purchase_id, COALESCE(SUM(line_total), 0.00) AS sum_lines
+                        FROM purchase_items
+                        GROUP BY purchase_id
+                    ) agg ON agg.purchase_id = p.purchase_id
+                    WHERE p.status = 'RECEIVED'
+                      AND p.subtotal_amount <> agg.sum_lines;
+                    """));
+                TestAssert.Equal(0, headerSubtotalMismatches, "Every RECEIVED purchase subtotal matches SUM(purchase_items.line_total).");
+
+                // 3. Exact 1:1 batch link & price/quantity parity for every RECEIVED purchase_item
+                int receivedItemCount = Convert.ToInt32(await ExecuteScalarAsync(conn, """
+                    SELECT COUNT(*)
+                    FROM purchase_items pi
+                    JOIN purchases p ON p.purchase_id = pi.purchase_id
+                    WHERE p.status = 'RECEIVED';
+                    """));
+                TestAssert.True(receivedItemCount > 0, "Expected at least one RECEIVED purchase item in isolated DB.");
+
+                int mismatchedBatches = Convert.ToInt32(await ExecuteScalarAsync(conn, """
+                    SELECT COUNT(*)
+                    FROM purchase_items pi
+                    JOIN purchases p ON p.purchase_id = pi.purchase_id
+                    LEFT JOIN medicine_batches mb ON mb.purchase_item_id = pi.purchase_item_id
+                    WHERE p.status = 'RECEIVED'
+                      AND (
+                          mb.batch_id IS NULL
+                          OR mb.medicine_id <> pi.medicine_id
+                          OR mb.batch_number <> pi.batch_number
+                          OR mb.received_quantity <> pi.quantity
+                          OR mb.purchase_price <> pi.unit_purchase_price
+                          OR mb.selling_price <> pi.unit_selling_price
+                      );
+                    """));
+                TestAssert.Equal(0, mismatchedBatches, "Every RECEIVED purchase item links 1:1 to a matching medicine_batch.");
+
+                // 4. Exact 1:1 PURCHASE_IN stock_movements count (zero duplicates, zero missing)
+                int purchaseInMovementCount = Convert.ToInt32(await ExecuteScalarAsync(conn, """
+                    SELECT COUNT(*)
+                    FROM stock_movements sm
+                    JOIN medicine_batches mb ON mb.batch_id = sm.batch_id
+                    WHERE sm.movement_type = 'PURCHASE_IN'
+                      AND sm.reference_type = 'PURCHASE'
+                      AND mb.purchase_item_id IS NOT NULL;
+                    """));
+                TestAssert.Equal(receivedItemCount, purchaseInMovementCount, "Exact 1:1 PURCHASE_IN stock_movements count per RECEIVED purchase item.");
+
+                // 5. Member 02 Stock Ledger Reconciliation reports zero variance for all purchase-received batches
+                IReadOnlyList<StockReconciliationItem> reconciliation = await inventoryReportService.GetLedgerReconciliationAsync();
+                int purchaseBatchDiscrepancies = 0;
+                foreach (StockReconciliationItem row in reconciliation)
+                {
+                    if (!row.IsReconciled)
+                    {
+                        // Check whether this batch came from a purchase_item (seed batches without initial ledger rows excluded)
+                        await using MySqlCommand batchCheckCmd = new(
+                            "SELECT COUNT(*) FROM medicine_batches WHERE batch_id = @batchId AND purchase_item_id IS NOT NULL;",
+                            conn);
+                        batchCheckCmd.Parameters.AddWithValue("@batchId", row.BatchId);
+                        int isPurchaseBatch = Convert.ToInt32(await batchCheckCmd.ExecuteScalarAsync());
+                        if (isPurchaseBatch > 0)
+                        {
+                            purchaseBatchDiscrepancies++;
+                        }
+                    }
+                }
+                TestAssert.Equal(0, purchaseBatchDiscrepancies, "All purchase-received batches reconcile with 0 variance against stock_movements.");
+            }, record);
         }
         finally
         {
@@ -851,6 +961,12 @@ internal static class PurchaseIsolatedMySqlIntegrationTests
     {
         await using MySqlCommand cmd = new(sql, conn);
         await cmd.ExecuteNonQueryAsync();
+    }
+
+    private static async Task<object?> ExecuteScalarAsync(MySqlConnection conn, string sql)
+    {
+        await using MySqlCommand cmd = new(sql, conn);
+        return await cmd.ExecuteScalarAsync();
     }
 
     private static string LocateRepositoryRoot()

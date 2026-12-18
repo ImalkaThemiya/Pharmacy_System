@@ -5,7 +5,7 @@
 **Database Tables Owned:** `suppliers`, `purchases`, `purchase_items`  
 **Cross-Module Tables / Contracts Consumed:** `medicines` (`IMedicineLookupService`), `medicine_batches` & `stock_movements` (`IInventoryStockService.ReceivePurchaseBatchAsync`), `users` & `roles` (`IAuthorizationService`, `ISessionService`)
 
-> **Status Note (Prompt 01 Foundation):** This document clearly distinguishes **Implemented Foundations** (models, DTOs, repository/service interfaces, `PurchasingSessionAuthorizationAdapter`, and `PurchasingExceptionHelper` created in Prompt 01) from **Planned Functionality** (concrete repositories, business services, WPF UI, reports, and dashboard wiring to be built in Prompts 02–08).
+> **Status Note (Prompts 01–08 Completed):** All planned Member 03 functionality — domain models, repositories, services, WPF UI views/dialogs, atomic transactional stock receiving, purchase history & details, purchase/supplier/medicine reports with CSV export, Dashboard integration, and full automated unit/WPF/isolated-MySQL verification — has been implemented on `feature/purchases`. See `Docs/Member03_Final_Implementation_Guide.md` for the complete consolidated reference and final test report.
 
 ---
 
@@ -28,7 +28,7 @@ The Member 03 module manages pharmaceutical suppliers, supplier purchase entry, 
 
 ## 4. Folder Structure
 
-### Implemented in Prompt 01
+### Implemented Module Structure (Prompts 01–08 Complete)
 ```text
 MediCarePharmacy/
 ├── Models/Purchasing/
@@ -38,28 +38,44 @@ MediCarePharmacy/
 │   ├── PurchaseItem.cs
 │   └── PurchasingDtos.cs
 ├── Repositories/Purchasing/
-│   ├── ISupplierRepository.cs
-│   ├── IPurchaseRepository.cs
-│   └── IPurchaseReportRepository.cs
+│   ├── ISupplierRepository.cs / SupplierRepository.cs
+│   ├── IPurchaseRepository.cs / PurchaseRepository.cs
+│   └── IPurchaseReportRepository.cs / PurchaseReportRepository.cs
 ├── Services/Purchasing/
-│   ├── Contracts/
-│   │   ├── ISupplierLookupService.cs
-│   │   └── IPurchaseSummaryService.cs
 │   ├── Auth/
 │   │   └── PurchasingSessionAuthorizationAdapter.cs
-│   ├── ISupplierService.cs
-│   ├── IPurchaseService.cs
-│   ├── IPurchaseReportService.cs
+│   ├── Contracts/
+│   │   ├── ISupplierLookupService.cs
+│   │   ├── IPurchaseSummaryService.cs
+│   │   ├── ISupplierDialogService.cs
+│   │   └── IPurchaseDialogService.cs
+│   ├── ISupplierService.cs / SupplierService.cs
+│   ├── SupplierLookupService.cs / SupplierValidationHelper.cs / SupplierDialogService.cs
+│   ├── IPurchaseService.cs / PurchaseService.cs
+│   ├── PurchaseCalculationService.cs / PurchaseValidationService.cs
+│   ├── PurchaseNumberGenerator.cs / PurchaseDialogService.cs
+│   ├── IPurchaseReportService.cs / PurchaseReportService.cs / PurchaseReportCsvFormatter.cs
+│   ├── PurchaseSummaryService.cs
 │   └── PurchasingExceptionHelper.cs
+├── ViewModels/Purchasing/
+│   ├── SuppliersViewModel.cs / SupplierFormViewModel.cs / SupplierDetailsViewModel.cs
+│   ├── PurchasesViewModel.cs / PurchaseEntryViewModel.cs / PurchaseLineViewModel.cs
+│   ├── PurchaseReceiptViewModel.cs / PurchaseDetailsViewModel.cs
+│   ├── PurchaseReportsViewModel.cs / PurchaseDashboardWidgetViewModel.cs
+├── Views/Purchasing/
+│   ├── SuppliersView.xaml / PurchasesView.xaml
+│   ├── SubViews/ (PurchaseEntryView, PurchaseReportsView, PurchaseDashboardWidgetView)
+│   └── Dialogs/ (SupplierFormDialog, SupplierDetailsDialog, PurchaseReceiptDialog, PurchaseDetailsDialog)
 └── Docs/
-    └── Member03_Module_Architecture.md
+    ├── Member03_Module_Architecture.md
+    ├── Member03_Supplier_Management.md
+    ├── Member03_Purchase_Entry.md
+    ├── Member03_Transactional_Purchasing.md
+    ├── Member03_Purchase_History.md
+    ├── Member03_Purchase_Reports.md
+    ├── Member03_Cross_Module_Integration.md
+    └── Member03_Final_Implementation_Guide.md
 ```
-
-### Planned in Prompts 02–07 (Not Yet Implemented)
-- `Repositories/Purchasing/`: `SupplierRepository.cs`, `PurchaseRepository.cs`, `PurchaseReportRepository.cs`
-- `Services/Purchasing/`: `SupplierService.cs`, `PurchaseService.cs`, `PurchaseReportService.cs`, `SupplierDialogService.cs`, `PurchaseDialogService.cs`
-- `ViewModels/Purchasing/`: Concrete `SuppliersViewModel.cs`, `SupplierFormViewModel.cs`, `SupplierDetailsViewModel.cs`, `PurchasesViewModel.cs`, `PurchaseEntryViewModel.cs`, `PurchaseDetailsViewModel.cs`, `PurchaseReportsViewModel.cs`
-- `Views/Purchasing/`: Concrete `SuppliersView.xaml`, `PurchasesView.xaml`, `SubViews/*`, `Dialogs/*`
 
 ## 5. Domain Model Mappings (Implemented)
 
@@ -116,17 +132,17 @@ Maps `PurchaseStatus.Pending <-> "PENDING"`, `PurchaseStatus.Received <-> "RECEI
 - **Purchase DTOs:** `PurchaseLineRequest`, `PurchaseCreateRequest` (intentionally omits `RecordedByUserId`), `PurchaseSearchCriteria`, `PurchaseListItem`, `PurchaseLineDetailsDto`, `PurchaseDetailsDto`, `PurchaseTotalsDto`, `PurchaseReceiptResult`.
 - **Reporting DTOs:** `PurchaseReportGranularity`, `PurchaseReportFilter`, `PurchaseExpenditureSummary`, `PurchasePeriodReportItem`, `SupplierPurchaseReportItem`, `MedicinePurchaseReportItem` (gross line expenditure only; does not allocate header-level discounts to medicines), `PurchaseDashboardSummary`.
 
-## 7. Repository Responsibilities (Interfaces Implemented; Concrete SQL Planned)
+## 7. Repository Responsibilities (Implemented)
 
-- **`ISupplierRepository`:** `SearchAsync`, `GetByIdAsync`, `GetByIdForUpdateAsync`, `ExistsByCodeAsync`, `ExistsByNameAsync`, `CreateAsync` (standalone & connection/transaction overloads), `UpdateAsync` (standalone & transactional), `SetActiveStatusAsync` (standalone & transactional, soft deactivation only), `GetActiveLookupItemsAsync`, `GetLookupByIdAsync`, `GetPurchaseSummaryAsync`.
-- **`IPurchaseRepository`:** `CreatePurchaseHeaderAsync`, `CreatePurchaseItemAsync`, `ExistsByPurchaseNumberAsync` (standalone & transactional), `ExistsBySupplierInvoiceNumberAsync`, `IsSupplierActiveForUpdateAsync`, `IsMedicineActiveForUpdateAsync`, `SearchPurchasesAsync`, `GetPurchaseDetailsByIdAsync`, `GetPurchaseItemsByPurchaseIdAsync`, `GetPurchasesBySupplierAsync`. All transactional writes accept external `MySqlConnection` and `MySqlTransaction` and never commit/open independently.
-- **`IPurchaseReportRepository`:** `GetExpenditureSummaryAsync`, `GetPeriodBreakdownAsync`, `GetSupplierSummaryReportAsync`, `GetMedicineSummaryReportAsync`, `GetDashboardSummaryAsync`.
+- **`ISupplierRepository` (`SupplierRepository`):** `SearchAsync`, `GetByIdAsync`, `GetByIdForUpdateAsync`, `ExistsByCodeAsync`, `ExistsByNameAsync`, `CreateAsync` (standalone & connection/transaction overloads), `UpdateAsync` (standalone & transactional), `SetActiveStatusAsync` (standalone & transactional, soft deactivation only), `GetActiveLookupItemsAsync`, `GetLookupByIdAsync`, `GetPurchaseSummaryAsync`.
+- **`IPurchaseRepository` (`PurchaseRepository`):** `CreatePurchaseHeaderAsync`, `CreatePurchaseItemAsync`, `ExistsByPurchaseNumberAsync` (standalone & transactional), `ExistsBySupplierInvoiceNumberAsync`, `IsSupplierActiveForUpdateAsync`, `LockSupplierForUpdateAsync`, `IsMedicineActiveForUpdateAsync`, `LockMedicinesForUpdateAsync`, `ExistsMedicineBatchAsync`, `SearchPurchasesAsync`, `GetPurchaseHistorySummaryAsync`, `GetFilterSuppliersAsync`, `GetPurchaseDetailsByIdAsync`, `GetPurchaseDetailsByNumberAsync`, `GetPurchaseItemsByPurchaseIdAsync`, `GetPurchasesBySupplierAsync`. All transactional writes accept external `MySqlConnection` and `MySqlTransaction` and never commit/open independently.
+- **`IPurchaseReportRepository` (`PurchaseReportRepository`):** `GetExpenditureSummaryAsync`, `GetPeriodBreakdownAsync`, `GetSupplierSummaryReportAsync`, `GetMedicineSummaryReportAsync`, `GetDashboardSummaryAsync`, `GetFilterSuppliersAsync`, `GetFilterMedicinesAsync`.
 
-## 8. Service Responsibilities (Interfaces Implemented; Implementations Planned)
+## 8. Service Responsibilities (Implemented)
 
-- **`ISupplierService`:** `SearchAsync`, `GetDetailsAsync`, `CreateAsync`, `UpdateAsync`, `ActivateAsync`, `DeactivateAsync`, `GetPurchaseSummaryAsync`. Planned implementation enforces `Permission.ManageSuppliers` and full field/uniqueness validation in C#.
-- **`IPurchaseService`:** `RecordAndReceivePurchaseAsync`, `SearchPurchasesAsync`, `GetPurchaseDetailsAsync`, `GetSupplierPurchasesAsync`. Planned implementation enforces `Permission.ManagePurchases` and `Permission.ReceiveStock`.
-- **`IPurchaseReportService`:** `GetExpenditureSummaryAsync`, `GetPeriodBreakdownAsync`, `GetSupplierPurchaseReportAsync`, `GetMedicinePurchaseReportAsync`. Planned implementation enforces `Permission.ViewPurchaseReports`.
+- **`ISupplierService` (`SupplierService`):** `SearchAsync`, `GetDetailsAsync`, `CreateAsync`, `UpdateAsync`, `ActivateAsync`, `DeactivateAsync`, `GetPurchaseSummaryAsync`. Enforces `Permission.ManageSuppliers` and full field/uniqueness validation in C#.
+- **`IPurchaseService` (`PurchaseService`):** `RecordAndReceivePurchaseAsync`, `VerifySubmittedPurchaseAsync`, `SearchPurchasesAsync`, `GetPurchaseHistorySummaryAsync`, `GetPurchaseFilterSuppliersAsync`, `GetPurchaseDetailsAsync`, `GetSupplierPurchasesAsync`. Enforces `Permission.ManagePurchases` (and `Permission.ReceiveStock` for stock-receiving mutations).
+- **`IPurchaseReportService` (`PurchaseReportService`) & `IPurchaseSummaryService` (`PurchaseSummaryService`):** `GetExpenditureSummaryAsync`, `GetPeriodBreakdownAsync`, `GetSupplierPurchaseReportAsync`, `GetMedicinePurchaseReportAsync`, `GetDashboardSummaryAsync`. Enforce `Permission.ViewPurchaseReports`.
 
 ## 9. Supplier Lookup Integration (`ISupplierLookupService` — Implemented Contract)
 
@@ -240,12 +256,13 @@ Expose `IPurchaseSummaryService` (`PurchaseDashboardSummary`) for authorized rol
 5. **Shared `IInventoryAuthorizationProvider` Wiring:** Coordinate whether Member 03's session adapter pattern should also be wired into Member 02's `NavigationBootstrapper` entries.
 6. **Proposed Purchase Number Format:** Proposed convention `PO-YYYY-NNNNNN` (e.g., `PO-2026-000001`), aligned with `INV-YYYY-NNNNNN` in `BusinessRules.md`, using concurrency-safe generation/retry on `uq_purchases_number`.
 
-## 23. Remaining Development Roadmap
+## 23. Development Roadmap Status (Completed)
 
-- **Prompt 02:** Supplier Management UI & backend CRUD (`SupplierRepository`, `SupplierService`, `SuppliersView`, dialogs).
-- **Prompt 03:** Purchase Entry UI, draft cart calculations (`LKR`), and validation (`PurchaseEntryView`).
-- **Prompt 04:** Atomic transactional purchasing & stock receiving (`PurchaseRepository`, `PurchaseService`).
-- **Prompt 05:** Purchase History, filtering, Purchase Details dialog, and Supplier Purchase History.
-- **Prompt 06:** Supplier & Purchase Expenditure reports + CSV export in `ReportsView`.
-- **Prompt 07:** Dashboard `IPurchaseSummaryService` integration & cross-module navigation verification.
-- **Prompt 08:** Comprehensive unit, layout, isolated MySQL integration, and security review testing.
+- **Prompt 01 (Completed):** Architecture, domain models, DTOs, repository/service contracts, `PurchasingSessionAuthorizationAdapter`, and `PurchasingExceptionHelper`.
+- **Prompt 02 (Completed):** Supplier Management UI & backend CRUD (`SupplierRepository`, `SupplierService`, `SupplierLookupService`, `SuppliersView`, dialogs).
+- **Prompt 03 (Completed):** Purchase Entry UI, draft cart calculations (`LKR`), and validation (`PurchaseEntryView`).
+- **Prompt 04 (Completed):** Atomic transactional purchasing & stock receiving (`PurchaseRepository`, `PurchaseService`, `PurchaseNumberGenerator`, `PurchaseReceiptDialog`).
+- **Prompt 05 (Completed):** Purchase History, filtering, `PurchaseDetailsDialog`, and Supplier Purchase History drill-down.
+- **Prompt 06 (Completed):** Supplier, Medicine & Purchase Expenditure reports, native WPF charts, and formula-safe CSV export in `ReportsView`.
+- **Prompt 07 (Completed):** Dashboard `IPurchaseSummaryService` integration, permission-controlled Quick Actions, and cross-module consistency verification.
+- **Prompt 08 (Completed):** Final security audit, UI responsiveness polish, database integrity verification (`PUR-INT-18`), and consolidated guide (`Docs/Member03_Final_Implementation_Guide.md`).
