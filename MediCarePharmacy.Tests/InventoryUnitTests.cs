@@ -107,12 +107,15 @@ internal static class InventoryUnitTests
 
         RoleBasedInventoryAuthorizationProvider admin = new(true, 1, "Administrator");
         RoleBasedInventoryAuthorizationProvider pharm = new(true, 2, "Pharmacist");
+        RoleBasedInventoryAuthorizationProvider invMgr = new(true, 4, "Inventory Manager");
         RoleBasedInventoryAuthorizationProvider cashier = new(true, 3, "Cashier");
         RoleBasedInventoryAuthorizationProvider unauthAdmin = new(false, 1, "Administrator");
 
-        TestAssert.True(admin.CanManageMedicines, "Authenticated Administrator must be allowed.");
-        TestAssert.True(pharm.CanManageMedicines, "Authenticated Pharmacist must be allowed.");
-        TestAssert.True(!cashier.CanManageMedicines, "Cashier must be denied medicine/inventory writes.");
+        TestAssert.True(admin.CanManageMedicines && admin.CanManageCategories && admin.CanManageInventory && admin.CanAdjustStock && admin.CanManageExpiry && admin.CanReceiveStock, "Authenticated Administrator must have full inventory permissions.");
+        TestAssert.True(pharm.CanManageMedicines && pharm.CanManageCategories && pharm.CanManageInventory, "Authenticated Pharmacist must manage medicines, categories, and batch metadata.");
+        TestAssert.True(!pharm.CanAdjustStock && !pharm.CanManageExpiry && !pharm.CanReceiveStock, "Pharmacist must be denied stock adjustments, expiry disposal, and purchase stock receiving.");
+        TestAssert.True(!invMgr.CanManageMedicines && !invMgr.CanManageCategories && invMgr.CanManageInventory && invMgr.CanAdjustStock && invMgr.CanManageExpiry && invMgr.CanReceiveStock, "Inventory Manager must manage inventory/adjustments/expiry/receiving while denied medicine/category CRUD.");
+        TestAssert.True(!cashier.CanManageMedicines && !cashier.CanManageInventory && !cashier.CanAdjustStock, "Cashier must be denied medicine/inventory writes.");
         TestAssert.True(!unauthAdmin.CanManageMedicines && unauthAdmin.CurrentUserId is null, "Unauthenticated session must never pass.");
         return Task.CompletedTask;
     }

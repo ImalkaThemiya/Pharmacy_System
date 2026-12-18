@@ -156,11 +156,11 @@ internal static class WpfLayoutSmokeTests
             ((ISessionInitializer)SessionService.Shared).InitializeSession(new User
             {
                 UserId = 101,
-                RoleId = 2,
-                RoleName = SystemRoleNames.Pharmacist,
+                RoleId = 4,
+                RoleName = SystemRoleNames.InventoryManager,
                 IsRoleActive = true,
-                Username = "ui_sup_pharmacist",
-                FullName = "UI Supplier Pharmacist",
+                Username = "ui_sup_invmgr",
+                FullName = "UI Supplier Inventory Manager",
                 IsActive = true
             }, DateTime.UtcNow);
 
@@ -233,11 +233,11 @@ internal static class WpfLayoutSmokeTests
             ((ISessionInitializer)SessionService.Shared).InitializeSession(new User
             {
                 UserId = 102,
-                RoleId = 2,
-                RoleName = SystemRoleNames.Pharmacist,
+                RoleId = 4,
+                RoleName = SystemRoleNames.InventoryManager,
                 IsRoleActive = true,
-                Username = "ui_pur_pharmacist",
-                FullName = "UI Purchase Pharmacist",
+                Username = "ui_pur_invmgr",
+                FullName = "UI Purchase Inventory Manager",
                 IsActive = true
             }, DateTime.UtcNow);
 

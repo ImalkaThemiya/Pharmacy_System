@@ -642,7 +642,7 @@ public sealed class InventoryStockService : IInventoryStockService
             : requireAdjustStock
                 ? _authorizationProvider.CanAdjustStock
                 : requireManageExpiry
-                    ? _authorizationProvider.CanManageExpiry
+                    ? (_authorizationProvider.CanManageExpiry && _authorizationProvider.CanAdjustStock)
                     : _authorizationProvider.CanManageInventory;
 
         if (!_authorizationProvider.IsAuthenticated

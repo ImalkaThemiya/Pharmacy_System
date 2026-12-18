@@ -34,7 +34,7 @@ internal static class SupplierManagementUnitTests
     private static async Task TestInputValidationAsync()
     {
         InMemorySupplierRepo repo = new();
-        (SupplierService service, SessionService session, _) = CreateAuthenticatedService(repo, SystemRoleNames.Pharmacist);
+        (SupplierService service, SessionService session, _) = CreateAuthenticatedService(repo, SystemRoleNames.InventoryManager);
 
         // Empty / whitespace required fields
         await TestAssert.ThrowsAsync<SupplierValidationException>(() => service.CreateAsync(
@@ -145,7 +145,7 @@ internal static class SupplierManagementUnitTests
     private static async Task TestConcurrencyAndMissingSupplierAsync()
     {
         InMemorySupplierRepo repo = new();
-        (SupplierService service, SessionService session, _) = CreateAuthenticatedService(repo, SystemRoleNames.Pharmacist);
+        (SupplierService service, SessionService session, _) = CreateAuthenticatedService(repo, SystemRoleNames.InventoryManager);
 
         uint id = await service.CreateAsync(new SupplierCreateRequest("SUP-100", "Concurrent Supply", null, "0771112223", null, null));
         Supplier openedSnapshot = (await service.GetDetailsAsync(id))!.Supplier;
@@ -200,13 +200,20 @@ internal static class SupplierManagementUnitTests
         await TestAssert.ThrowsAsync<AuthorizationDeniedException>(() => service.DeactivateAsync(1), "Cashier must be denied supplier deactivate.");
         await TestAssert.ThrowsAsync<AuthorizationDeniedException>(() => service.GetPurchaseHistoryAsync(1), "Cashier must be denied supplier purchase history.");
 
-        // 3. Pharmacist allowed
+        // 3. Pharmacist must also be denied supplier administration and purchase history under revised 4-role policy
         ((ISessionInitializer)session).InitializeSession(MakeUser(20, SystemRoleNames.Pharmacist), DateTime.UtcNow);
-        TestAssert.Equal(1, (await service.SearchAsync()).Count, "Pharmacist must be allowed to list suppliers.");
-        TestAssert.True((await service.GetDetailsAsync(1)) is not null, "Pharmacist must be allowed to view supplier details.");
+        await TestAssert.ThrowsAsync<AuthorizationDeniedException>(() => service.SearchAsync(), "Pharmacist must be denied supplier search.");
+        await TestAssert.ThrowsAsync<AuthorizationDeniedException>(() => service.GetDetailsAsync(1), "Pharmacist must be denied supplier details.");
+        await TestAssert.ThrowsAsync<AuthorizationDeniedException>(() => service.CreateAsync(new SupplierCreateRequest("S2", "Name 2", null, "0112233445", null, null)), "Pharmacist must be denied supplier create.");
+        await TestAssert.ThrowsAsync<AuthorizationDeniedException>(() => service.GetPurchaseHistoryAsync(1), "Pharmacist must be denied supplier purchase history.");
+
+        // 4. Inventory Manager allowed
+        ((ISessionInitializer)session).InitializeSession(MakeUser(40, SystemRoleNames.InventoryManager), DateTime.UtcNow);
+        TestAssert.Equal(1, (await service.SearchAsync()).Count, "Inventory Manager must be allowed to list suppliers.");
+        TestAssert.True((await service.GetDetailsAsync(1)) is not null, "Inventory Manager must be allowed to view supplier details.");
         _ = await service.GetPurchaseHistoryAsync(1);
 
-        // 4. Administrator allowed
+        // 5. Administrator allowed
         ((ISessionInitializer)session).InitializeSession(MakeUser(10, SystemRoleNames.Administrator), DateTime.UtcNow);
         TestAssert.Equal(1, (await service.SearchAsync()).Count, "Administrator must be allowed to list suppliers.");
 
@@ -236,8 +243,12 @@ internal static class SupplierManagementUnitTests
         // Unauthenticated denied
         await TestAssert.ThrowsAsync<AuthorizationDeniedException>(() => lookup.GetActiveSuppliersAsync(), "Unauthenticated lookup must fail.");
 
-        // Cashier has ViewInventory, so active/historical read-only reference lookup is permitted
+        // Cashier has no inventory or supplier permissions -> denied
         ((ISessionInitializer)session).InitializeSession(MakeUser(30, SystemRoleNames.Cashier), DateTime.UtcNow);
+        await TestAssert.ThrowsAsync<AuthorizationDeniedException>(() => lookup.GetActiveSuppliersAsync(), "Cashier must be denied supplier lookup.");
+
+        // Pharmacist has ViewInventory, so active/historical read-only reference lookup (for Batch filters) is permitted
+        ((ISessionInitializer)session).InitializeSession(MakeUser(20, SystemRoleNames.Pharmacist), DateTime.UtcNow);
         IReadOnlyList<SupplierLookupItem> activeList = await lookup.GetActiveSuppliersAsync();
         TestAssert.Equal(1, activeList.Count, "Inactive suppliers must be excluded from active lookup list.");
         TestAssert.Equal("SUP-001", activeList[0].SupplierCode, "Active supplier lookup mismatch.");
@@ -261,7 +272,7 @@ internal static class SupplierManagementUnitTests
         repo.Seed(new Supplier { SupplierId = 1, SupplierCode = "SUP-001", SupplierName = "Lanka MedTech", Phone = "0110000101", IsActive = true });
         repo.Seed(new Supplier { SupplierId = 2, SupplierCode = "SUP-002", SupplierName = "Ceylon Pharma", Phone = "0110000102", IsActive = false });
 
-        (SupplierService service, SessionService session, AuthorizationService auth) = CreateAuthenticatedService(repo, SystemRoleNames.Pharmacist);
+        (SupplierService service, SessionService session, AuthorizationService auth) = CreateAuthenticatedService(repo, SystemRoleNames.InventoryManager);
         FakeDialogService dialogService = new();
         FakeSupplierDialogService supplierDialogService = new();
 
@@ -316,7 +327,7 @@ internal static class SupplierManagementUnitTests
     private static async Task TestSupplierFormViewModelAsync()
     {
         InMemorySupplierRepo repo = new();
-        (SupplierService service, SessionService session, _) = CreateAuthenticatedService(repo, SystemRoleNames.Pharmacist);
+        (SupplierService service, SessionService session, _) = CreateAuthenticatedService(repo, SystemRoleNames.InventoryManager);
 
         SupplierFormViewModel addVm = new(service, SupplierFormMode.Add);
         TestAssert.Equal("Add New Supplier", addVm.PageTitle, "Add title mismatch.");

@@ -105,7 +105,9 @@ public sealed class InventoryOverviewViewModel : BaseViewModel
 
     public bool IsReadOnlyMode => !CanAdjustStock;
 
-    public string AuthorizationNotice => _authorizationProvider.AccessDeniedMessage;
+    public string AuthorizationNotice => _authorizationProvider.IsAuthenticated && !CanAdjustStock
+        ? $"Role '{_authorizationProvider.CurrentRoleName ?? "Unknown"}' can monitor stock levels in read-only mode, but stock adjustments require stock adjustment permission."
+        : _authorizationProvider.AccessDeniedMessage;
 
     // KPI Cards
     public int TotalActiveMedicines => _metrics.TotalActiveMedicines;

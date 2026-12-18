@@ -1,3 +1,6 @@
+using MediCarePharmacy.Models;
+using MediCarePharmacy.Services.Auth;
+
 namespace MediCarePharmacy.Services.Inventory.Contracts;
 
 /// <summary>
@@ -25,21 +28,23 @@ public interface IInventoryAuthorizationProvider
 
     /// <summary>
     /// True when an authenticated user holds <c>Permission.ManageInventory</c> (Administrator, Pharmacist, or Inventory Manager).
+    /// Controls permissible batch metadata and selling-price edits without allowing stock quantity mutations.
     /// </summary>
     bool CanManageInventory => CanManageMedicines;
 
     /// <summary>
-    /// True when an authenticated user holds <c>Permission.AdjustStock</c> (Administrator, Pharmacist, or Inventory Manager).
+    /// True when an authenticated user holds <c>Permission.AdjustStock</c> (Administrator or Inventory Manager).
     /// </summary>
     bool CanAdjustStock => CanManageMedicines;
 
     /// <summary>
-    /// True when an authenticated user holds <c>Permission.ManageExpiry</c> (Administrator, Pharmacist, or Inventory Manager).
+    /// True when an authenticated user holds <c>Permission.ManageExpiry</c> (Administrator or Inventory Manager).
+    /// Controls expired-stock disposal write-offs (<c>EXPIRED_OUT</c>).
     /// </summary>
     bool CanManageExpiry => CanManageMedicines;
 
     /// <summary>
-    /// True when an authenticated user holds <c>Permission.ReceiveStock</c> (Administrator, Pharmacist, or Inventory Manager).
+    /// True when an authenticated user holds <c>Permission.ReceiveStock</c> (Administrator or Inventory Manager).
     /// </summary>
     bool CanReceiveStock => CanManageMedicines;
 
@@ -79,8 +84,9 @@ public sealed class DefaultDenyInventoryAuthorizationProvider : IInventoryAuthor
 }
 
 /// <summary>
-/// Role-based authorization adapter for use once Member 1 provides authenticated user session state
-/// (and for automated permission testing).
+/// Permission-matrix-backed authorization adapter for Member 02 services and automated tests.
+/// Resolves all granular capabilities from <see cref="RolePermissionMatrix"/> so role policies
+/// remain defined in a single authoritative location.
 /// </summary>
 public sealed class RoleBasedInventoryAuthorizationProvider : IInventoryAuthorizationProvider
 {
@@ -97,24 +103,24 @@ public sealed class RoleBasedInventoryAuthorizationProvider : IInventoryAuthoriz
 
     public string? CurrentRoleName { get; }
 
-    public bool CanManageMedicines =>
-        IsAuthenticated &&
-        (string.Equals(CurrentRoleName, "Administrator", StringComparison.OrdinalIgnoreCase) ||
-         string.Equals(CurrentRoleName, "Pharmacist", StringComparison.OrdinalIgnoreCase));
+    public bool CanManageMedicines => HasPermission(Permission.ManageMedicines);
 
-    public bool CanManageCategories => CanManageMedicines;
+    public bool CanManageCategories => HasPermission(Permission.ManageCategories);
 
-    public bool CanManageInventory =>
-        CanManageMedicines ||
-        (IsAuthenticated && string.Equals(CurrentRoleName, "Inventory Manager", StringComparison.OrdinalIgnoreCase));
+    public bool CanManageInventory => HasPermission(Permission.ManageInventory);
 
-    public bool CanAdjustStock => CanManageInventory;
+    public bool CanAdjustStock => HasPermission(Permission.AdjustStock);
 
-    public bool CanManageExpiry => CanManageInventory;
+    public bool CanManageExpiry => HasPermission(Permission.ManageExpiry);
 
-    public bool CanReceiveStock => CanManageInventory;
+    public bool CanReceiveStock => HasPermission(Permission.ReceiveStock);
 
     public string AccessDeniedMessage => !IsAuthenticated
         ? "This action requires an authenticated user session."
         : $"Role '{CurrentRoleName ?? "Unknown"}' is not authorized to perform this operation.";
+
+    private bool HasPermission(Permission permission) =>
+        IsAuthenticated
+        && !string.IsNullOrWhiteSpace(CurrentRoleName)
+        && RolePermissionMatrix.GetPermissionsForRole(CurrentRoleName).Contains(permission);
 }

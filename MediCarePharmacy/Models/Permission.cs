@@ -26,6 +26,7 @@ public enum Permission
     ProcessSales = 12,
     ManageCustomers = 13,
     ManagePayments = 14,
+    VoidSales = 21,
 
     // Reporting (Cross-Module)
     ViewInventoryReports = 15,

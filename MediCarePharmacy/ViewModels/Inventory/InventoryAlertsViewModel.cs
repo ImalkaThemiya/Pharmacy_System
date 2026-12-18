@@ -118,11 +118,14 @@ public sealed class InventoryAlertsViewModel : BaseViewModel
     public bool CanDisposeStock =>
         _authorizationProvider.IsAuthenticated
         && _authorizationProvider.CanManageExpiry
+        && _authorizationProvider.CanAdjustStock
         && _authorizationProvider.CurrentUserId is > 0;
 
     public bool IsReadOnlyMode => !CanDisposeStock;
 
-    public string AuthorizationNotice => _authorizationProvider.AccessDeniedMessage;
+    public string AuthorizationNotice => _authorizationProvider.IsAuthenticated && !CanDisposeStock
+        ? $"Role '{_authorizationProvider.CurrentRoleName ?? "Unknown"}' can monitor expiry and low-stock alerts in read-only mode, but expired-stock disposal requires stock adjustment permission."
+        : _authorizationProvider.AccessDeniedMessage;
 
     // Active Inner Tab State
     public string ActiveAlertTab

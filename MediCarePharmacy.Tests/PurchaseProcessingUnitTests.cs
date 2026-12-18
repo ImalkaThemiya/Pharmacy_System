@@ -52,7 +52,7 @@ internal static class PurchaseProcessingUnitTests
     private static async Task TestServiceValidationBeforeDbAsync()
     {
         CountingTransactionFactory txFactory = new();
-        (PurchaseService service, _) = CreateUnitPurchaseService(txFactory, SystemRoleNames.Pharmacist);
+        (PurchaseService service, _) = CreateUnitPurchaseService(txFactory, SystemRoleNames.InventoryManager);
 
         PurchaseLineRequest validLine = new(1, "B-1", FixedToday.AddDays(-10), FixedToday.AddMonths(6), 10, 100.00m, 140.00m);
 
@@ -133,9 +133,17 @@ internal static class PurchaseProcessingUnitTests
             "Unauthenticated caller must be denied.");
         TestAssert.Equal(0, unauthTx.BeginCalls, "Unauthenticated caller must never open a DB transaction.");
 
+        // Pharmacist denied under revised 4-role matrix
+        CountingTransactionFactory pharmTx = new();
+        (PurchaseService pharmSvc, _) = CreateUnitPurchaseService(pharmTx, SystemRoleNames.Pharmacist);
+        await TestAssert.ThrowsAsync<AuthorizationDeniedException>(
+            () => pharmSvc.RecordAndReceivePurchaseAsync(validRequest),
+            "Pharmacist must be denied purchase receiving.");
+        TestAssert.Equal(0, pharmTx.BeginCalls, "Pharmacist must never open a DB transaction.");
+
         // Expired session denied
         CountingTransactionFactory expiredTx = new();
-        (PurchaseService expiredSvc, SessionService expiredSession) = CreateUnitPurchaseService(expiredTx, SystemRoleNames.Pharmacist);
+        (PurchaseService expiredSvc, SessionService expiredSession) = CreateUnitPurchaseService(expiredTx, SystemRoleNames.InventoryManager);
         expiredSession.ExpireSession();
         await TestAssert.ThrowsAsync<AuthorizationDeniedException>(
             () => expiredSvc.RecordAndReceivePurchaseAsync(validRequest),
@@ -173,7 +181,7 @@ internal static class PurchaseProcessingUnitTests
 
     private static async Task TestViewModelReceivingLifecycleAsync()
     {
-        SessionService session = CreateSession(SystemRoleNames.Pharmacist);
+        SessionService session = CreateSession(SystemRoleNames.InventoryManager);
         AuthorizationService auth = new(session, session, new AlwaysValidRevalidator());
         PendingOperationTracker tracker = new();
         MockDialogService dialog = new();
@@ -276,7 +284,7 @@ internal static class PurchaseProcessingUnitTests
 
     private static async Task TestViewModelUncertainCommitAsync()
     {
-        SessionService session = CreateSession(SystemRoleNames.Pharmacist);
+        SessionService session = CreateSession(SystemRoleNames.InventoryManager);
         AuthorizationService auth = new(session, session, new AlwaysValidRevalidator());
         MockDialogService dialog = new() { NextConfirmResult = true };
         MockPurchaseDialogService receiptDialog = new() { NextAction = PurchaseReceiptAction.Close };
@@ -363,7 +371,7 @@ internal static class PurchaseProcessingUnitTests
             ((ISessionInitializer)session).InitializeSession(new User
             {
                 UserId = 10,
-                RoleId = roleName == SystemRoleNames.Administrator ? 1u : roleName == SystemRoleNames.Pharmacist ? 2u : 3u,
+                RoleId = roleName == SystemRoleNames.Administrator ? 1u : roleName == SystemRoleNames.Pharmacist ? 2u : roleName == SystemRoleNames.InventoryManager ? 4u : 3u,
                 RoleName = roleName,
                 IsRoleActive = true,
                 Username = $"test_{roleName.ToLowerInvariant()}",

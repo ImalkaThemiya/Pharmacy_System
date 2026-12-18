@@ -30,7 +30,7 @@ This guide documents how Member 04 integrates with Members 01, 02, and 03 throug
 | POS Checkout & Payments | Allow | Allow | Allow | **Deny** | `Permission.ProcessSales` + `Permission.ManagePayments` |
 | Own-Shift Sales History & Reprint | Store-Wide | Own Only | Own Only | **Deny** | `Permission.ProcessSales` + SQL `cashier_user_id` scope |
 | View Historical COGS / Gross Profit in Details | Allow | **Deny** | **Deny** | **Deny** | `Permission.ViewFinancialReports` (UI + DTO redaction) |
-| Full-Sale Void & Refund Recording | Allow | **Deny** | **Deny** | **Deny** | `SystemRole.Administrator` + `Permission.ViewFinancialReports` + `Permission.ProcessSales` |
+| Full-Sale Void & Refund Recording | Allow | **Deny** | **Deny** | **Deny** | `Permission.VoidSales` + `Permission.ProcessSales` |
 | Store-Wide Financial Reports & CSV Export | Allow | **Deny** | **Deny** | **Deny** | `Permission.ViewFinancialReports` |
 | Dashboard Sales Widget | Store-Wide (Rev/GP/Trend) | Own-Shift Counter Only | Own-Shift Counter Only | **Hidden** | `ViewFinancialReports` vs `ProcessSales` |
 

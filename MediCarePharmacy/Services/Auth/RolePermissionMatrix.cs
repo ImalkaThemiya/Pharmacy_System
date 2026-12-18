@@ -25,16 +25,10 @@ public static class RolePermissionMatrix
             Permission.ManageCategories,
             Permission.ViewInventory,
             Permission.ManageInventory,
-            Permission.AdjustStock,
-            Permission.ManageExpiry,
-            Permission.ManageSuppliers,
-            Permission.ManagePurchases,
-            Permission.ReceiveStock,
             Permission.ProcessSales,
             Permission.ManageCustomers,
             Permission.ManagePayments,
             Permission.ViewInventoryReports,
-            Permission.ViewPurchaseReports,
             Permission.ManageOwnProfile
         });
 
@@ -43,7 +37,6 @@ public static class RolePermissionMatrix
         {
             Permission.AccessDashboard,
             Permission.ViewMedicines,
-            Permission.ViewInventory,
             Permission.ProcessSales,
             Permission.ManageCustomers,
             Permission.ManagePayments,

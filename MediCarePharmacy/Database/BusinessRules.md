@@ -16,27 +16,32 @@ This document captures the functional scope, assumptions, role permissions, inve
 
 ## 2. User Roles & Permissions Matrix (RBAC)
 
-Four fixed system roles are supported: **Administrator**, **Pharmacist**, **Cashier**, and **Inventory Manager**. Permissions are enforced in both the ViewModel navigation/UI layer and the Service layer before executing any database operation.
+Four fixed system roles are supported: **Administrator**, **Pharmacist**, **Inventory Manager**, and **Cashier**. Permissions are enforced in both the ViewModel navigation/UI layer and the Service layer via `RolePermissionMatrix` and `IAuthorizationService` before executing any database operation.
 
-| Functional Area / Operation | Administrator | Pharmacist | Cashier | Inventory Manager |
+| Functional Area / Operation | Administrator | Pharmacist | Inventory Manager | Cashier |
 | :--- | :---: | :---: | :---: | :---: |
-| Login / Logout / Change Own Password | Allow | Allow | Allow | Allow |
+| Dashboard Access | Allow | Allow | Allow | Allow |
+| Login / Logout / Personal Profile / Change Own Password | Allow | Allow | Allow | Allow |
 | Manage Users & Assign Roles (Create, Edit, Deactivate, Reset Password) | Allow | Deny | Deny | Deny |
 | Manage Application / System Settings | Allow | Deny | Deny | Deny |
-| Manage Medicine Categories (CRUD / Deactivate) | Allow | Allow | View Only | View Only (Deny Write) |
-| Manage Medicines Catalog (CRUD / Deactivate) | Allow | Allow | View Only | View Only (Lookup Only) |
-| Manage Suppliers (CRUD / Deactivate) | Allow | Allow | Deny | Allow |
-| Record Supplier Purchases & Receive Batches | Allow | Allow | Deny | Allow |
-| View Inventory, FEFO Queue, Low-Stock & Expiry Alerts | Allow | Allow | View Sellable Stock | Allow |
-| Perform Manual Stock Adjustments (`ADJUSTMENT_IN` / `ADJUSTMENT_OUT`) | Allow | Allow (reason required) | Deny | Allow (reason required) |
-| Perform Expired Stock Write-Off (`EXPIRED_WRITE_OFF`) | Allow | Allow | Deny | Allow |
-| Update Batch Selling Price (for future sales only) | Allow | Allow | Deny | Allow |
-| Manage Customers (Add / Edit / Search) | Allow | Allow | Allow | Deny |
-| Process POS Sales & Collect Payments | Allow | Allow | Allow | Deny |
-| Apply Standard Discounts (within configured cap) | Allow | Allow | Allow (capped) | Deny |
-| Void Completed Sale / Record Refund | Allow | Deny (Admin approval) | Deny | Deny |
-| View Inventory & Purchase Reports | Allow | Allow | Deny | Allow |
-| View Sales & Financial Reports (All Cashiers / COGS / Gross Profit) | Allow | Deny | Own-Shift Counter Only | Deny |
+| Medicine Lookup (Read-Only Catalog / POS Lookup) | Allow | Allow | Allow | Allow (POS lookup) |
+| Manage Medicines Master Catalog (CRUD / Deactivate) | Allow | Allow | Deny | Deny |
+| Manage Medicine Categories (CRUD / Deactivate) | Allow | Allow | Deny | Deny |
+| Inventory Monitoring, FEFO Queue, Low-Stock & Expiry Alerts | Allow | Allow (Monitor) | Allow | Deny |
+| Authorized Batch Metadata & Selling Price Updates | Allow | Allow | Allow | Deny |
+| Stock Movement History (Read-Only Audit Trail) | Allow | Allow (Monitor) | Allow | Deny |
+| Perform Manual Stock Adjustments (`ADJUSTMENT_IN` / `ADJUSTMENT_OUT`) | Allow | Deny | Allow (reason required) | Deny |
+| Perform Expired Stock Write-Off (`EXPIRED_WRITE_OFF`) | Allow | Deny | Allow | Deny |
+| Manage Suppliers (CRUD / Deactivate) | Allow | Deny | Allow | Deny |
+| Record Supplier Purchases & Receive Batches (`PURCHASE_IN`) | Allow | Deny | Allow | Deny |
+| Manage Customers (Add / Edit / Search) | Allow | Allow | Deny | Allow |
+| Process POS Sales, Billing, Payments & Invoices | Allow | Allow | Deny | Allow |
+| Apply Standard Discounts (within configured policy) | Allow | Allow | Deny | Restricted (policy cap) |
+| Void Completed Sale / Record Refund (`Permission.VoidSales`) | Allow | Deny | Deny | Deny |
+| View Inventory Reports | Allow | Allow | Allow | Deny |
+| View Purchase Reports | Allow | Deny | Allow | Deny |
+| View Store-Wide Financial Reports (All Cashiers / COGS / Gross Profit) | Allow | Deny | Deny | Deny |
+| View Personal Sales History & Own-Shift Summary | Allow (Store-Wide) | Allow (Own Only) | Deny | Allow (Own Only) |
 
 ---
 

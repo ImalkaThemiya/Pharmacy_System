@@ -73,6 +73,7 @@ internal static class InventoryManagerRoleTests
                 Permission.ProcessSales,
                 Permission.ManageCustomers,
                 Permission.ManagePayments,
+                Permission.VoidSales,
                 Permission.ViewFinancialReports,
                 Permission.ManageUsers,
                 Permission.ManageApplicationSettings
@@ -83,7 +84,24 @@ internal static class InventoryManagerRoleTests
                 TestAssert.True(!granted.Contains(p), $"Inventory Manager must be DENIED {p}.");
             }
 
-            TestAssert.Equal(expectedAllowed.Length, granted.Count, "Exact permission count with no excessive privileges.");
+            TestAssert.Equal(expectedAllowed.Length, granted.Count, "Exact Inventory Manager permission count with no excessive privileges.");
+
+            // Verify all 4 roles exact permission counts and VoidSales exclusivity
+            IReadOnlySet<Permission> adminPerms = RolePermissionMatrix.GetPermissionsForRole(SystemRole.Administrator);
+            IReadOnlySet<Permission> pharmPerms = RolePermissionMatrix.GetPermissionsForRole(SystemRole.Pharmacist);
+            IReadOnlySet<Permission> cashierPerms = RolePermissionMatrix.GetPermissionsForRole(SystemRole.Cashier);
+
+            TestAssert.Equal(Enum.GetValues<Permission>().Length, adminPerms.Count, "Administrator holds every defined permission.");
+            TestAssert.True(adminPerms.Contains(Permission.VoidSales), "Administrator holds Permission.VoidSales.");
+            TestAssert.Equal(11, pharmPerms.Count, "Pharmacist holds exact 11 revised permissions.");
+            TestAssert.True(!pharmPerms.Contains(Permission.AdjustStock) && !pharmPerms.Contains(Permission.ManageExpiry)
+                && !pharmPerms.Contains(Permission.ManageSuppliers) && !pharmPerms.Contains(Permission.ManagePurchases)
+                && !pharmPerms.Contains(Permission.ReceiveStock) && !pharmPerms.Contains(Permission.ViewPurchaseReports)
+                && !pharmPerms.Contains(Permission.VoidSales) && !pharmPerms.Contains(Permission.ViewFinancialReports),
+                "Pharmacist denied stock adjustments, expiry disposal, purchasing, purchase/financial reports, and voiding.");
+            TestAssert.Equal(6, cashierPerms.Count, "Cashier holds exact 6 revised permissions.");
+            TestAssert.True(!cashierPerms.Contains(Permission.ViewInventory) && !cashierPerms.Contains(Permission.VoidSales),
+                "Cashier denied Inventory workspace and sale voiding.");
             return Task.CompletedTask;
         }, record);
 
@@ -137,6 +155,17 @@ internal static class InventoryManagerRoleTests
                     "Dashboard displays Inventory Manager scope message.");
 
                 reportsVm.FinancialReportsViewModel.Detach();
+
+                // Pharmacist ReportsViewModel shows ONLY Inventory Reports (hides & blocks Purchase and Financial Reports)
+                (AuthorizationService pharmAuth, _) = CreateInMemoryAuth(20, SystemRoleNames.Pharmacist, "pharm_reports_check");
+                ReportsViewModel pharmReportsVm = new(
+                    MediCarePharmacy.ViewModels.Inventory.InventoryViewModel.CreateDefaultReportsViewModel(),
+                    authorizationService: pharmAuth);
+                TestAssert.True(pharmReportsVm.CanViewInventoryReports && !pharmReportsVm.CanViewPurchaseReports && !pharmReportsVm.CanViewFinancialReports,
+                    "Pharmacist sees Inventory Reports tab ONLY (Purchase and Financial hidden).");
+                TestAssert.True(!pharmReportsVm.SelectReportSectionCommand.CanExecute("Purchasing") && !pharmReportsVm.SelectReportSectionCommand.CanExecute("Financial"),
+                    "Pharmacist cannot switch to Purchasing or Financial report tabs.");
+                pharmReportsVm.FinancialReportsViewModel.Detach();
             }
             finally
             {

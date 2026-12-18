@@ -84,12 +84,12 @@ public sealed class PurchasingSessionAuthorizationAdapter : IInventoryAuthorizat
                 return "This action requires an active authenticated user session.";
             }
 
-            if (!CanManageMedicines && !CanManageInventory && !CanReceiveStock)
+            if (!CanManageMedicines && !CanManageInventory && !CanAdjustStock && !CanReceiveStock)
             {
                 return $"Role '{CurrentRoleName ?? "Unknown"}' is not authorized for inventory or stock intake operations.";
             }
 
-            return AuthorizationDeniedException.DefaultMessage;
+            return $"Role '{CurrentRoleName ?? "Unknown"}' is not authorized to perform this inventory operation.";
         }
     }
 }
