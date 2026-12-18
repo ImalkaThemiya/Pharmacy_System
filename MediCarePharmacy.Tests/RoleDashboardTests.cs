@@ -393,11 +393,311 @@ internal static class RoleDashboardTests
                 TestAssert.Equal(0, invDash.SalesDashboard.RecentSales.Count, "Inventory Manager has zero sales rows.");
                 invDash.Detach();
             }, record);
+
+            await RunCaseAsync("E2E-4ROLE-01: Complete 10-step 4-role cross-module workflow (Admin -> Pharmacist -> InvMgr -> Cashier -> Admin -> 0-Variance Reconciliation)", async () =>
+            {
+                PasswordHasher hasher = new(iterations: 100_000);
+                AuthRepository authRepo = new(db);
+                RoleRepository roleRepo = new(db);
+
+                // Step 1: Administrator logs in (using fresh real PBKDF2 account created via UserManagementService) & creates Pharmacist, Inventory Manager, and Cashier accounts
+                (uint seedAdminId, uint seedAdminRoleId) = await SeedUserWithPasswordAsync(db, hasher, SystemRoleNames.Administrator, "e2e_admin", "E2E Administrator", "Admin-Review!2026");
+
+                SessionService adminSession = new();
+                AuthenticationService adminLogin = new(authRepo, roleRepo, hasher, adminSession);
+                AuthenticationResult adminLoginRes = await adminLogin.AuthenticateAsync("e2e_admin", "Admin-Review!2026");
+                TestAssert.True(adminLoginRes.IsSuccess, "Step 1a: Administrator login succeeds.");
+                AuthorizationService adminAuth = new(adminSession, adminSession, new DatabaseAccountStatusRevalidator(db));
+                UserManagementService adminUserMgmt = new(db, adminAuth);
+
+                IReadOnlyList<Role> allRoles = await adminUserMgmt.GetActiveRolesAsync();
+                TestAssert.Equal(4, allRoles.Count, "Step 1b: All 4 active roles available for assignment.");
+                uint pharmRoleId = allRoles.Single(r => r.RoleName == SystemRoleNames.Pharmacist).RoleId;
+                uint invMgrRoleId = allRoles.Single(r => r.RoleName == SystemRoleNames.InventoryManager).RoleId;
+                uint cashierRoleId = allRoles.Single(r => r.RoleName == SystemRoleNames.Cashier).RoleId;
+
+                UserOperationResult createPharm = await adminUserMgmt.CreateUserAsync(new CreateUserRequest
+                {
+                    FullName = "E2E Pharmacist", Username = "e2e_pharm", Email = "e2e.pharm@example.local", Phone = "0771000002",
+                    RoleId = pharmRoleId, Password = "Pharm-Review!2026", ConfirmPassword = "Pharm-Review!2026", IsActive = true
+                });
+                UserOperationResult createInvMgr = await adminUserMgmt.CreateUserAsync(new CreateUserRequest
+                {
+                    FullName = "E2E Inventory Manager", Username = "e2e_invmgr", Email = "e2e.invmgr@example.local", Phone = "0771000003",
+                    RoleId = invMgrRoleId, Password = "InvMgr-Review!2026", ConfirmPassword = "InvMgr-Review!2026", IsActive = true
+                });
+                UserOperationResult createCashier = await adminUserMgmt.CreateUserAsync(new CreateUserRequest
+                {
+                    FullName = "E2E Cashier", Username = "e2e_cashier", Email = "e2e.cashier@example.local", Phone = "0771000004",
+                    RoleId = cashierRoleId, Password = "Cashier-Review!2026", ConfirmPassword = "Cashier-Review!2026", IsActive = true
+                });
+                TestAssert.True(createPharm.IsSuccess && createInvMgr.IsSuccess && createCashier.IsSuccess,
+                    "Step 1c: Administrator created Pharmacist, Inventory Manager, and Cashier accounts.");
+
+                // Step 2: Pharmacist logs in & registers a new Category and OTC Medicine (preserving Rx policy!)
+                SessionService pharmSession = new();
+                AuthenticationResult pharmLoginRes = await new AuthenticationService(authRepo, roleRepo, hasher, pharmSession)
+                    .AuthenticateAsync("e2e_pharm", "Pharm-Review!2026");
+                TestAssert.True(pharmLoginRes.IsSuccess, "Step 2a: Pharmacist login succeeds.");
+                AuthorizationService pharmAuth = new(pharmSession, pharmSession, new DatabaseAccountStatusRevalidator(db));
+                PurchasingSessionAuthorizationAdapter pharmInvAdapter = new(pharmAuth, pharmSession);
+
+                MedicineCategoryService pharmCatSvc = new(new MedicineCategoryRepository(db), pharmInvAdapter);
+                MedicineService pharmMedSvc = new(new MedicineRepository(db), new MedicineCategoryRepository(db), pharmInvAdapter);
+                uint newCatId = await pharmCatSvc.CreateAsync(new MedicineCategory
+                {
+                    CategoryName = "E2E Oral Hydration", Description = "Electrolyte and hydration products", IsActive = true
+                });
+                uint newMedId = await pharmMedSvc.CreateAsync(new Medicine
+                {
+                    MedicineCode = "MED-E2E-001", CategoryId = newCatId, GenericName = "Oral Rehydration Salts",
+                    BrandName = "Jeewani ORS", DosageStrength = "20.5 g", DosageForm = "Sachet", UnitOfMeasure = "Sachet",
+                    ReorderLevel = 15, RequiresPrescription = false, Barcode = "8909998887776", IsActive = true
+                });
+                TestAssert.True(newCatId > 0 && newMedId > 0, "Step 2b: Pharmacist registered category & OTC medicine.");
+
+                // Verify Pharmacist is REJECTED from Suppliers, Purchases, Stock Adjustments, Financial Reports & User Admin
+                SupplierService pharmSupSvc = new(new SupplierRepository(db), pharmAuth, new PendingOperationTracker());
+                await CatchAsync<AuthorizationDeniedException>(() => pharmSupSvc.CreateAsync(new SupplierCreateRequest("SUP-BLK", "Blocked", null, "0110000000", null, null)),
+                    "Pharmacist denied supplier creation.");
+                InventoryStockService pharmStockSvc = new(db, new MedicineBatchRepository(db), new StockMovementRepository(db), pharmInvAdapter);
+                PurchaseService pharmPurchSvc = new(db, new PurchaseRepository(db), pharmStockSvc, pharmAuth, pharmSession, new PendingOperationTracker());
+                await CatchAsync<AuthorizationDeniedException>(() => pharmPurchSvc.SearchPurchasesAsync(),
+                    "Pharmacist denied purchase history.");
+                await CatchAsync<UnauthorizedAccessException>(() => pharmStockSvc.AdjustStockAsync(new StockAdjustmentRequest(1, StockMovementType.AdjustmentOut, 1, createPharm.User!.UserId, "Should fail")),
+                    "Pharmacist denied stock adjustment.");
+                SalesReportService pharmFinSvc = new(new SalesReportRepository(db), pharmAuth, pharmSession);
+                await CatchAsync<AuthorizationDeniedException>(() => pharmFinSvc.GetFinancialSummaryAsync(new SalesReportFilter()),
+                    "Pharmacist denied financial reports.");
+                UserManagementService pharmUserSvc = new(db, pharmAuth);
+                TestAssert.True(!(await pharmUserSvc.LoadUsersAsync()).IsSuccess, "Pharmacist denied user administration.");
+
+                // Step 3: Inventory Manager logs in & registers a new Supplier
+                SessionService invSession = new();
+                AuthenticationResult invLoginRes = await new AuthenticationService(authRepo, roleRepo, hasher, invSession)
+                    .AuthenticateAsync("e2e_invmgr", "InvMgr-Review!2026");
+                TestAssert.True(invLoginRes.IsSuccess, "Step 3a: Inventory Manager login succeeds.");
+                AuthorizationService invAuth = new(invSession, invSession, new DatabaseAccountStatusRevalidator(db));
+                PurchasingSessionAuthorizationAdapter invAdapter = new(invAuth, invSession);
+
+                SupplierService invSupSvc = new(new SupplierRepository(db), invAuth, new PendingOperationTracker());
+                uint newSupId = await invSupSvc.CreateAsync(new SupplierCreateRequest(
+                    "SUP-E2E-01", "E2E Lanka Pharma Supply", "Logistics Desk", "011-777-8899", "e2e@supplier.example", "Colombo 07"));
+                TestAssert.True(newSupId > 0, "Step 3b: Inventory Manager registered supplier.");
+
+                // Step 4: Inventory Manager records a Purchase & receives 40 units (cost 30.00, sell 55.00), then adjusts -2 damaged units -> 38 sellable
+                InventoryStockService invStockSvc = new(db, new MedicineBatchRepository(db), new StockMovementRepository(db), invAdapter);
+                PurchaseService invPurchSvc = new(db, new PurchaseRepository(db), invStockSvc, invAuth, invSession, new PendingOperationTracker());
+                DateOnly expiryDate = DateOnly.FromDateTime(DateTime.Today.AddMonths(14));
+                PurchaseReceiptResult purchReceipt = await invPurchSvc.RecordAndReceivePurchaseAsync(new PurchaseCreateRequest(
+                    SupplierId: newSupId, SupplierInvoiceNumber: "SINV-E2E-001", PurchaseDate: DateTime.Today,
+                    DiscountAmount: 0m, Notes: "E2E 4-role workflow receipt",
+                    Items: [new PurchaseLineRequest(newMedId, "E2E-BATCH-01", DateOnly.FromDateTime(DateTime.Today.AddDays(-7)), expiryDate, 40, 30.00m, 55.00m)]));
+                TestAssert.True(purchReceipt.PurchaseId > 0 && purchReceipt.CreatedBatchIds.Count == 1, "Step 4a: Purchase recorded & batch received.");
+                uint receivedBatchId = purchReceipt.CreatedBatchIds[0];
+
+                await invStockSvc.AdjustStockAsync(new StockAdjustmentRequest(receivedBatchId, StockMovementType.AdjustmentOut, 2, createInvMgr.User!.UserId, "Damaged sachet on inspection"));
+                TestAssert.Equal(38, await invStockSvc.GetSellableStockAsync(newMedId), "Step 4b: Authorized stock adjustment updated stock to 38.");
+
+                // Inventory Manager verifies Inventory & Purchase Reports succeed; denied Medicine CRUD, Category CRUD, Sales, Customers, Financial Reports, User Admin
+                InventoryReportService invRepSvc = new(new InventoryReportRepository(db), new StockMovementRepository(db), invAuth);
+                TestAssert.True((await invRepSvc.GetInventorySummaryAsync()).Count > 0, "Step 4c: Inventory Manager views inventory reports.");
+                PurchaseReportService invPurchRepSvc = new(new PurchaseReportRepository(db), invAuth);
+                TestAssert.True((await invPurchRepSvc.GetExpenditureSummaryAsync(new PurchaseReportFilter())).PurchaseCount >= 1,
+                    "Step 4d: Inventory Manager views purchase reports.");
+
+                MedicineService invMedSvc = new(new MedicineRepository(db), new MedicineCategoryRepository(db), invAdapter);
+                await CatchAsync<UnauthorizedAccessException>(() => invMedSvc.CreateAsync(new Medicine
+                {
+                    MedicineCode = "MED-BLK", CategoryId = newCatId, GenericName = "X", BrandName = "Y", DosageStrength = "1mg", DosageForm = "Tab", UnitOfMeasure = "Tab"
+                }), "Inventory Manager denied medicine create.");
+                SaleService invSaleSvc = BuildLiveSaleService(db, invAuth, invSession);
+                await CatchAsync<AuthorizationDeniedException>(() => invSaleSvc.ProcessSaleAsync(new SaleCreateRequest(
+                    null, 0m, null, [new SaleCartItemRequest(newMedId, 1, 0m)], [new PaymentSettlementRequest(PaymentMethod.Cash, 55m, 55m)])),
+                    "Inventory Manager denied POS sales.");
+
+                // Step 5: Pharmacist verifies batch & expiry info and updates permissible selling price (55.00 -> 60.00)
+                MedicineBatchService pharmBatchSvc = new(new MedicineBatchRepository(db), pharmInvAdapter);
+                IReadOnlyList<BatchInventoryItem> batches = await pharmBatchSvc.SearchBatchesAsync(medicineId: newMedId);
+                TestAssert.Equal(1, batches.Count, "Step 5a: Pharmacist sees received batch.");
+                TestAssert.Equal("E2E-BATCH-01", batches[0].BatchNumber, "Step 5b: Batch number verified.");
+                TestAssert.Equal(expiryDate, batches[0].ExpiryDate, "Step 5c: Expiry date verified.");
+                await pharmBatchSvc.UpdateBatchAsync(new BatchEditRequest(
+                    BatchId: receivedBatchId, SellingPriceLkr: 60.00m, IsActive: true,
+                    ManufactureDate: batches[0].ManufactureDate, ExpiryDate: expiryDate, UpdateDates: false));
+                TestAssert.Equal(60.00m, (await pharmBatchSvc.SearchBatchesAsync(medicineId: newMedId))[0].SellingPrice,
+                    "Step 5d: Pharmacist updated permissible batch selling price to LKR 60.00.");
+
+                // Step 6 & 7: Cashier logs in, searches medicine by barcode, creates Customer, processes permitted OTC sale (5 units @ LKR 60.00 = LKR 300.00), inventory deducts FEFO stock (38 -> 33)
+                SessionService cashierSession = new();
+                AuthenticationResult cashierLoginRes = await new AuthenticationService(authRepo, roleRepo, hasher, cashierSession)
+                    .AuthenticateAsync("e2e_cashier", "Cashier-Review!2026");
+                TestAssert.True(cashierLoginRes.IsSuccess, "Step 6a: Cashier login succeeds.");
+                AuthorizationService cashierAuth = new(cashierSession, cashierSession, new DatabaseAccountStatusRevalidator(db));
+
+                CustomerService cashierCustSvc = new(new CustomerRepository(db), cashierAuth, new PendingOperationTracker());
+                Customer e2eCust = await cashierCustSvc.CreateAsync(new CustomerCreateRequest("Amal Perera", "0778889900", "amal@example.local", "Kandy"));
+                TestAssert.True(e2eCust.CustomerId > 0, "Step 6b: Cashier created customer.");
+
+                SaleService cashierSaleSvc = BuildLiveSaleService(db, cashierAuth, cashierSession);
+                MedicineLookupItem? foundByBarcode = await new MedicineService(new MedicineRepository(db), new MedicineCategoryRepository(db), new PurchasingSessionAuthorizationAdapter(cashierAuth, cashierSession))
+                    .GetByBarcodeAsync("8909998887776");
+                TestAssert.True(foundByBarcode is not null && foundByBarcode.MedicineId == newMedId && foundByBarcode.SellableQuantity == 38,
+                    "Step 6c: Cashier found medicine by barcode with live sellable stock 38.");
+
+                // Verify Rx policy is NOT bypassed (Amoxicillin MED-0002 requires prescription)
+                InvalidOperationException rxEx = await CatchAsync<InvalidOperationException>(() => cashierSaleSvc.ProcessSaleAsync(new SaleCreateRequest(
+                    e2eCust.CustomerId, 0m, null, [new SaleCartItemRequest(2, 1, 0m)], [new PaymentSettlementRequest(PaymentMethod.Cash, 100m, 100m)])),
+                    "Step 6d: Prescription-required medicine remains blocked by fail-closed Rx policy.");
+                TestAssert.True(rxEx.Message.Contains("prescription", StringComparison.OrdinalIgnoreCase),
+                    "Step 6d: Rx rejection message clearly cites prescription verification block.");
+
+                SaleReceiptResult saleReceipt = await cashierSaleSvc.ProcessSaleAsync(new SaleCreateRequest(
+                    CustomerId: e2eCust.CustomerId, InvoiceDiscountAmount: 0m, Notes: "E2E OTC sale",
+                    Items: [new SaleCartItemRequest(newMedId, 5, 0m)],
+                    Payments: [new PaymentSettlementRequest(PaymentMethod.Cash, 300.00m, 500.00m)]));
+                TestAssert.True(saleReceipt.SaleId > 0 && saleReceipt.TotalAmountLkr == 300.00m && saleReceipt.TotalChangeAmountLkr == 200.00m,
+                    "Step 6e: Cashier completed sale (LKR 300.00, change LKR 200.00).");
+                TestAssert.Equal(33, await invStockSvc.GetSellableStockAsync(newMedId),
+                    "Step 7: Inventory service deducted FEFO stock atomically (38 -> 33).");
+
+                // Step 8: Cashier generates customer invoice (historical price, zero COGS/profit) & checks personal history; denied inventory/purchases/financial/user-admin/void
+                SaleInvoiceDto? invoice = await cashierSaleSvc.GetSaleInvoiceAsync(saleReceipt.SaleId);
+                TestAssert.True(invoice is not null && invoice.Sale.TotalAmountLkr == 300.00m && invoice.Sale.Items.Count == 1 && invoice.Sale.Items[0].UnitSellingPriceLkr == 60.00m,
+                    "Step 8a: Cashier generated accurate customer invoice.");
+                SaleDetailsDto? cashierDetails = await cashierSaleSvc.GetSaleDetailsAsync(saleReceipt.SaleId);
+                TestAssert.True(cashierDetails is not null && cashierDetails.Items.All(i => i.UnitPurchasePriceLkr == 0m),
+                    "Step 8b: Cashier sale details redact acquisition cost (0m) and never leak gross profit.");
+                await CatchAsync<AuthorizationDeniedException>(() => cashierSaleSvc.VoidSaleAsync(new SaleVoidRequest(saleReceipt.SaleId, "Cashier cannot void", true, false)),
+                    "Step 8c: Cashier denied sale voiding.");
+                await CatchAsync<AuthorizationDeniedException>(() => new SalesReportService(new SalesReportRepository(db), cashierAuth, cashierSession).GetFinancialSummaryAsync(new SalesReportFilter()),
+                    "Step 8d: Cashier denied financial reports.");
+                await CatchAsync<AuthorizationDeniedException>(() => new InventoryReportService(new InventoryReportRepository(db), new StockMovementRepository(db), cashierAuth).GetInventoryValuationAsync(),
+                    "Step 8e: Cashier denied inventory valuation report.");
+
+                // Step 9: Administrator reviews completed sales, financial reports (COGS = 5*30 = 150, Rev = 300, GP = 150) & verifies authorized full-sale void on a dedicated sale
+                SaleService adminSaleSvc = BuildLiveSaleService(db, adminAuth, adminSession);
+                SaleDetailsDto? adminDetails = await adminSaleSvc.GetSaleDetailsAsync(saleReceipt.SaleId);
+                decimal adminCogs = adminDetails!.Items.Sum(i => i.Quantity * i.UnitPurchasePriceLkr);
+                decimal adminGp = adminDetails.TotalAmountLkr - adminCogs;
+                TestAssert.True(adminCogs == 150.00m && adminGp == 150.00m,
+                    "Step 9a: Administrator views accurate COGS (LKR 150.00) and Gross Profit (LKR 150.00).");
+
+                SalesReportService adminFinSvc = new(new SalesReportRepository(db), adminAuth, adminSession);
+                SalesFinancialSummary finSummary = await adminFinSvc.GetFinancialSummaryAsync(new SalesReportFilter(DateOnly.FromDateTime(DateTime.Today), DateOnly.FromDateTime(DateTime.Today)));
+                TestAssert.True(finSummary.NetRevenueLkr >= 300.00m && finSummary.GrossProfitLkr >= 150.00m,
+                    "Step 9b: Administrator financial report reflects live completed revenue and gross profit.");
+
+                // Admin processes a small sale and voids it via Permission.VoidSales
+                SaleReceiptResult voidTarget = await adminSaleSvc.ProcessSaleAsync(new SaleCreateRequest(
+                    null, 0m, "Void verification sale", [new SaleCartItemRequest(newMedId, 1, 0m)], [new PaymentSettlementRequest(PaymentMethod.Cash, 60.00m, 60.00m)]));
+                await adminSaleSvc.VoidSaleAsync(new SaleVoidRequest(voidTarget.SaleId, "Authorized admin void review test", RefundConfirmed: true, RestoreVerifiedStockToInventory: false));
+                SaleDetailsDto? voidedDetails = await adminSaleSvc.GetSaleDetailsAsync(voidTarget.SaleId);
+                TestAssert.True(voidedDetails is not null && voidedDetails.Status == SaleStatus.Voided && voidedDetails.Payments.All(p => p.PaymentStatus == PaymentStatus.Refunded),
+                    "Step 9c: Administrator authorized full-sale void marked VOIDED + REFUNDED.");
+
+                // Step 10: Stock reconciliation confirms 0 variance across EVERY batch in the database
+                InventoryReportService adminInvRepSvc = new(new InventoryReportRepository(db), new StockMovementRepository(db), adminAuth);
+                IReadOnlyList<StockReconciliationItem> recon = await adminInvRepSvc.GetLedgerReconciliationAsync();
+                TestAssert.True(recon.Count > 0 && recon.All(r => r.IsReconciled && r.Variance == 0),
+                    "Step 10: Full ledger reconciliation confirms 0 variance across all batches.");
+            }, record);
+
+            await RunCaseAsync("E2E-4ROLE-SEC-01: Live role-change revocation, account deactivation, session timeout & logout isolation", async () =>
+            {
+                PasswordHasher hasher = new(iterations: 100_000);
+                AuthRepository authRepo = new(db);
+                RoleRepository roleRepo = new(db);
+
+                // Admin logs in
+                SessionService adminSession = new();
+                AuthenticationResult adminLogin = await new AuthenticationService(authRepo, roleRepo, hasher, adminSession)
+                    .AuthenticateAsync("e2e_admin", "Admin-Review!2026");
+                TestAssert.True(adminLogin.IsSuccess, "Admin login succeeds.");
+                AuthorizationService adminAuth = new(adminSession, adminSession, new DatabaseAccountStatusRevalidator(db));
+                UserManagementService userMgmt = new(db, adminAuth);
+                IReadOnlyList<Role> roles = await userMgmt.GetActiveRolesAsync();
+                uint invRoleId = roles.Single(r => r.RoleName == SystemRoleNames.InventoryManager).RoleId;
+                uint cashierRoleId = roles.Single(r => r.RoleName == SystemRoleNames.Cashier).RoleId;
+
+                // Create a test user as Inventory Manager and log them in
+                UserOperationResult created = await userMgmt.CreateUserAsync(new CreateUserRequest
+                {
+                    FullName = "Role Switch User", Username = "sec_switch_user", Email = "sec.switch@example.local", Phone = "0779000011",
+                    RoleId = invRoleId, Password = "Switch-Review!2026", ConfirmPassword = "Switch-Review!2026", IsActive = true
+                });
+                TestAssert.True(created.IsSuccess && created.User is not null, "Created test user.");
+
+                SessionService targetSession = new();
+                AuthenticationResult targetLogin = await new AuthenticationService(authRepo, roleRepo, hasher, targetSession)
+                    .AuthenticateAsync("sec_switch_user", "Switch-Review!2026");
+                TestAssert.True(targetLogin.IsSuccess, "Target user logged in as Inventory Manager.");
+                AuthorizationService targetAuth = new(targetSession, targetSession, new DatabaseAccountStatusRevalidator(db));
+                SupplierService targetSupSvc = new(new SupplierRepository(db), targetAuth, new PendingOperationTracker());
+                TestAssert.True((await targetSupSvc.SearchAsync()).Count >= 1, "Target user initially accesses Suppliers as Inventory Manager.");
+
+                // 1) Admin demotes target user from Inventory Manager -> Cashier in MySQL!
+                UserOperationResult demoted = await userMgmt.UpdateUserAsync(new EditUserRequest
+                {
+                    UserId = created.User!.UserId, Username = "sec_switch_user", FullName = "Role Switch User",
+                    Email = "sec.switch@example.local", Phone = "0779000011", RoleId = cashierRoleId, IsActive = true
+                });
+                TestAssert.True(demoted.IsSuccess, "Admin reassigned user from Inventory Manager to Cashier.");
+
+                // Live revalidation detects role change -> target's stale Inventory Manager session MUST be denied Suppliers!
+                await CatchAsync<AuthorizationDeniedException>(() => targetSupSvc.SearchAsync(),
+                    "Role demotion in DB must immediately deny previously authorized Supplier access on live revalidation.");
+
+                // 2) Re-login as Cashier, then Admin deactivates account -> live revalidation denies & clears session!
+                AuthenticationResult relogin = await new AuthenticationService(authRepo, roleRepo, hasher, targetSession)
+                    .AuthenticateAsync("sec_switch_user", "Switch-Review!2026");
+                TestAssert.True(relogin.IsSuccess && targetSession.RoleName == SystemRoleNames.Cashier, "Re-login picks up new Cashier role.");
+                UserOperationResult deactivated = await userMgmt.SetUserActiveStatusAsync(created.User.UserId, isActive: false);
+                TestAssert.True(deactivated.IsSuccess, "Admin deactivated target user.");
+
+                CustomerService targetCustSvc = new(new CustomerRepository(db), targetAuth, new PendingOperationTracker());
+                await CatchAsync<AuthorizationDeniedException>(() => targetCustSvc.SearchAsync(),
+                    "Deactivated account must be denied immediately on live revalidation.");
+                TestAssert.True(!targetSession.IsAuthenticated, "Deactivated account session must be cleared immediately.");
+
+                // 3) Inactive account cannot log back in
+                AuthenticationResult blockedLogin = await new AuthenticationService(authRepo, roleRepo, hasher, targetSession)
+                    .AuthenticateAsync("sec_switch_user", "Switch-Review!2026");
+                TestAssert.True(!blockedLogin.IsSuccess, "Deactivated account must be blocked from signing in.");
+
+                // 4) Session timeout immediately revokes Admin authorization
+                adminSession.ExpireSession();
+                TestAssert.True(!adminAuth.IsAuthenticated() && !adminAuth.HasPermission(Permission.ManageUsers),
+                    "Expired session must revoke all permissions immediately.");
+                await CatchAsync<AuthorizationDeniedException>(() => new SalesReportService(new SalesReportRepository(db), adminAuth, adminSession).GetFinancialSummaryAsync(new SalesReportFilter()),
+                    "Expired session must be rejected by service layer.");
+            }, record);
         }
         finally
         {
             await DropIsolatedDatabaseAsync(baseConfig, password);
         }
+    }
+
+    private static async Task<(uint UserId, uint RoleId)> SeedUserWithPasswordAsync(
+        DatabaseConnection db, PasswordHasher hasher, string roleName, string username, string fullName, string password)
+    {
+        await using MySqlConnection conn = await db.OpenConnectionAsync();
+        await using MySqlCommand roleCmd = new("SELECT role_id FROM roles WHERE role_name = @name LIMIT 1;", conn);
+        roleCmd.Parameters.AddWithValue("@name", roleName);
+        uint roleId = Convert.ToUInt32(await roleCmd.ExecuteScalarAsync());
+
+        string hash = hasher.HashPassword(password);
+        await using MySqlCommand cmd = new("""
+            INSERT INTO users (role_id, username, password_hash, full_name, is_active)
+            VALUES (@roleId, @username, @hash, @fullName, 1);
+            """, conn);
+        cmd.Parameters.AddWithValue("@roleId", roleId);
+        cmd.Parameters.AddWithValue("@username", username);
+        cmd.Parameters.AddWithValue("@hash", hash);
+        cmd.Parameters.AddWithValue("@fullName", fullName);
+        await cmd.ExecuteNonQueryAsync();
+        return (checked((uint)cmd.LastInsertedId), roleId);
     }
 
     private static DashboardViewModel BuildLiveDashboard(DatabaseConnection db, AuthorizationService auth, SessionService session)

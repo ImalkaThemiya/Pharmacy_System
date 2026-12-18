@@ -31,6 +31,7 @@ public sealed class InventoryReportService : IInventoryReportService, IInventory
 
     public async Task<InventoryOverviewMetrics> GetInventoryOverviewMetricsAsync(CancellationToken cancellationToken = default)
     {
+        await RequireDashboardPermissionAsync(Permission.ViewInventory, cancellationToken).ConfigureAwait(false);
         try
         {
             return await _reportRepository.GetInventoryOverviewMetricsAsync(cancellationToken).ConfigureAwait(false);
@@ -47,6 +48,7 @@ public sealed class InventoryReportService : IInventoryReportService, IInventory
         InventoryStockStatusFilter statusFilter = InventoryStockStatusFilter.All,
         CancellationToken cancellationToken = default)
     {
+        await RequireDashboardPermissionAsync(Permission.ViewInventory, cancellationToken).ConfigureAwait(false);
         try
         {
             return await _reportRepository
@@ -64,6 +66,7 @@ public sealed class InventoryReportService : IInventoryReportService, IInventory
         string? searchTerm = null,
         CancellationToken cancellationToken = default)
     {
+        await RequireDashboardPermissionAsync(Permission.ViewInventoryReports, cancellationToken).ConfigureAwait(false);
         try
         {
             return await _reportRepository
@@ -292,6 +295,7 @@ public sealed class InventoryReportService : IInventoryReportService, IInventory
         int limit = 500,
         CancellationToken cancellationToken = default)
     {
+        await RequireDashboardPermissionAsync(Permission.ViewInventory, cancellationToken).ConfigureAwait(false);
         try
         {
             return await _stockMovementRepository
@@ -306,6 +310,7 @@ public sealed class InventoryReportService : IInventoryReportService, IInventory
 
     public async Task<IReadOnlyList<StockReconciliationItem>> GetLedgerReconciliationAsync(CancellationToken cancellationToken = default)
     {
+        await RequireDashboardPermissionAsync(Permission.ViewInventoryReports, cancellationToken).ConfigureAwait(false);
         try
         {
             return await _stockMovementRepository.GetReconciliationAsync(cancellationToken).ConfigureAwait(false);
@@ -318,6 +323,7 @@ public sealed class InventoryReportService : IInventoryReportService, IInventory
 
     public async Task<IReadOnlyList<InventoryValuationItem>> GetInventoryValuationAsync(CancellationToken cancellationToken = default)
     {
+        await RequireDashboardPermissionAsync(Permission.ViewInventoryReports, cancellationToken).ConfigureAwait(false);
         try
         {
             return await _reportRepository.GetInventoryValuationByCategoryAsync(cancellationToken).ConfigureAwait(false);

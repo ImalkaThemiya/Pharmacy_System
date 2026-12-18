@@ -153,7 +153,7 @@ public static class NavigationBootstrapper
             authorizationService,
             NavigationKey.Reports,
             () => new ReportsViewModel(
-                InventoryViewModel.CreateDefaultReportsViewModel(),
+                InventoryViewModel.CreateDefaultReportsViewModel(authorizationService),
                 new PurchaseReportsViewModel(
                     purchaseReportService,
                     authorizationService,
@@ -194,7 +194,7 @@ public static class NavigationBootstrapper
 
         // Member 2 — Medicines, Categories, Inventory, Batches, Expiry & Alerts (wired to live RBAC adapter)
         RegisterProtected(navigationService, authorizationService, NavigationKey.Medicines, () => new MedicinesViewModel(purchasingInventoryAuth));
-        RegisterProtected(navigationService, authorizationService, NavigationKey.Inventory, () => new InventoryViewModel(purchasingInventoryAuth));
+        RegisterProtected(navigationService, authorizationService, NavigationKey.Inventory, () => new InventoryViewModel(purchasingInventoryAuth, authorizationService));
 
         // Member 3 — Suppliers, Purchases, Stock Receiving & Purchase Reports
         RegisterProtected(
