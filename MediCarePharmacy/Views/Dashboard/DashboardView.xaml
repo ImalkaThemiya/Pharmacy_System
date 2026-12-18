@@ -46,18 +46,18 @@
                     </StackPanel>
                 </Border>
 
-                <!-- Total Medicines -->
+                <!-- Total Medicines (live Member 2 data) -->
                 <Border Style="{StaticResource SurfacePanelStyle}"
                         Margin="4,0,4,0"
                         Visibility="{Binding CanViewMedicineCatalogSummary, Converter={StaticResource BoolToVis}}">
                     <StackPanel>
                         <TextBlock Text="Total Medicines" Style="{StaticResource MetricLabelTextStyle}" />
                         <TextBlock Text="{Binding TotalMedicinesDisplay}" Style="{StaticResource MetricValueTextStyle}" Margin="0,8,0,6" />
-                        <TextBlock Text="Awaiting Medicines module (Member 2)" Style="{StaticResource SecondaryTextStyle}" FontSize="11.5" />
+                        <TextBlock Text="{Binding TotalMedicinesSubtitle}" Style="{StaticResource SecondaryTextStyle}" FontSize="11.5" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                 </Border>
 
-                <!-- Low-Stock Items (Inventory Reports permission required) -->
+                <!-- Low-Stock Items (Inventory Reports permission required — live Member 2 data) -->
                 <Border Style="{StaticResource SurfacePanelStyle}"
                         Margin="4,0,4,0"
                         Visibility="{Binding CanViewInventoryAlertsSummary, Converter={StaticResource BoolToVis}}">
@@ -67,11 +67,11 @@
                             <components:StatusBadge DockPanel.Dock="Right" Text="Alert" Status="Warning" />
                         </DockPanel>
                         <TextBlock Text="{Binding LowStockItemsDisplay}" Style="{StaticResource MetricValueTextStyle}" Margin="0,8,0,6" />
-                        <TextBlock Text="Awaiting Inventory module (Member 2)" Style="{StaticResource SecondaryTextStyle}" FontSize="11.5" />
+                        <TextBlock Text="{Binding LowStockItemsSubtitle}" Style="{StaticResource SecondaryTextStyle}" FontSize="11.5" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                 </Border>
 
-                <!-- Expiring Medicines (Inventory Reports permission required) -->
+                <!-- Expiring Medicines (Inventory Reports permission required — live Member 2 data) -->
                 <Border Style="{StaticResource SurfacePanelStyle}"
                         Margin="8,0,0,0"
                         Visibility="{Binding CanViewInventoryAlertsSummary, Converter={StaticResource BoolToVis}}">
@@ -81,7 +81,7 @@
                             <components:StatusBadge DockPanel.Dock="Right" Text="30d" Status="Error" />
                         </DockPanel>
                         <TextBlock Text="{Binding ExpiringMedicinesDisplay}" Style="{StaticResource MetricValueTextStyle}" Margin="0,8,0,6" />
-                        <TextBlock Text="Awaiting Expiry tracking (Member 2)" Style="{StaticResource SecondaryTextStyle}" FontSize="11.5" />
+                        <TextBlock Text="{Binding ExpiringMedicinesSubtitle}" Style="{StaticResource SecondaryTextStyle}" FontSize="11.5" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                 </Border>
             </UniformGrid>
@@ -118,12 +118,47 @@
                             <components:StatusBadge DockPanel.Dock="Right" Text="FEFO" Status="Neutral" />
                         </DockPanel>
 
-                        <TextBlock Text="Tracks medicines below reorder level and batches approaching or past expiry."
+                        <TextBlock Text="Live medicines below reorder level and batches approaching or past expiry."
                                    Style="{StaticResource SecondaryTextStyle}"
-                                   Margin="0,0,0,14" />
+                                   FontSize="12"
+                                   Margin="0,0,0,12" />
+
+                        <ItemsControl ItemsSource="{Binding InventoryAlerts}"
+                                      Visibility="{Binding HasInventoryAlerts, Converter={StaticResource BoolToVis}}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="{StaticResource MainBackgroundBrush}"
+                                            BorderBrush="{StaticResource BorderBrushDefault}"
+                                            BorderThickness="1"
+                                            CornerRadius="4"
+                                            Padding="10,8"
+                                            Margin="0,0,0,8">
+                                        <DockPanel LastChildFill="True">
+                                            <components:StatusBadge DockPanel.Dock="Right"
+                                                                    Text="{Binding StatusLabel}"
+                                                                    Status="{Binding StatusBadgeState}"
+                                                                    VerticalAlignment="Center"
+                                                                    Margin="8,0,0,0" />
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding Title}"
+                                                           Style="{StaticResource BodyTextStyle}"
+                                                           FontWeight="SemiBold"
+                                                           FontSize="12.5"
+                                                           TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{Binding Detail}"
+                                                           Style="{StaticResource SecondaryTextStyle}"
+                                                           FontSize="11"
+                                                           TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
 
                         <components:EmptyStateView Title="No Active Inventory Alerts"
-                                                   Description="Low-stock thresholds and near-expiry batch notifications will appear here once Member 2 connects the Inventory &amp; Batch module." />
+                                                   Description="All active medicines are above reorder level and no batches are expired or expiring within 30 days."
+                                                   Visibility="{Binding IsInventoryAlertsEmpty, Converter={StaticResource BoolToVis}}" />
                     </StackPanel>
                 </Border>
             </Grid>

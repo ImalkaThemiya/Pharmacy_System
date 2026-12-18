@@ -93,6 +93,11 @@ public static class NavigationBootstrapper
             PendingOperationTracker.Shared);
         IPurchaseDialogService purchaseDialogService = new PurchaseDialogService();
 
+        // Member 2 shared inventory alert summary service for Dashboard
+        IInventoryAlertSummaryService inventoryAlertSummaryService = new InventoryReportService(
+            new InventoryReportRepository(databaseConnection),
+            new StockMovementRepository(databaseConnection));
+
         // Member 4 shared reporting & dashboard services
         ISalesReportRepository salesReportRepository = new SalesReportRepository(databaseConnection);
         ISalesReportService salesReportService = new SalesReportService(
@@ -123,7 +128,8 @@ public static class NavigationBootstrapper
                     authorizationService: authorizationService,
                     dashboardService: salesDashboardService,
                     navigationService: navigationService,
-                    settingsService: SettingsService.Shared)));
+                    settingsService: SettingsService.Shared),
+                inventoryAlertSummaryService));
         navigationService.Register(
             NavigationKey.Reports,
             () => new ReportsViewModel(
